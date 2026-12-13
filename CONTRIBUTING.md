@@ -13,7 +13,7 @@ uv run pre-commit install
 mise exec -- just check
 ```
 
-`just check` is the required gate before every push.
+`just check` is the required gate before every push. CI also runs `private-data-scan` beside `check`. It is the only job that holds the denylist.
 
 ## Code map
 
@@ -31,7 +31,7 @@ mise exec -- just check
 
 Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, complete the independent review defined in `conventions`, then mark it ready.
 
-Put a check or guard change in a pull request of its own. The kit's check code is not a protected path, so `gate-change` does not enforce this; the owner holds it in review.
+Put a check or guard change in a pull request of its own. The kit's check code is not a protected path, so `gate-change` cannot enforce this. The owner holds it in review.
 
 ## Skill evals
 

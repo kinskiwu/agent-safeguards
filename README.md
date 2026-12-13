@@ -94,7 +94,7 @@ What the installers change, which tools each guard covers, and what a guard time
 
 ## Update the machine safeguards
 
-`claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to a new tag, remove the marketplace and add it again, as [kit versions](docs/machine-safeguards.md#kit-versions) explains. Run these in the kit clone at the new release tag, not in a repository that pins the kit: its `.claude/settings.json` also declares the marketplace. Replace `OWNER` and `<tag>` as above.
+`claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to a new tag, remove the marketplace and add it again, as [kit versions](docs/machine-safeguards.md#kit-versions) explains. Run these in the kit clone at the new release tag. Don't run them in a repository that pins the kit: its `.claude/settings.json` also declares the marketplace. Replace `OWNER` and `<tag>` as above.
 
 ```bash
 claude plugin marketplace remove agent-safeguards --scope user
