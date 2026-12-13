@@ -6,15 +6,19 @@
 ![Codex](https://img.shields.io/badge/Codex-supported-111111)
 ![GitHub Actions](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)
 
-Safeguards for AI coding agents, such as Claude Code and Codex, in repositories where agents open pull requests. It is not a library: you pin a release and copy a few files.
+I work on a lot of personal projects with coding agents, and I want to move fast on them. But I kept giving Claude Code and Codex the same prompts: open an issue first, write the test, don't push to main. So I turned those prompts into one kit that each of my repositories pins.
+
+I built it for my own work. If you find it useful, feel free to use it. I'm the only one who changes it, so I don't take outside issues or pull requests.
+
+## What you get
 
 - **Checks** judge what agents produce. They run before commits and in CI, and a check that cannot run fails closed.
 - **Guards** block risky actions in Claude Code and Codex. Examples: pushes to the default branch, `gh pr merge --admin`, merges without a pull request, secret reads and state-changing Terraform commands.
 - **Skills** guide how agents write code, tests and pull requests. They load project conventions when an agent needs them, not in every session.
 
-Each release is a `v*` tag, and [CHANGELOG.md](CHANGELOG.md) lists what each one changes. Only the owner changes the kit, and it accepts no outside issues or pull requests.
+It isn't a library: you pin a release and copy a few files. Each release is a `v*` tag, and [CHANGELOG.md](CHANGELOG.md) lists what each one changes.
 
-Two installs, independent of each other:
+There are two installs, and you can do either one or both:
 
 1. [Adopt the kit in a repository](#adopt-the-kit-in-a-repository): CI, pre-commit and plugin pins, shared by everyone who works there.
 2. [Install the machine safeguards](#install-the-machine-safeguards): the guards, once per developer machine.
