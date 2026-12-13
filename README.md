@@ -1,11 +1,11 @@
 # agent-safeguards
 
-Safeguards for AI coding agents, such as Claude Code and Codex. Pin a release in your repository. Its checks judge what agents produce, its guards block risky actions, and its skills guide how agents write code, tests and pull requests.
+Safeguards for AI coding agents, such as Claude Code and Codex. Pin a release in your repository. Its checks judge what agents produce. Its guards block risky actions. Its skills guide how agents write code, tests and pull requests.
 
 It is for owners of repositories where agents open pull requests. It is not a library: you pin a release and copy a few files.
 
 - **Checks** run before commits and in CI. A check that cannot run fails closed.
-- **Guards** run in Claude Code and Codex. They block pushes to the default branch, `gh pr merge --admin`, merges without a pull request, and secret reads.
+- **Guards** run in Claude Code and Codex. They block actions such as pushes to the default branch, `gh pr merge --admin`, merges without a pull request, secret reads and state-changing Terraform commands.
 - **Skills** load project conventions when an agent needs them, not in every session.
 
 Each release is a `v*` tag, and [CHANGELOG.md](CHANGELOG.md) lists what each one changes. Only the owner changes the kit, and it accepts no outside issues or pull requests.
@@ -62,10 +62,10 @@ Renovate proposes one pull request per kit release and updates all four pins. It
 
 Requirements:
 
-- Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it.
+- Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it. The guards run on `python3.14` or `python3` from `PATH`; without one, every guard blocks and names an install command.
 - `uv` and Claude Code 2.1.295 or newer for `doctor`. That Claude Code version is the first that blocks a call when a guard times out.
 
-From a clone at the newest release tag (replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag), install the Claude Code plugin and safeguards. Do this once per Claude Code config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`.
+Work from a clone at the newest release tag. Replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag. Install the Claude Code plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`.
 
 ```bash
 claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
@@ -86,7 +86,7 @@ What the installers change, which tools each guard covers, and what a guard time
 
 ## Update the machine safeguards
 
-`claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to a new tag, remove the marketplace first: adding it again fails while user settings still declare the old tag. The remove also uninstalls the plugin, and the install step restores it.
+`claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to a new tag, remove the marketplace first. Adding it again fails while user settings still declare the old tag. The remove also uninstalls the plugin, and the install step restores it.
 
 In a clone at the new release tag (replace `OWNER` and `<tag>` as above):
 
