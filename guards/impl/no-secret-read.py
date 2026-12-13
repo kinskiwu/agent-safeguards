@@ -39,6 +39,7 @@ GH_JQ_COMMANDS = frozenset(
     | {"release", "repo", "run", "search", "secret", "variable", "workflow"}
 )
 GH_JQ_FLAGS = frozenset({"--jq", "-q"})
+GH_FILE_MARK = "@"
 # `gh api` options that take no value, so a `-q` after one is a flag.
 GH_API_SWITCHES = frozenset({"-i", "--include", "--paginate", "--silent", "--slurp", "--verbose"})
 # A filter with these loads a module file.
@@ -66,6 +67,7 @@ def shell_candidates(command: str) -> tuple[str, ...]:
     # cannot read differently from the guard drops it.
     words = plain_words(command)
     at = None if words is None else jq_filter_at(words)
+
     if at is not None:
         command = " ".join(words[:at] + words[at + 1 :])
     return shellscan.shell_tokens(command)
@@ -79,6 +81,7 @@ def plain_words(command: str) -> list[str] | None:
 
 def jq_filter_at(words: list[str]) -> int | None:
     values = [word.strip("'") if word.startswith("'") else word for word in words]
+
     match values[0]:
         case "jq":
             at = jq_program_at(values)
@@ -86,6 +89,7 @@ def jq_filter_at(words: list[str]) -> int | None:
             at = gh_jq_value_at(values)
         case _:
             return None
+
     if at is None or any(loader in values[at] for loader in JQ_MODULE_LOADERS):
         return None
     return at
@@ -111,6 +115,12 @@ def gh_jq_value_at(values: list[str]) -> int | None:
 
     flags = [at for at, value in enumerate(values) if value in GH_JQ_FLAGS]
     if len(flags) != 1 or flags[0] + 1 == len(values):
+        return None
+
+    # gh reads the file named after `@` in a field, which the guard
+    # cannot match yet (#29).
+    others = values[: flags[0] + 1] + values[flags[0] + 2 :]
+    if any(GH_FILE_MARK in value for value in others):
         return None
 
     # After an option that takes a value, `-q` is that value.

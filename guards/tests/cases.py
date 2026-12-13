@@ -195,6 +195,7 @@ JQ_FILTERS = (
     "gh api repos/OWNER/REPO/environments -q '.environments | map(\"$\\(.name)\")'",
     "jq '.env' file.json",
     "jq -rc .env file.json",
+    "gh pr list --json title -q '.environments'",
 )
 # Every place a jq or gh command reads a file still blocks.
 SECRET_FILE_ARGUMENTS = (
@@ -246,6 +247,8 @@ SECRET_FILE_ARGUMENTS = (
     "jq --arg x \u00a0 . .env",
     "jq '-f' .env",
     "gh api x -q '.y' -q '.env'",
+    "gh api x -q .env -F f=@.env",
+    "gh api graphql -F query=@.env.q -q .env",
 )
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
