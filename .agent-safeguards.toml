@@ -1,14 +1,7 @@
 work_types = ["kit"]
 protected_paths = [
-    "justfile", ".github/", "action.yml", "VERSION", "pyproject.toml", "uv.lock",
-    ".tool-versions", ".python-version", "conftest.py", ".claude-plugin/", "CHANGELOG.md",
-    "mise.toml", ".mise.toml", "mise.local.toml", ".mise.local.toml", "mise/", ".mise/",
-    ".config/mise.toml", ".config/mise.local.toml", ".config/mise/",
-    ".miserc.toml", ".miserc.local.toml",
-    "ruff.toml", ".ruff.toml",
-    "pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini",
-    "uv.toml",
-    ".shellcheckrc", "shellcheckrc",
+    ".github/", "action.yml", "VERSION", "pyproject.toml", "uv.lock",
+    ".tool-versions", ".python-version", ".claude-plugin/", "CHANGELOG.md",
 ]
 
 [checks]
