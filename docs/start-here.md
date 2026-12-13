@@ -100,4 +100,4 @@ flowchart TB
     guardrun --> guards
 ```
 
-TL;DR: read the README and work types to adopt the kit, or CONTRIBUTING and AGENTS.md to maintain it, and look up any kit term in the glossary above.
+TL;DR: read the README and work types to adopt the kit, or CONTRIBUTING and AGENTS.md to maintain it. The glossary above defines each kit term.
