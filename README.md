@@ -6,7 +6,7 @@
 ![Codex](https://img.shields.io/badge/Codex-supported-111111)
 ![GitHub Actions](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)
 
-I work on a lot of personal projects with coding agents, and I want to move fast on them. But I kept giving Claude Code and Codex the same prompts: open an issue first, write the test, don't push to main. So I turned those prompts into one kit that each of my repositories pins.
+I work on a lot of personal projects with coding agents, and I want to move fast on them. But I kept giving my agents the same prompts. So I turned those prompts into one kit that each of my repositories pins.
 
 I built it for my own work. If you find it useful, feel free to use it. I'm the only one who changes it, so I don't take outside issues or pull requests.
 
