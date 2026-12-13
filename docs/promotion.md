@@ -7,7 +7,7 @@ Agents earn autonomy one step at a time, separately for each change class within
 1. **Interactive only.** An agent works in a session the owner is watching.
 2. **A report-only unattended job,** once corrections stop: the class's tasks fit a one-paragraph prompt and a pass/fail check command with no mid-session steering, and the last 10 agent PRs in the class were clean. The job is scripted locally on an API key with a spending budget, and reports without changing anything.
 3. **Unattended draft PRs,** after 20 consecutive clean PRs and two weeks of good reports.
-4. **Auto-merge,** only after the owner records the decision in the repo. The decision names a check strong enough to judge the class, a rehearsed undo, and demotion on the first revert.
+4. **Auto-merge,** only after the owner records the decision in the repo. The decision names an automated test strong enough to judge the class, a recovery drill, and demotion on the first revert.
 
 A PR is clean when CI passed on its first run and it was not reverted within 14 days. Commits carry no attribution lines, so owner edits on a PR are not counted. Counting per class needs the repo to record each PR's class, as [change classes](change-classes.md#is-light-review-too-light) describes.
 
