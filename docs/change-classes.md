@@ -7,11 +7,11 @@ Every agent PR falls into one of three classes, and the class sets how deeply th
 These limits hold whatever the class:
 
 - **Default-branch writes blocked:** in Claude Code and Codex, the `no-main-push` guard blocks `git push` to the default branch, branch merges through the API, GraphQL commits and ref writes that can reach the default branch, `gh pr merge --admin`, and default-branch, branch-protection or ruleset writes through `gh`, run with the `Bash` tool. For MCP tools it blocks tools whose names mark branch protection or a ruleset, and `push_files`, `create_or_update_file` and `delete_file` calls that name no branch or the default branch.
-- **Commits on feature branches only:** agents commit and push feature branches in every repo. `no-main-push` blocks pushes to the default branch; branch protection is the bound against deliberate evasion such as an aliased push or `git send-pack`. No guard blocks tag pushes, branch protection does not cover tags, and no tag ruleset exists; the owner watching the session bounds them.
-- **Gate files alone:** `gate-change` fails a PR that changes a protected path together with any other file. The defaults always protect `.agent-safeguards.toml`, where a repo's own check commands live, the workflows, `.pre-commit-config.yaml`, `.claude/settings.json` and every Renovate config file, such as `renovate.json` or `.github/renovate.json`.
+- **Commits on feature branches only:** agents commit and push feature branches in every repo. `no-main-push` blocks pushes to the default branch; branch protection is the bound against deliberate evasion such as an aliased push or `git send-pack`. No guard blocks tag pushes, branch protection does not cover tags, and the kit sets no tag ruleset; the owner watching the session bounds them.
+- **Gate files alone:** `gate-change` fails a PR that changes a [gate file](work-types.md#gate-files) together with any other file, such as `.agent-safeguards.toml`, where a repo's own check commands live.
 - **Failing closed:** a check that cannot run, crashes or times out fails the gate; a check that does not apply, such as `pr-evidence` outside a PR, passes as skipped.
 
-Branch protection, which the owner sets, is the server-side backstop; the kit neither sets nor verifies it. Draft PRs are a convention the owner holds in review, and so, in the kit itself, is a check or guard change in a PR of its own: the kit's check code is not a protected path.
+Branch protection, which the owner sets, is the server-side backstop; the kit neither sets nor verifies it. Draft PRs are a convention the owner holds in review.
 
 The kit assigns no class. A repo that can classify from evidence builds its own check, such as an IaC check that reads each resource's actions from the plan JSON, and keeps its thresholds in the `[repo]` table of its config. The kit only requires `[repo]` to be a table and to hold none of its top-level key names.
 

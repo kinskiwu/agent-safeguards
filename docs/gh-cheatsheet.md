@@ -23,17 +23,7 @@ Read any setting:
 gh api repos/$R --jq '{private, default_branch, allow_squash_merge, allow_merge_commit, allow_rebase_merge, delete_branch_on_merge}'
 ```
 
-Rebase merges only:
-
-```bash
-gh repo edit $R --enable-rebase-merge --enable-squash-merge=false --enable-merge-commit=false
-```
-
-Delete the branch when its PR merges:
-
-```bash
-gh api -X PATCH repos/$R -F delete_branch_on_merge=true
-```
+To set rebase-only merges and delete branches after merge, use the command in [README step 5](../README.md#adopt-the-kit-in-a-repository).
 
 ## Branch protection
 
@@ -48,7 +38,7 @@ Set it. `PUT` replaces the whole rule, so send every field. `enforce_admins` mak
 ```bash
 gh api -X PUT repos/$R/branches/main/protection --input - <<'EOF'
 {"required_pull_request_reviews":{"required_approving_review_count":0},
- "required_status_checks":{"strict":true,"contexts":["lint","test"]},
+ "required_status_checks":{"strict":true,"contexts":["check"]},
  "enforce_admins":true,"restrictions":null,
  "allow_force_pushes":false,"allow_deletions":false}
 EOF
@@ -57,7 +47,7 @@ EOF
 Change only the required checks once protection exists:
 
 ```bash
-gh api -X PATCH repos/$R/branches/main/protection/required_status_checks -F strict=true -f 'contexts[]=lint' -f 'contexts[]=test'
+gh api -X PATCH repos/$R/branches/main/protection/required_status_checks -F strict=true -f 'contexts[]=check'
 ```
 
 ## Issues
@@ -89,15 +79,6 @@ gh pr ready 1                                     # draft -> ready for review
 gh pr checks 8 --watch --interval 10              # follow CI until it finishes
 gh pr view 1 --json closingIssuesReferences --jq '[.closingIssuesReferences[].number]'   # which issues it closes
 gh pr merge 8 --rebase                            # rebase the branch commits onto main
-```
-
-## Labels
-
-```bash
-gh label list -R $R
-gh label create "class:full" -R $R --color fbca04 --description "Full review" --force   # --force updates if it exists
-gh label delete "class:full" -R $R --yes
-gh pr edit 4 --add-label class:full    # or --remove-label
 ```
 
 ## Pinning actions by SHA

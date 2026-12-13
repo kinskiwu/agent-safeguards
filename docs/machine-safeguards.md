@@ -17,7 +17,15 @@ Codex calls each guard through `guards/run`. A call passes only when the kit's w
 
 ## `doctor`
 
-`doctor` runs the guard contract and parity tests, then records the harness versions that passed. Each session warns when its own harness runs an unrecorded version.
+`doctor` runs three test sets:
+
+- the guard contract tests, which call the guards directly;
+- the deny-rule tests, which check the deny rules directly;
+- the parity tests, which route sample payloads through the kit's hook wiring for both harnesses.
+
+It records each running harness version only when every check passes, both harnesses included. `--skip-tests` runs the other checks and records nothing.
+
+The session-start hook warns when the running harness has no recorded version, or runs a version other than the recorded one.
 
 ## What each guard sees
 
@@ -43,4 +51,6 @@ A guard that runs past its 10-second timeout blocks the call in Claude Code. The
 
 ## Kit versions
 
-The user-scope plugin stays on the tag installed on the machine. Renovate updates only repository pins. Mixing kit versions at machine and repository scope is untested. Each Claude Code session in a repository that pins the kit warns when the running plugin's version differs from that pin.
+The user-scope plugin stays on the tag installed on the machine. Renovate updates only repository pins.
+
+To move the plugin to a new tag, follow the [README's update steps](../README.md#update-the-machine-safeguards). They remove the marketplace first, because adding it again fails while user settings still declare the old tag. The remove also uninstalls the plugin, and the install step restores it. Mixing kit versions at machine and repository scope is untested. Each Claude Code session in a repository that pins the kit warns when the running plugin's version differs from that pin.
