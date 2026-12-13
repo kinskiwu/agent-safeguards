@@ -19,7 +19,7 @@ Terms such as pin, gate file and work type are defined in [start here](docs/star
 
 ## Adopt the kit in a repository
 
-1. Create `.agent-safeguards.toml` with the repository's work types, `fast` and `full` checks, and repository commands. See [work types](docs/work-types.md). Until the base branch has this file, CI warns and uses the pull request's copy.
+1. Create `.agent-safeguards.toml` with the repository's work types, `fast` and `full` checks, and repository commands. See [work types](docs/work-types.md). Until the base branch has this file, CI warns and uses the pull request's copy. CI runs the kit's checks, then the optional `setup` script, then the repository commands.
 2. Copy `templates/repo/`. Replace `OWNER` with the kit owner's GitHub name, `<tag>` with the newest release tag, and `<sha>` with that tag's commit. The copy pins the kit in four files:
 
    | Pin | File |
