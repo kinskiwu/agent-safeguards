@@ -39,8 +39,8 @@ Before running `doctor` for a new Claude Code version, check its tools reference
 
 ## Guard timeouts
 
-A guard that runs past its 10-second timeout blocks the call in Claude Code, through the hook's `"onFailure": "block"`, which needs [Claude Code 2.1.295 or later](https://code.claude.com/docs/en/hooks). Codex has no such setting and [lets the call through](https://github.com/openai/codex/blob/7194b2177643f3c639cfc5b29f6398c545b0e7e2/codex-rs/hooks/src/events/pre_tool_use.rs#L211-L217).
+A guard that runs past its 10-second timeout blocks the call in Claude Code. The hook's `"onFailure": "block"` does this and needs [Claude Code 2.1.295 or later](https://code.claude.com/docs/en/hooks). Codex has no such setting and [lets the call through](https://github.com/openai/codex/blob/7194b2177643f3c639cfc5b29f6398c545b0e7e2/codex-rs/hooks/src/events/pre_tool_use.rs#L211-L217).
 
 ## Kit versions
 
-The user-scope plugin stays on the tag installed on the machine. Renovate updates only repository pins. Running different kit versions at machine and repository scope is untested. Each Claude Code session in a repository that pins the kit warns when the running plugin's version differs from that pin.
+The user-scope plugin stays on the tag installed on the machine. Renovate updates only repository pins. Mixing kit versions at machine and repository scope is untested. Each Claude Code session in a repository that pins the kit warns when the running plugin's version differs from that pin.
