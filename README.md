@@ -1,5 +1,11 @@
 # agent-safeguards
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](.python-version)
+![Claude Code](https://img.shields.io/badge/Claude_Code-supported-D97757?logo=claude&logoColor=white)
+![Codex](https://img.shields.io/badge/Codex-supported-111111)
+![GitHub Actions](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)
+
 Safeguards for AI coding agents, such as Claude Code and Codex, in repositories where agents open pull requests. It is not a library: you pin a release and copy a few files.
 
 - **Checks** judge what agents produce. They run before commits and in CI, and a check that cannot run fails closed.
@@ -93,6 +99,15 @@ claude plugin install agent-safeguards@agent-safeguards --scope user
 python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 ```
+
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| Runtime | ![Python](https://img.shields.io/badge/Python_3.14-3776AB?logo=python&logoColor=white) Standard library only in anything a repository runs |
+| Harnesses | ![Claude Code](https://img.shields.io/badge/Claude_Code-D97757?logo=claude&logoColor=white) ![Codex](https://img.shields.io/badge/Codex-111111) |
+| CI and pins | ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white) ![pre-commit](https://img.shields.io/badge/pre--commit-FAB040?logo=precommit&logoColor=black) ![Renovate](https://img.shields.io/badge/Renovate-1A1F6C?logo=renovate&logoColor=white) |
+| Development | ![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white) ![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white) ![just](https://img.shields.io/badge/just-1E1E1E?logo=just&logoColor=white) ![mise](https://img.shields.io/badge/mise-2B2B2B) |
 
 ## License
 
