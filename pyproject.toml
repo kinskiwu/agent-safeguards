@@ -44,6 +44,7 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107"]  # doc
 "checks/run" = ["S603", "S607"]
 "checks/instructions-lint/check" = ["S603", "S607"]
 "checks/portability/check" = ["S603", "S607"]
+"checks/private-data-scan/check" = ["S603", "S607"]
 "harness/claude/sync-claude-md" = ["S607"]
 "harness/doctor" = ["S603"]
 "lib/agentic/claude_md.py" = ["S603", "S607"]
