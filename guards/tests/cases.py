@@ -249,6 +249,7 @@ SECRET_FILE_ARGUMENTS = (
     "gh api x -q '.y' -q '.env'",
     "gh api x -q .env -F f=@.env",
     "gh api graphql -F query=@.env.q -q .env",
+    "gh attestation verify x -b.env --owner o -q .env",
 )
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (

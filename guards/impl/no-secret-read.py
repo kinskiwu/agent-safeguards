@@ -117,10 +117,8 @@ def gh_jq_value_at(values: list[str]) -> int | None:
     if len(flags) != 1 or flags[0] + 1 == len(values):
         return None
 
-    # gh reads the file named after `@` in a field, which the guard
-    # cannot match yet (#29).
     others = values[: flags[0] + 1] + values[flags[0] + 2 :]
-    if any(GH_FILE_MARK in value for value in others):
+    if any(map(may_name_file_inside, others)):
         return None
 
     # After an option that takes a value, `-q` is that value.
@@ -129,6 +127,13 @@ def gh_jq_value_at(values: list[str]) -> int | None:
     if before.startswith("-") and before not in switches:
         return None
     return flags[0] + 1
+
+
+def may_name_file_inside(word: str) -> bool:
+    # gh reads a file named inside a word, as in `-F f=@x` or `-bx`, and
+    # the guard matches only whole names (#29).
+    attached = word.startswith("-") and not word.startswith("--") and len(word) > 2
+    return attached or GH_FILE_MARK in word
 
 
 def is_secret(path: str, rules: NoSecretReadDefaults) -> bool:
