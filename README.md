@@ -8,7 +8,7 @@ It is for owners of repositories where agents open pull requests. It is not a li
 - **Guards** run in Claude Code and Codex. They block pushes to the default branch, `gh pr merge --admin`, merges without a pull request, and secret reads.
 - **Skills** load project conventions when an agent needs them, not in every session.
 
-Each release is a `v*` [tag](https://github.com/kinskiwu/agent-safeguards/tags), and [CHANGELOG.md](CHANGELOG.md) lists what each one changes. Only the owner changes the kit, and it accepts no outside issues or pull requests.
+Each release is a `v*` tag, and [CHANGELOG.md](CHANGELOG.md) lists what each one changes. Only the owner changes the kit, and it accepts no outside issues or pull requests.
 
 Two installs, independent of each other:
 
@@ -20,7 +20,7 @@ Terms such as pin, gate file and work type are defined in [start here](docs/star
 ## Adopt the kit in a repository
 
 1. Create `.agent-safeguards.toml` with the repository's work types, `fast` and `full` checks, and repository commands. See [work types](docs/work-types.md). Until the base branch has this file, CI warns and uses the pull request's copy.
-2. Copy `templates/repo/`. Replace `OWNER` with `kinskiwu`, `<tag>` with the newest release tag, and `<sha>` with that tag's commit. The copy pins the kit in four files:
+2. Copy `templates/repo/`. Replace `OWNER` with the kit owner's GitHub name, `<tag>` with the newest release tag, and `<sha>` with that tag's commit. The copy pins the kit in four files:
 
    | Pin | File |
    |---|---|
@@ -65,10 +65,10 @@ Requirements:
 - Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it.
 - `uv` and Claude Code 2.1.295 or newer for `doctor`. That Claude Code version is the first that blocks a call when a guard times out.
 
-From a clone at the newest release tag (replace `<tag>`), install the Claude Code plugin and safeguards. Do this once per Claude Code config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`.
+From a clone at the newest release tag (replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag), install the Claude Code plugin and safeguards. Do this once per Claude Code config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`.
 
 ```bash
-claude plugin marketplace add 'kinskiwu/agent-safeguards#<tag>'
+claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
 claude plugin install agent-safeguards@agent-safeguards --scope user
 python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 ```
@@ -88,11 +88,11 @@ What the installers change, which tools each guard covers, and what a guard time
 
 `claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to a new tag, remove the marketplace first: adding it again fails while user settings still declare the old tag. The remove also uninstalls the plugin, and the install step restores it.
 
-In a clone at the new release tag (replace `<tag>`):
+In a clone at the new release tag (replace `OWNER` and `<tag>` as above):
 
 ```bash
 claude plugin marketplace remove agent-safeguards --scope user
-claude plugin marketplace add 'kinskiwu/agent-safeguards#<tag>'
+claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
 claude plugin install agent-safeguards@agent-safeguards --scope user
 python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
