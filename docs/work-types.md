@@ -8,7 +8,8 @@ A repo names its work types in `.agent-safeguards.toml`; the kit checks the name
 - The kit's CI action runs `checks/run full` as the gate, with the base branch's config, so a PR that edits `full` is judged by the list it started from. Until the base branch holds a config, as in a repo's first adoption PR, the gate warns and uses the PR's own.
 - `full` does not include `fast`: list every check the gate should run.
 - Each list holds kit checks and the repo's own commands from `[commands]`, which run through `/bin/sh -c` at the repo root.
-- A listed name that matches a kit check always runs the kit check, so a command can never stand in for one. A `[commands]` entry that shares a kit check's name, as when a kit release adds a check under a name the repo already uses, still runs when the config's own list names it, as `commands.<name>` after the kit checks, and the run prints a warning naming the clash. A mandatory check that `full` runs without listing it runs only the kit check. Rename the command in `[commands]` and the check lists to clear it. Running both keeps every kit check and every repo command running, so a new kit check never stops the gate at a config error and never silently drops the repo's own command. The loader rejects a `[commands]` key that starts with `commands.`, so a clash row never duplicates a command's own name.
+- A listed name that matches a kit check always runs the kit check, so a command can never stand in for one.
+- A `[commands]` entry can share a kit check's name, as when a kit release adds a check the repo already named. When the config's list names it, it still runs, as `commands.<name>` after the kit checks, with a warning naming the clash. A mandatory check that `full` runs without listing it runs only the kit check. Rename the command in `[commands]` and the check lists to clear the warning. Running both means a new kit check never stops the gate at a config error or silently drops a repo command. The loader rejects a `[commands]` key that starts with `commands.`, so a clash row never duplicates a command's own name.
 - `full` always runs the three mandatory checks, `instructions-lint`, `gate-change` and `pr-evidence`, whether or not the list names them, so every repo's gate judges instructions, gate files and PR evidence. A kit release that adds a mandatory check runs it with no config change.
 
 An example config that loads:
@@ -48,8 +49,4 @@ Dependency manifests and lock files, such as `pyproject.toml`, `setup.cfg`, `uv.
 | `dbt` | Lint | The repo's credential-free checks | Short plan |
 | `kit` | Lint, the parallel tests | The serial `timing` tests, `skills-lint`, `zizmor` | Any check or guard change: short plan |
 
-Keep any step that needs a credential out of `checks/run`, which passes its whole environment to every repo command; the repo gives that step its own CI job. An IaC plan with a read-only identity belongs after the credential-free checks pass, and policy checks and change classification then read its plan JSON in a job without credentials; a dbt query dry run needs the same separation. The kit's own `private-data-scan` job is the one job holding the denylist, and it runs beside `check`.
-
-## Effort
-
-Agents run at effort `high` by default and `xhigh` for multi-file or unfamiliar work, never `max`: in trials, maximum effort cost more without better results. This is a convention, not a check; the harness's OpenTelemetry export records the level used.
+Keep any step that needs a credential out of `checks/run`, which passes its whole environment to every repo command; the repo gives that step its own CI job. An IaC plan with a read-only identity belongs after the credential-free checks pass, and policy checks and change classification then read its plan JSON in a job without credentials; a dbt query dry run needs the same separation.

@@ -31,6 +31,8 @@ mise exec -- just check
 
 Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, complete the independent review defined in `conventions`, then mark it ready.
 
+Put a check or guard change in a pull request of its own. The kit's check code is not a protected path, so `gate-change` does not enforce this; the owner holds it in review.
+
 ## Skill evals
 
 Each skill the kit wrote has a suite in `evals/<skill>/evals.json` and a committed result in `evals/<skill>/result.json`. `skills-lint` fails when the result is missing, when its hash no longer matches the skill folder and suite, when the skill does not beat the no-skill baseline on Claude Code or on Codex, or when the result records a provider error or a delta its arms' pass rates do not give. It also fails a symlink in the skill folder or suite, because the hash reads files only. Vendored skills, the ones with an `UPSTREAM` file, are exempt. CI only compares hashes, so it needs no secret.

@@ -1,12 +1,10 @@
 # agent-safeguards
 
-Safeguards for AI coding agents, such as Claude Code and Codex. Pin a release in your repository. Its checks judge what agents produce. Its guards block risky actions. Its skills guide how agents write code, tests and pull requests.
+Safeguards for AI coding agents, such as Claude Code and Codex, in repositories where agents open pull requests. It is not a library: you pin a release and copy a few files.
 
-It is for owners of repositories where agents open pull requests. It is not a library: you pin a release and copy a few files.
-
-- **Checks** run before commits and in CI. A check that cannot run fails closed.
-- **Guards** run in Claude Code and Codex. They block actions such as pushes to the default branch, `gh pr merge --admin`, merges without a pull request, secret reads and state-changing Terraform commands.
-- **Skills** load project conventions when an agent needs them, not in every session.
+- **Checks** judge what agents produce. They run before commits and in CI, and a check that cannot run fails closed.
+- **Guards** block risky actions in Claude Code and Codex. Examples: pushes to the default branch, `gh pr merge --admin`, merges without a pull request, secret reads and state-changing Terraform commands.
+- **Skills** guide how agents write code, tests and pull requests. They load project conventions when an agent needs them, not in every session.
 
 Each release is a `v*` tag, and [CHANGELOG.md](CHANGELOG.md) lists what each one changes. Only the owner changes the kit, and it accepts no outside issues or pull requests.
 
@@ -63,7 +61,7 @@ Renovate proposes one pull request per kit release and updates all four pins. It
 Requirements:
 
 - Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it. The guards run on `python3.14` or `python3` from `PATH`; without one, every guard blocks and names an install command.
-- `uv` and Claude Code 2.1.295 or newer for `doctor`. That Claude Code version is the first that blocks a call when a guard times out.
+- `uv` and Claude Code 2.1.295 or newer for `doctor`. Older versions do not block on a [guard timeout](docs/machine-safeguards.md#guard-timeouts).
 
 Work from a clone at the newest release tag. Replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag. Install the Claude Code plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`.
 
@@ -86,9 +84,7 @@ What the installers change, which tools each guard covers, and what a guard time
 
 ## Update the machine safeguards
 
-`claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to a new tag, remove the marketplace first. Adding it again fails while user settings still declare the old tag. The remove also uninstalls the plugin, and the install step restores it.
-
-In a clone at the new release tag (replace `OWNER` and `<tag>` as above):
+`claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to a new tag, remove the marketplace and add it again, as [kit versions](docs/machine-safeguards.md#kit-versions) explains. Run these in the kit clone at the new release tag, not in a repository that pins the kit: its `.claude/settings.json` also declares the marketplace. Replace `OWNER` and `<tag>` as above.
 
 ```bash
 claude plugin marketplace remove agent-safeguards --scope user
@@ -97,8 +93,6 @@ claude plugin install agent-safeguards@agent-safeguards --scope user
 python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 ```
-
-Run these in the kit clone, not in a repository that pins the kit: its `.claude/settings.json` also declares the marketplace.
 
 ## License
 

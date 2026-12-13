@@ -28,7 +28,7 @@ This page gives the reading order, the kit's terms and a map of its parts. With 
 | Term | Meaning | Source |
 |---|---|---|
 | adopter, downstream repo | A repository that uses the kit. It owns a `.agent-safeguards.toml`, pins the kit in four files and copies the rest of `templates/repo/` once. | [README](../README.md#adopt-the-kit-in-a-repository) |
-| `always_protected` | The kit's default gate files, as root-relative paths: the kit config, `.github/workflows/`, the other three pin files, and the root justfiles, mise files and `uv.toml`. Every repo gets them whatever its config says. | [`defaults.toml`](../lib/agentic/defaults.toml), [work types](work-types.md#gate-files) |
+| `always_protected` | The kit's default gate files, as root-relative paths. Every repo gets them whatever its config says. | [`defaults.toml`](../lib/agentic/defaults.toml), [work types](work-types.md#gate-files) |
 | base-branch config | The CI gate runs the `full` list with the `.agent-safeguards.toml` from the PR's base branch, so a PR that edits its own checks is judged by the list it started from. When the base has no config yet, the gate warns and uses the PR's own. | [work types](work-types.md#how-the-lists-run), [`ci/gate`](../ci/gate) |
 | change class | One of three review depths for an agent PR: light, full or owner only, set by what the change does. The kit defines the classes and assigns none. | [change classes](change-classes.md) |
 | check | An executable at `checks/<name>/check`, run from the repo root. Exit 0 passes; any other exit, a crash or a timeout fails. | [`checks/run`](../checks/run) |
