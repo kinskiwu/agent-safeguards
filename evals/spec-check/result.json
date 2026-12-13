@@ -1,7 +1,7 @@
 {
   "skill": "spec-check",
-  "hash": "71456de5636257cea53af7267cd3094056b7d1c9a21c91913f157c262b174191",
-  "date": "2026-11-14",
+  "hash": "6c240ea7d9840b7eca4abc94fad4050c5ccf07c14cec7414b704e8cded355b7a",
+  "date": "2026-12-13",
   "promptfoo": "0.125.1",
   "sdks": [
     "@anthropic-ai/claude-agent-sdk@0.3.312",
@@ -22,7 +22,7 @@
       "errors": 0
     },
     "claude-without-skill": {
-      "pass_rate": 0.438,
+      "pass_rate": 0.562,
       "skill_used": 0.0,
       "runs": 4,
       "errors": 0
@@ -34,15 +34,15 @@
       "errors": 0
     },
     "codex-without-skill": {
-      "pass_rate": 0.375,
+      "pass_rate": 0.438,
       "skill_used": 0.0,
       "runs": 4,
       "errors": 0
     }
   },
   "delta": {
-    "claude": 0.562,
-    "codex": 0.625
+    "claude": 0.438,
+    "codex": 0.562
   },
-  "cost_usd": 3.3974
+  "cost_usd": 2.9315
 }

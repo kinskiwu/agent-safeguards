@@ -9,7 +9,7 @@ from support import KIT_ROOT, GitRepoFactory, run_script
 KIT_VERSION = (KIT_ROOT / "VERSION").read_text().strip()
 VERSIONED_DOCS = frozenset({"CHANGELOG.md"})
 TEMPLATES = KIT_ROOT / "templates/repo"
-PORTABILITY = KIT_ROOT / "checks/portability/check"
+PRIVATE_DATA_SCAN = KIT_ROOT / "checks/private-data-scan/check"
 INSTRUCTIONS_LINT = KIT_ROOT / "checks/instructions-lint/check"
 ADOPTER_DOCS = "# Docs\n"
 HEX_DIGITS = frozenset("0123456789abcdef")
@@ -103,7 +103,7 @@ def test_templates_pin_the_kit_by_placeholder(
 
     repo = git_repo({template: text})
     env = repo.env | {"AGENTIC_PORTABILITY_DENYLIST": "denylisted-term"}
-    result = run_script(PORTABILITY, cwd=repo.path, env=env)
+    result = run_script(PRIVATE_DATA_SCAN, cwd=repo.path, env=env)
     assert result.returncode == 0, result.stdout
 
 

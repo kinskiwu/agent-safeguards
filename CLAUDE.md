@@ -15,7 +15,7 @@ uv run pre-commit install
 mise exec -- just check
 ```
 
-`just check-fast` runs the fast list instead. Both run `checks/run` through `uv run --locked python`, on the Python that `.python-version` pins. Both also need the login shell's `python3` to be Python 3.14 or newer, because `harness/tests/test_parity.py` runs Codex's hook commands in a login shell. CI judges with the base branch's config and also runs `portability`, which needs the denylist.
+`just check-fast` runs the fast list instead. Both run `checks/run` through `uv run --locked python`, on the Python that `.python-version` pins. Both also need the login shell's `python3` to be Python 3.14 or newer, because `harness/tests/test_parity.py` runs Codex's hook commands in a login shell. CI judges with the base branch's config and also runs `private-data-scan`, which needs the denylist.
 
 ## Rules
 

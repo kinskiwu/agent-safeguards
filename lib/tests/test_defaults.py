@@ -18,7 +18,7 @@ def test_committed_defaults_load_into_typed_values() -> None:
     assert all(isinstance(name, str) for name in loaded.checks.mandatory)
     assert loaded.guards.git_timeout_seconds > 0
     assert loaded.instructions_lint.line_budget > 0
-    assert ".okta.com" in loaded.portability.tenant_suffixes
+    assert ".okta.com" in loaded.private_data_scan.tenant_suffixes
     assert "dependabot[bot]" in loaded.pr_evidence.exempt_authors
     assert ".github/workflows/" in loaded.gate_change.always_protected
     assert loaded.wiring.guards["no-main-push"]

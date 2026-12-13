@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from support import KIT_ROOT, GitRepoFactory, load_script, run_script
 
-CHECK = KIT_ROOT / "checks/portability/check"
-CANARY = "-".join(("portability", "canary"))
+CHECK = KIT_ROOT / "checks/private-data-scan/check"
+CANARY = "-".join(("private-data-scan", "canary"))
 CLEAN = """# Notes
 
 Docs: https://developer.okta.com/docs and https://your-org.okta.com/admin.
@@ -23,7 +23,7 @@ def test_clean_repo_passes(git_repo: GitRepoFactory) -> None:
     )
 
     assert result.returncode == 0, result.stdout
-    assert result.stdout.startswith("portability PASS ")
+    assert result.stdout.startswith("private-data-scan PASS ")
 
 
 def appended(line: str) -> dict[str, str]:
