@@ -1,11 +1,5 @@
 # agent-safeguards
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)](.python-version)
-![Claude Code](https://img.shields.io/badge/Claude_Code-supported-D97757?logo=claude&logoColor=white)
-![Codex](https://img.shields.io/badge/Codex-supported-111111)
-![GitHub Actions](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)
-
 I work on a lot of personal projects with coding agents, and I want to move fast on them. But I kept giving my agents the same prompts, so I turned them into one kit that all my repos pin.
 
 I mainly built it for myself, but feel free to use it if you find it useful.
