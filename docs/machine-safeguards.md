@@ -13,7 +13,7 @@ The Claude Code installer:
 
 The Codex installer keeps existing configuration, adds the guards, disables the update check and links the kit's skills.
 
-Codex calls each guard through `guards/run`. It allows a call only when the kit's wiring no longer lists that guard, so a kit update cannot lock Codex out. A missing hook for a listed guard blocks. `doctor` and each Codex session name entries for dropped guards.
+Codex calls each guard through `guards/run`. A call passes only when the kit's wiring no longer lists that guard, so a kit update cannot lock Codex out. A missing hook for a listed guard blocks. `doctor` and each Codex session name entries for dropped guards.
 
 ## `doctor`
 
@@ -35,7 +35,7 @@ Gaps:
 - `LSP` queries code through a language server without passing a guard. It stays inactive until a code-intelligence plugin is installed.
 - An MCP server that reads local files does so without passing `no-secret-read`.
 
-Before running `doctor` for a new Claude Code version, check its tools reference for new tools that run commands, or read or send files.
+Before running `doctor` for a new Claude Code version, check its tools reference. Look for new tools that run commands, or read or send files.
 
 ## Guard timeouts
 
@@ -43,4 +43,4 @@ A guard that runs past its 10-second timeout blocks the call in Claude Code, thr
 
 ## Kit versions
 
-The user-scope plugin stays on the tag installed on the machine. Renovate updates only repository pins. Running different kit versions at machine and repository scope is untested, so each Claude Code session in a repository that pins the kit warns when the running plugin's version differs from that pin.
+The user-scope plugin stays on the tag installed on the machine. Renovate updates only repository pins. Running different kit versions at machine and repository scope is untested. Each Claude Code session in a repository that pins the kit warns when the running plugin's version differs from that pin.
