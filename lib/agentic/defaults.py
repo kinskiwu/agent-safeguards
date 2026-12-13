@@ -87,7 +87,7 @@ class PrEvidenceDefaults:
 
 
 @dataclass(frozen=True)
-class PortabilityDefaults:
+class PrivateDataScanDefaults:
     home_prefixes: tuple[str, ...]
     allowed_home_names: frozenset[str]
     allowed_email_domains: tuple[str, ...]
@@ -100,7 +100,7 @@ class PortabilityDefaults:
 class Defaults:
     checks: CheckDefaults
     instructions_lint: InstructionsLintDefaults
-    portability: PortabilityDefaults
+    private_data_scan: PrivateDataScanDefaults
     pr_evidence: PrEvidenceDefaults
     gate_change: GateChangeDefaults
     wiring: WiringDefaults
@@ -117,7 +117,7 @@ def load(path: Path = DEFAULTS_PATH) -> Defaults:
         data = tomllib.load(file)
 
     checks = data["checks"]
-    portability = checks["portability"]
+    private_data_scan = checks["private-data-scan"]
     gate_change = checks["gate-change"]
     no_secret_read = data["guards"]["no-secret-read"]
     no_iac_mutation = data["guards"]["no-iac-mutation"]
@@ -135,13 +135,13 @@ def load(path: Path = DEFAULTS_PATH) -> Defaults:
         instructions_lint=InstructionsLintDefaults(
             line_budget=checks["instructions-lint"]["line_budget"]
         ),
-        portability=PortabilityDefaults(
-            home_prefixes=tuple(portability["home_prefixes"]),
-            allowed_home_names=frozenset(portability["allowed_home_names"]),
-            allowed_email_domains=tuple(portability["allowed_email_domains"]),
-            tenant_suffixes=tuple(portability["tenant_suffixes"]),
-            public_hosts=frozenset(portability["public_hosts"]),
-            placeholder_labels=frozenset(portability["placeholder_labels"]),
+        private_data_scan=PrivateDataScanDefaults(
+            home_prefixes=tuple(private_data_scan["home_prefixes"]),
+            allowed_home_names=frozenset(private_data_scan["allowed_home_names"]),
+            allowed_email_domains=tuple(private_data_scan["allowed_email_domains"]),
+            tenant_suffixes=tuple(private_data_scan["tenant_suffixes"]),
+            public_hosts=frozenset(private_data_scan["public_hosts"]),
+            placeholder_labels=frozenset(private_data_scan["placeholder_labels"]),
         ),
         pr_evidence=PrEvidenceDefaults(
             exempt_authors=frozenset(checks["pr-evidence"]["exempt_authors"])

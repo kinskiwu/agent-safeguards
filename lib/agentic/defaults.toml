@@ -36,7 +36,7 @@ protected_names = [
 # Bots that cannot write an issue reference or the template; GitHub sets the login.
 exempt_authors = ["dependabot[bot]", "renovate[bot]"]
 
-[checks.portability]
+[checks.private-data-scan]
 home_prefixes = ["/Users/", "/home/"]
 allowed_home_names = ["runner"]  # GitHub-hosted runners
 # A domain passes when it is an entry or ends in "." and an entry.
