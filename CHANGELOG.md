@@ -2,6 +2,8 @@
 
 Every release of agent-safeguards, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form with [semantic versions](https://semver.org/spec/v2.0.0.html). A repo reviewing a pin-bump PR reads the entries between its old and new version.
 
+Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` tag exists here. Repos still pinned to an earlier version read its entry below.
+
 ## Unreleased
 
 ## 0.14.0 - 2026-12-13
