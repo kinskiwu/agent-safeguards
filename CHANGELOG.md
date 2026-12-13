@@ -12,7 +12,7 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 
 - The `portability` check is now `private-data-scan`. A `fast` or `full` list that names `portability` fails with "unknown check", so rename it there. The check still reads its denylist from `AGENTIC_PORTABILITY_DENYLIST` or `~/.config/agent-safeguards/portability-denylist.txt`.
 - The README is shorter. `docs/machine-safeguards.md` covers what the installers change, which tools each guard sees, guard timeouts and kit versions.
-- The policy docs suit any adopter. `change-classes` recommends a tag ruleset that limits who can create `v*` tags.
+- The policy docs suit any adopter. `docs/change-classes.md` says what a `v*` tag ruleset stops and what it does not.
 
 ## 0.14.0 - 2026-12-13
 
