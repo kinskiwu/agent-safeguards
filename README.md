@@ -1,6 +1,6 @@
 # agent-safeguards
 
-Safeguards for AI coding agents, such as Claude Code and Codex. Pin a release in your repository and its checks judge what agents produce, its guards block risky actions, and its skills guide how agents write code, tests and pull requests.
+Safeguards for AI coding agents, such as Claude Code and Codex. Pin a release in your repository. Its checks judge what agents produce, its guards block risky actions, and its skills guide how agents write code, tests and pull requests.
 
 It is for owners of repositories where agents open pull requests. It is not a library: you pin a release and copy a few files.
 
@@ -65,7 +65,7 @@ Requirements:
 - Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it.
 - `uv` and Claude Code 2.1.295 or newer for `doctor`. That Claude Code version is the first that blocks a call when a guard times out.
 
-From a clone at the newest release tag (replace `<tag>`), install the Claude Code plugin and safeguards once per Claude Code config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`.
+From a clone at the newest release tag (replace `<tag>`), install the Claude Code plugin and safeguards. Do this once per Claude Code config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`.
 
 ```bash
 claude plugin marketplace add 'kinskiwu/agent-safeguards#<tag>'

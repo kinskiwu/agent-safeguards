@@ -20,6 +20,7 @@ This page gives the reading order, the kit's terms and a map of its parts. With 
 4. [Change classes](change-classes.md): how deeply to review each agent PR.
 5. [Promotion](promotion.md): when agents may work unattended.
 6. [README: Install the machine safeguards](../README.md#install-the-machine-safeguards): the per-machine guards and `doctor`.
+   [Machine safeguards](machine-safeguards.md) covers what the installers change and what each guard sees.
 7. [`gh` cheatsheet](gh-cheatsheet.md): the `gh` commands that set up a repo and run the PR flow.
 
 ## Glossary
