@@ -1,16 +1,8 @@
 # Start here
 
-This page gives the reading order, the kit's terms and a map of its parts. With it and [CONTRIBUTING.md](../CONTRIBUTING.md), a first change to the kit needs nothing else.
+This page gives the reading order, the kit's terms and a map of its parts. Adopters start with the README, and the kit's owner starts with [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Reading order
-
-### Maintaining the kit
-
-1. [CONTRIBUTING.md](../CONTRIBUTING.md): setup, the code map, the PR workflow and how a release works.
-2. [AGENTS.md](../AGENTS.md): the rules every agent working on this repo follows.
-3. [`conventions`](../skills/conventions/SKILL.md): the house rules for issues, PRs, commits, code and tests.
-4. [Work types](work-types.md): how the `fast` and `full` lists run, and which files are gate files.
-5. [Change classes](change-classes.md): what the kit enforces on every PR and how deeply each PR is reviewed.
 
 ### Adopting the kit
 
@@ -23,6 +15,14 @@ This page gives the reading order, the kit's terms and a map of its parts. With 
    [Machine safeguards](machine-safeguards.md) covers what the installers change and what each guard sees.
 7. [`gh` cheatsheet](gh-cheatsheet.md): the `gh` commands that set up a repo and run the PR flow.
 
+### Maintaining the kit
+
+1. [CONTRIBUTING.md](../CONTRIBUTING.md): setup, the code map, the PR workflow and how a release works.
+2. [AGENTS.md](../AGENTS.md): the rules every agent working on this repo follows.
+3. [`conventions`](../skills/conventions/SKILL.md): the house rules for issues, PRs, commits, code and tests.
+4. [Work types](work-types.md): how the `fast` and `full` lists run, and which files are gate files.
+5. [Change classes](change-classes.md): what the kit enforces on every PR and how deeply each PR is reviewed.
+
 ## Glossary
 
 | Term | Meaning | Source |
@@ -32,7 +32,7 @@ This page gives the reading order, the kit's terms and a map of its parts. With 
 | base-branch config | The CI gate runs the `full` list with the `.agent-safeguards.toml` from the PR's base branch, so a PR that edits its own checks is judged by the list it started from. When the base has no config yet, the gate warns and uses the PR's own. | [work types](work-types.md#how-the-lists-run), [`ci/gate`](../ci/gate) |
 | change class | One of three review depths for an agent PR: light, full or owner only, set by what the change does. The kit defines the classes and assigns none. | [change classes](change-classes.md) |
 | check | An executable at `checks/<name>/check`, run from the repo root. Exit 0 passes; any other exit, a crash or a timeout fails. | [`checks/run`](../checks/run) |
-| `doctor` | `harness/doctor` runs the guard contract, deny-rule and parity tests on a machine, and records each harness version only when every check passes. | [promotion](promotion.md), [README](../README.md#install-the-machine-safeguards) |
+| `doctor` | `harness/doctor` runs the guard contract, deny-rule and parity tests on a machine, and records each harness version only when every check passes. | [machine safeguards](machine-safeguards.md#doctor), [README](../README.md#install-the-machine-safeguards) |
 | eval | A prompt with its expected output in `evals/<skill>/evals.json`, run with and without the skill on Claude Code and Codex by `evals/run.py`, which commits `evals/<skill>/result.json`. `skills-lint` fails a kit-authored skill with no evals, or with a result that is missing, stale or not better than baseline. | [`evals/run.py`](../evals/run.py) |
 | `fast`, `full` | The two check lists in a repo's config. The pre-commit hook runs `fast` before each commit and the CI gate runs `full`; `full` does not include `fast`. | [work types](work-types.md#how-the-lists-run) |
 | gate file | A path that `gate-change` protects: a PR that changes one together with any other file fails. Gate files wire the gate, hold a kit pin, or change how the checks run. | [work types](work-types.md#gate-files) |
@@ -47,7 +47,7 @@ This page gives the reading order, the kit's terms and a map of its parts. With 
 | `protected_names` | File names protected in every folder, such as `conftest.py` and the pytest, ruff and ShellCheck config files, because those tools read the nearest copy. | [`defaults.toml`](../lib/agentic/defaults.toml), [work types](work-types.md#gate-files) |
 | `protected_paths` | A repo's own gate files in its config, as root-relative paths; an entry ending in `/` covers a folder. They add to the defaults. | [work types](work-types.md#gate-files) |
 | repo command | An entry in a repo config's `[commands]` table, run through `/bin/sh -c` at the repo root when a check list names it. One that shares a kit check's name runs as `commands.<name>` beside the kit check, with a warning. | [work types](work-types.md#how-the-lists-run) |
-| `session-start` | `harness/session-start`, a hook in both harnesses that warns when the running harness version has no `doctor` record or differs from it. It only warns; the CI gate is the control that fails closed. | [promotion](promotion.md), [`harness/session-start`](../harness/session-start) |
+| `session-start` | `harness/session-start`, a hook in both harnesses that warns when the running harness version has no `doctor` record or differs from it. It only warns; the CI gate is the control that fails closed. | [machine safeguards](machine-safeguards.md#doctor), [`harness/session-start`](../harness/session-start) |
 | skill | Agent guidance in `skills/<name>/SKILL.md` that an agent loads when its task needs it. The plugin serves skills to Claude Code, and the Codex installer links them into Codex. | [`skills/`](../skills/) |
 | work type | A kind of repo named in `work_types`: `iac`, `python`, `docs`, `fullstack`, `dbt` or `kit`. The kit checks the names and selects nothing from them; the work types doc gives each one's starting checks and planning weight. | [work types](work-types.md) |
 
@@ -100,4 +100,4 @@ flowchart TB
     guardrun --> guards
 ```
 
-TL;DR: read CONTRIBUTING and AGENTS.md to maintain the kit, or the README and work types to adopt it, and look up any kit term in the glossary above.
+TL;DR: read the README and work types to adopt the kit, or CONTRIBUTING and AGENTS.md to maintain it, and look up any kit term in the glossary above.

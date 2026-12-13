@@ -30,7 +30,7 @@ tests = "uv run --locked pytest"
 
 `gate-change` fails a PR that changes a gate file together with any other file. A repo adds its own gate files in `protected_paths`, as paths from the repo root; an entry ending in `/` covers a folder. Every repo also gets these by default:
 
-- The kit config, `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json` and the Renovate config files (`renovate.json`, `renovate.jsonc`, `renovate.json5`, the same three in `.github/` and `.gitlab/`, `.renovaterc`, `.renovaterc.json`, `.renovaterc.jsonc` and `.renovaterc.json5`): they wire the gate or hold a kit pin.
+- The kit config `.agent-safeguards.toml`, `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json` and the Renovate config files (`renovate.json`, `renovate.jsonc`, `renovate.json5`, the same three in `.github/` and `.gitlab/`, `.renovaterc`, `.renovaterc.json`, `.renovaterc.jsonc` and `.renovaterc.json5`): they wire the gate or hold a kit pin.
 - At the root, the justfiles (`justfile` and `.justfile` in any letter case, as `just` reads them), the mise files (`mise.toml`, `.mise.toml`, `mise.local.toml`, `.mise.local.toml`, `mise/`, `.mise/`, `.config/mise.toml`, `.config/mise.local.toml`, `.config/mise/`, `.miserc.toml`, `.miserc.local.toml`) and `uv.toml`. These change how the checks run without changing the code they judge, so a PR that edits code and these files at once could pass a check it should fail.
 - In every folder, `conftest.py`, the pytest config files (`pytest.toml`, `.pytest.toml`, `pytest.ini`, `.pytest.ini`, `tox.ini`), `ruff.toml`, `.ruff.toml`, `.shellcheckrc` and `shellcheckrc`. pytest loads a `conftest.py` from the folders it collects tests in and reads its config from the folder its paths share, as `tests/pytest.ini` for `pytest tests/`, and ruff and ShellCheck read the config nearest each file, so a nested copy has the same effect as one at the root.
 
@@ -43,7 +43,7 @@ Dependency manifests and lock files, such as `pyproject.toml`, `setup.cfg`, `uv.
 | `work_types` | `fast` | `full`, besides `fast` and the mandatory three | Planning weight |
 |---|---|---|---|
 | `iac` | Formatter, `validate`, linter | Tests with mock providers; a static check that rejects external data sources, local exec and unlisted providers | Additive change: none. Updates, schema or multi-stack: short plan |
-| `python` | Linter, type check | Offline tests on synthetic fixtures, a data-file check | Short plan when logic reads or writes identity or HR data |
+| `python` | Linter, type check | Offline tests on synthetic fixtures, a data-file check | Short plan when logic reads or writes personal data or access rights |
 | `docs` | Content and sync checks | Link check | None |
 | `fullstack` | Lint and type check | The repo's credential-free test lane | Short plan for cross-layer changes |
 | `dbt` | Lint | The repo's credential-free checks | Short plan |

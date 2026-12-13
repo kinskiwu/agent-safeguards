@@ -3,13 +3,13 @@
 GitHub CLI commands used to set up and run the kit and the repos that adopt it. Every command runs as the account `gh auth status` shows. Set the target repo once:
 
 ```bash
-R=OWNER/agent-safeguards
+R=OWNER/REPO
 ```
 
 ## Auth
 
 ```bash
-gh auth login                 # browser login, stored in the macOS keyring
+gh auth login                 # browser login
 gh auth status                # which account, which protocol
 gh auth setup-git             # lets git, pre-commit and Claude Code use gh for HTTPS clones
 ssh -T -l git github.com      # confirms the SSH key reaches GitHub
@@ -76,9 +76,9 @@ EOF
 ```bash
 gh pr edit 1 --title "..." --body-file body.md   # retitle or rewrite the body
 gh pr ready 1                                     # draft -> ready for review
-gh pr checks 8 --watch --interval 10              # follow CI until it finishes
+gh pr checks 1 --watch --interval 10              # follow CI until it finishes
 gh pr view 1 --json closingIssuesReferences --jq '[.closingIssuesReferences[].number]'   # which issues it closes
-gh pr merge 8 --rebase                            # rebase the branch commits onto main
+gh pr merge 1 --rebase                            # rebase the branch commits onto main
 ```
 
 ## Pinning actions by SHA

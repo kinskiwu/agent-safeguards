@@ -7,7 +7,7 @@ Every agent PR falls into one of three classes, and the class sets how deeply th
 These limits hold whatever the class:
 
 - **Default-branch writes blocked:** in Claude Code and Codex, the `no-main-push` guard blocks `git push` to the default branch, branch merges through the API, GraphQL commits and ref writes that can reach the default branch, `gh pr merge --admin`, and default-branch, branch-protection or ruleset writes through `gh`, run with the `Bash` tool. For MCP tools it blocks tools whose names mark branch protection or a ruleset, and `push_files`, `create_or_update_file` and `delete_file` calls that name no branch or the default branch.
-- **Commits on feature branches only:** agents commit and push feature branches in every repo. `no-main-push` blocks pushes to the default branch; branch protection is the bound against deliberate evasion such as an aliased push or `git send-pack`. No guard blocks tag pushes, and branch protection does not cover tags. The kit sets no tag ruleset, so the owner watching the session bounds them.
+- **Commits on feature branches only:** agents commit and push feature branches in every repo. `no-main-push` blocks pushes to the default branch; branch protection is the bound against deliberate evasion such as an aliased push or `git send-pack`. No guard blocks tag pushes, and branch protection does not cover tags. A tag ruleset that limits who can create `v*` tags bounds them.
 - **Gate files alone:** `gate-change` fails a PR that changes a [gate file](work-types.md#gate-files) together with any other file. `.agent-safeguards.toml`, where a repo's own check commands live, is one.
 - **Failing closed:** a check that cannot run, crashes or times out fails the gate; a check that does not apply, such as `pr-evidence` outside a PR, passes as skipped.
 
@@ -20,7 +20,7 @@ The kit assigns no class. A repo that can classify from evidence builds its own 
 | Work | Light: skim the diff and CI output | Full: read the diff and the plan | Owner only; an agent may draft or advise |
 |---|---|---|---|
 | `iac` | The plan only creates allowlisted object types, in one environment, under the repo's size cap | Updates to existing objects; schema changes; anything over the cap | Deletes and replaces (drafts get full review); provider, backend and auth config; state operations; secrets; apply |
-| `python` | Tests and refactors that leave decision logic, safety gates and write paths unchanged | Logic that reads or writes identity or HR data; infrastructure | Production deploys; running anything against a real tenant |
+| `python` | Tests and refactors that leave decision logic, safety gates and write paths unchanged | Logic that reads or writes personal data or access rights; infrastructure | Production deploys; running anything against a production system |
 | `docs` | Documentation and notes | New scripts or checks | None |
 | `kit` | Lint and docs | Any check, guard or template change, in its own PR | Releasing a kit version |
 
@@ -38,5 +38,5 @@ Nothing proves a full-review PR was read in full, and approvals wear thin with v
 
 ## Is light review too light?
 
-- **Outcome counts by class.** Count, per class, the PRs reverted within 14 days and the `agent-fix:` commits, the corrections to `AGENTS.md`, a check or a skill that an agent's mistake prompted. The kit ships no report and records no class, so counting by class needs the repo to record each PR's class, for example from its classification check. Commits carry no attribution lines, so git does not separate agent commits from a person's.
+- **Outcome counts by class.** Count, per class, the PRs reverted within 14 days. Also count the commits that correct `AGENTS.md`, a check or a skill after an agent's mistake. Give those commits the `agent-fix:` type so git can count them. The kit ships no report and records no class, so counting by class needs the repo to record each PR's class, for example from its classification check. Commits carry no attribution lines, so git does not separate agent commits from a person's.
 - **A monthly audit.** Once a month, re-read one merged light-class PR in full and record whether it would have been classed or reviewed differently. Two such findings in a quarter move that kind of change to full review.
