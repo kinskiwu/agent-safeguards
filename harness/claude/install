@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Disable Claude Code auto-updates; install the kit's deny rules."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+KIT_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import wiring  # noqa: E402
+
+DENY_RULES = KIT_DIR / "guards/deny/claude.json"
+RECORD_TAG = ".agent-safeguards"
+
+
+def installed(
+    settings: dict[str, Any], deny_rules: list[str], recorded: list[str]
+) -> dict[str, Any]:
+    env = settings.get("env", {}) | {"DISABLE_AUTOUPDATER": "1"}
+
+    permissions = settings.get("permissions", {})
+    kit_rules = set(recorded) | set(deny_rules)
+    owner = [rule for rule in permissions.get("deny", []) if rule not in kit_rules]
+    return settings | {"env": env, "permissions": permissions | {"deny": owner + deny_rules}}
+
+
+def recorded_rules(record: Path) -> list[str]:
+    try:
+        data = wiring.read_json(record)
+    except json.JSONDecodeError:
+        data = None
+    deny = data.get("deny", []) if isinstance(data, dict) else None
+    if not isinstance(deny, list) or not all(isinstance(rule, str) for rule in deny):
+        sys.exit(f'{record}: expected {{"deny": [rule, ...]}}')
+    return deny
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--config-dir",
+        action="append",
+        required=True,
+        type=Path,
+        help="a Claude Code config folder",
+    )
+    arguments = parser.parse_args()
+
+    deny_rules = json.loads(DENY_RULES.read_text())
+    for folder in arguments.config_dir:
+        path = folder / "settings.json"
+        settings_file = path.resolve()
+        record = settings_file.with_stem(settings_file.stem + RECORD_TAG)
+        recorded = recorded_rules(record)
+        wiring.write_json(path, installed(wiring.read_json(path), deny_rules, recorded))
+        wiring.write_json(record, {"deny": deny_rules})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

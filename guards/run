@@ -1,0 +1,58 @@
+#!/bin/sh
+# Codex calls every guard through this file, followed by `|| exit 2`: any exit other than 0 blocks, including a failed exec.
+guard_name=$1
+hook="${0%/*}/hooks/$guard_name"
+lib="${0%/*}/../lib"
+
+case $guard_name in
+  '' | *[!a-z0-9-]*)
+    echo "agent-safeguards: blocked because the guard name is not valid: $guard_name" >&2
+    exit 2
+    ;;
+esac
+
+if [ -f "$hook" ]; then
+  exec "$hook"
+fi
+
+# Search only absolute PATH entries, so a python3.14 or python3 in the working directory never runs.
+python=
+python3=
+search=$PATH:
+while [ -n "$search" ]; do
+  dir=${search%%:*}
+  search=${search#*:}
+  case $dir in
+    /*) ;;
+    *) continue ;;
+  esac
+  if [ -f "$dir/python3.14" ] && [ -x "$dir/python3.14" ]; then
+    python=$dir/python3.14
+    break
+  fi
+  if [ -z "$python3" ] && [ -f "$dir/python3" ] && [ -x "$dir/python3" ]; then
+    python3=$dir/python3
+  fi
+done
+if [ -z "$python" ] && [ -n "$python3" ] && "$python3" -I -S -c 'import sys; sys.exit(sys.version_info < (3, 14))' 2>/dev/null; then
+  python=$python3
+fi
+if [ -z "$python" ]; then
+  echo "$guard_name: blocked because no Python 3.14 or newer is on PATH as python3.14 or python3; install one with 'uv python install 3.14' (then 'uv python update-shell') or 'brew install python@3.14'" >&2
+  exit 2
+fi
+
+# Exit 4 means the kit's wiring no longer lists the guard; every other outcome blocks.
+"$python" -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from agentic import defaults
+sys.exit(3 if sys.argv[2] in defaults.load().wiring.guards else 4)
+' "$lib" "$guard_name"
+if [ "$?" -eq 4 ]; then
+  echo "agent-safeguards: this kit no longer ships $guard_name; rerun harness/codex/install" >&2
+  exit 0
+fi
+
+echo "$guard_name: blocked because its hook is missing: $hook" >&2
+exit 2

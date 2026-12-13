@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Lint skills: frontmatter, evals, results and invocation parity."""
+
+import json
+import math
+import string
+import sys
+import time
+from collections.abc import Iterator
+from itertools import takewhile
+from pathlib import Path
+
+KIT_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import report, skill_evals  # noqa: E402
+
+NAME = "skills-lint"
+SKILL_ROOTS = ("skills", ".agents/skills", ".claude/skills")
+EVALS_ROOT = "evals"
+MISPLACED_EVALS = "evals belong in {target}/, outside the skill folder"
+NO_GAIN = "does not beat the no-skill baseline"
+# Stored pass rates and deltas are each rounded to three places.
+DELTA_TOLERANCE = 0.002
+FENCE = "---"
+NAME_LIMIT = 64
+NAME_CHARACTERS = frozenset(string.ascii_lowercase + string.digits)
+BAD_NAME = f"is not lowercase words joined by hyphens, at most {NAME_LIMIT} characters"
+DESCRIPTION_LIMIT = 1024
+QUOTES = "\"'"
+BLOCK_INDICATORS = (">", "|")
+NO_INTERFACE = (
+    "agents/openai.yaml has no interface block, so Codex hides the skill even when named"
+)
+
+
+def findings(root: Path) -> Iterator[str]:
+    folders = [folder for skills in SKILL_ROOTS for folder in skill_folders(root / skills)]
+    if not folders:
+        raise report.Skipped("no skills")
+
+    for folder in folders:
+        problems_found = problems(root, folder)
+        yield from (f"{folder.relative_to(root)}: {problem}" for problem in problems_found)
+
+
+def skill_folders(skills: Path) -> list[Path]:
+    if not skills.is_dir():
+        return []
+    return [entry for entry in skills.iterdir() if entry.is_dir()]
+
+
+def problems(root: Path, folder: Path) -> Iterator[str]:
+    evals = root / EVALS_ROOT / folder.name
+    skill = folder / "SKILL.md"
+    if not skill.is_file():
+        yield "no SKILL.md"
+        return
+
+    fields = frontmatter(skill.read_text())
+    if fields is None:
+        yield "no frontmatter"
+        return
+
+    name = fields.get("name", "")
+    if name != folder.name:
+        yield f"name {name!r} does not match its folder"
+    if not is_valid_name(name):
+        yield f"name {name!r} {BAD_NAME}"
+    if not 1 <= len(fields.get("description", "")) <= DESCRIPTION_LIMIT:
+        yield f"description is not 1-{DESCRIPTION_LIMIT} characters"
+
+    if not (folder / "UPSTREAM").is_file():
+        if has_evals(folder / "evals"):
+            yield MISPLACED_EVALS.format(target=f"{EVALS_ROOT}/{folder.name}")
+        elif not has_evals(evals):
+            yield "no evals"
+        elif (root / skill_evals.RUNNER).is_file():
+            # Results only where the runner is; adopters never run it.
+            yield from result_problems(root, folder, evals)
+
+    openai_yaml = folder / "agents/openai.yaml"
+    claude_user_only = fields.get("disable-model-invocation") == "true"
+    if claude_user_only != codex_user_only(openai_yaml):
+        yield "user invocation is set in one harness only"
+    elif claude_user_only and not has_interface(openai_yaml):
+        yield NO_INTERFACE
+
+
+def result_problems(root: Path, folder: Path, evals: Path) -> Iterator[str]:
+    rerun = "run `" + skill_evals.RUN_COMMAND.format(skill=folder.name) + "`"
+    path = evals / skill_evals.RESULT_FILE
+    if not path.is_file():
+        yield f"no eval result: {rerun}"
+        return
+
+    try:
+        result = json.loads(path.read_text())
+    except json.JSONDecodeError:
+        result = None
+    if not isinstance(result, dict) or not isinstance(deltas := result.get("delta"), dict):
+        yield f"eval result is unreadable: {rerun}"
+        return
+
+    if links := skill_evals.symlinks(root, folder, evals):
+        for link in links:
+            yield f"{link} is a symlink, which the eval hash skips: replace it with its files"
+        return
+
+    if result.get("hash") != skill_evals.content_hash(root, folder, evals):
+        yield f"eval result is stale: {rerun}"
+        return
+
+    arms = result.get("arms")
+    for harness in skill_evals.HARNESSES:
+        problem = harness_problem(harness, deltas.get(harness), arms, rerun)
+        if problem:
+            yield problem
+
+
+def harness_problem(harness: str, delta: object, arms: object, rerun: str) -> str | None:
+    if not is_number(delta):
+        return f"{NO_GAIN} on {harness} (no delta)"
+
+    rates = []
+    for name in (f"{harness}-with-skill", f"{harness}-without-skill"):
+        arm = arms.get(name) if isinstance(arms, dict) else None
+        if not isinstance(arm, dict) or not is_rate(arm.get("pass_rate")):
+            return f"eval result arm {name} is invalid: {rerun}"
+        errors = arm.get("errors")
+        if isinstance(errors, bool) or not isinstance(errors, int) or errors < 0:
+            return f"eval result arm {name} is invalid: {rerun}"
+        if errors:
+            return f"eval result has {errors} provider errors on {name}: {rerun}"
+        rates.append(arm["pass_rate"])
+
+    measured = rates[0] - rates[1]
+    if not math.isclose(delta, measured, abs_tol=DELTA_TOLERANCE):
+        return (
+            f"eval result delta {delta:+.2f} on {harness} does not match"
+            f" its arms ({measured:+.2f}): {rerun}"
+        )
+    if delta <= 0:
+        return f"{NO_GAIN} on {harness} (delta {delta:+.2f})"
+    return None
+
+
+def is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def is_rate(value: object) -> bool:
+    return is_number(value) and 0 <= value <= 1
+
+
+def yaml_lines(openai_yaml: Path) -> list[str]:
+    if not openai_yaml.is_file():
+        return []
+    lines = (line.split("#", 1)[0].rstrip() for line in openai_yaml.read_text().splitlines())
+    return [line for line in lines if line.strip()]
+
+
+def has_interface(openai_yaml: Path) -> bool:
+    lines = yaml_lines(openai_yaml)
+    if "interface:" not in lines:
+        return False
+
+    following = lines[lines.index("interface:") + 1 :]
+    return bool(following) and following[0].startswith(" ")
+
+
+def codex_user_only(openai_yaml: Path) -> bool:
+    return "allow_implicit_invocation: false" in (line.strip() for line in yaml_lines(openai_yaml))
+
+
+def frontmatter(text: str) -> dict[str, str] | None:
+    lines = text.splitlines()
+    if lines[:1] != [FENCE]:
+        return None
+
+    end = next((index for index, line in enumerate(lines[1:], 1) if line == FENCE), None)
+    if end is None:
+        return None
+
+    body = lines[1:end]
+    fields = {}
+    for index, line in enumerate(body):
+        if line[:1].isspace():
+            continue  # it belongs to the value above
+        key, _, value = line.partition(":")
+        fields[key] = scalar(value.strip(), body[index + 1 :])
+    return fields
+
+
+def scalar(value: str, following: list[str]) -> str:
+    # A value continues on the indented or blank lines below it.
+    continued = takewhile(lambda line: not line.strip() or line[:1].isspace(), following)
+    head = "" if value[:1] in BLOCK_INDICATORS else value
+    parts = (head, *(line.strip() for line in continued))
+    return unquoted(" ".join(part for part in parts if part))
+
+
+def unquoted(value: str) -> str:
+    if len(value) > 1 and value[0] == value[-1] and value[0] in QUOTES:
+        return value[1:-1]
+    return value
+
+
+def has_evals(evals: Path) -> bool:
+    # A hidden file such as .gitkeep holds no eval.
+    return any(entry.is_file() and not entry.name.startswith(".") for entry in evals.rglob("*"))
+
+
+def is_valid_name(name: str) -> bool:
+    words = name.split("-")
+    valid = all(word and set(word) <= NAME_CHARACTERS for word in words)
+    return valid and len(name) <= NAME_LIMIT
+
+
+if __name__ == "__main__":
+    sys.exit(report.run_check(NAME, lambda: findings(Path.cwd()), sys.stdout, time.monotonic))

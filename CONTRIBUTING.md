@@ -1,0 +1,55 @@
+# Contributing
+
+[AGENTS.md](AGENTS.md) and the [`conventions`](skills/conventions/SKILL.md) skill are the source of truth for changes to this repository.
+
+The kit is public so that other repositories can pin it. Only its owner changes it, so it accepts no outside issues or pull requests.
+
+## Setup
+
+```bash
+mise install
+uv sync --locked
+uv run pre-commit install
+mise exec -- just check
+```
+
+`just check` is the required gate before every push.
+
+## Code map
+
+- `checks/` runs the kit checks and repository commands.
+- `guards/` blocks risky agent actions in Claude Code and Codex.
+- `harness/` installs, verifies and synchronizes both harnesses.
+- `skills/` contains the kit's agent guidance.
+- `evals/` holds each skill's eval suite and result, and the runner that produces them.
+- `lib/agentic/` contains shared standard-library code and defaults.
+- `action.yml` and `ci/gate` run the CI gate.
+- `templates/repo/` contains the files adopted repositories copy.
+- `docs/` defines work types, change classes and promotion, and holds a `gh` cheatsheet. [`docs/start-here.md`](docs/start-here.md) gives the reading order, a glossary and a component map.
+
+## Workflow
+
+Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, complete the independent review defined in `conventions`, then mark it ready.
+
+## Skill evals
+
+Each skill the kit wrote has a suite in `evals/<skill>/evals.json` and a committed result in `evals/<skill>/result.json`. `skills-lint` fails when the result is missing, when its hash no longer matches the skill folder and suite, when the skill does not beat the no-skill baseline on Claude Code or on Codex, or when the result records a provider error or a delta its arms' pass rates do not give. It also fails a symlink in the skill folder or suite, because the hash reads files only. Vendored skills, the ones with an `UPSTREAM` file, are exempt. CI only compares hashes, so it needs no secret.
+
+Run the evals on your own machine whenever a change touches `skills/<skill>/` or `evals/<skill>/`, and commit the new result in the same pull request:
+
+```bash
+uv run --locked python evals/run.py <skill> [<skill> ...]
+```
+
+The runner needs Node 22.22 or newer, a Claude Code login and a Codex login (`codex login`); it reads no API key. It turns the suite into a promptfoo config and runs four arms: Claude Code and Codex, each with and without the skill. The promptfoo version, the SDKs and the models are pinned in `evals/run.py`. It runs one agent call at a time per promptfoo process, up to four at once, and at most one of them a Codex call. Each Claude agent call carries an SDK budget of $0.75 and each grader call one of $0.25 for `conventions` and $0.10 for every other skill; the SDK lets the response that reaches a budget complete, so a call can pass it by that response. Codex's promptfoo provider has no spend cap, so each Codex call is reserved at $0.75. Before a call starts, the runner reserves its agent budget or Codex reservation plus twice each grader call's budget, because it prices grader input at Sonnet 5.5's 1-hour cache-write rate. A grader call's cost depends mainly on the workspace `evals/show-workspace.js` passes it: up to 20,000 characters of each file, adding files until past 60,000 in all. The skill's cap is API-equivalent: $10 for `conventions`, whose round of 28 calls reserves about $9, and $5 for every other skill. The runner starts no call whose reservation would take the run past the cap, and stops after any call that costs more than its reservation or reports no cost, so a run passes its cap by at most one Codex call's overspend plus the last response of a Claude call at its budget. The stop message says whether the run stayed within the cap. It runs three rounds when the first round's cost leaves room and one otherwise. A run that stops early or has a provider error writes no result.
+
+If a skill does not beat its baseline on a harness, report the result to the owner. Do not tune the skill or its suite just to make it pass.
+
+## Release
+
+A release is one gate-only pull request and then the owner's tag. `CHANGELOG.md`, `VERSION`, `pyproject.toml`, `uv.lock` and `.claude-plugin/plugin.json` are protected paths, and the release pull request changes only them:
+
+- It adds `## <version> - <date>` under `## Unreleased`, in the owner's local date, with the entries an adopter needs, written from the pull requests merged since the last tag. Feature pull requests leave `CHANGELOG.md` alone.
+- It bumps `VERSION`, `pyproject.toml`, `uv.lock` (regenerated with `uv lock`) and the `version` in `.claude-plugin/plugin.json`. `ci/tests/test_release.py` requires `VERSION`, `pyproject.toml` and `plugin.json` to match the newest CHANGELOG heading, and `uv sync --locked` and `uv run --locked` fail while `uv.lock` lags `pyproject.toml`.
+
+Nothing else names the version: `templates/repo/` and the README use the `<tag>` placeholder. The owner tags `main` once the release pull request has merged and `just check` passes on it. If the tag day differs from the entry's date, a gate-only pull request corrects the date before the tag.

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Warn about untested harness versions and plugin pin skew."""
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+KIT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import versions, wiring  # noqa: E402
+from agentic.wiring import Harness  # noqa: E402
+
+MARKETPLACE = "agent-safeguards"
+PIN_SETTINGS = Path(".claude/settings.json")
+# The ref comes from the repository and this hook's output enters
+# the agent's context, so only a bounded release tag is printed.
+RELEASE_TAG = re.compile(r"v?[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
+NOT_A_TAG = f"the repository's {MARKETPLACE} pin is not a release tag"
+UPDATE_ADVICE = (
+    "update the user-scope plugin as README.md's 'Update the machine safeguards' shows."
+)
+
+
+def advice(harness: str) -> str:
+    doctor = f"harness/doctor --harness {harness}" if harness in Harness else "harness/doctor"
+    return f"run {doctor} before relying on the guards."
+
+
+def warning(harness: str) -> str | None:
+    if harness not in Harness:
+        return f"no guard tests cover the harness {harness!r}"
+
+    running = versions.installed(harness, os.environ)
+    passed = versions.tested(os.environ).get(harness)
+    if passed is None:
+        return f"{harness} {running or '(not on PATH)'} has never passed the guard tests"
+    if running == passed:
+        return None
+
+    now = f"{running} is running" if running else f"{harness} is not on PATH"
+    return f"the guards passed on {harness} {passed}, but {now}"
+
+
+def dropped_entries(harness: str) -> str | None:
+    if harness != Harness.CODEX:
+        return None
+
+    hooks = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "hooks.json"
+    current = wiring.merge_hooks({}, *wiring.codex_entries(KIT_DIR))
+    dropped = wiring.dropped_guards(wiring.read_json(hooks), current)
+    if not dropped:
+        return None
+    return f"{hooks} has entries for guards this kit no longer has: {', '.join(dropped)}"
+
+
+def pinned_ref(project: Path) -> object:
+    settings = project / PIN_SETTINGS
+    if not settings.is_file():
+        return None
+
+    marketplaces = json.loads(settings.read_text()).get("extraKnownMarketplaces", {})
+    if MARKETPLACE not in marketplaces:
+        return None
+
+    return marketplaces[MARKETPLACE].get("source", {}).get("ref")
+
+
+def pin_skew(harness: str, project: Path) -> str | None:
+    # Codex has no repository pin for the kit.
+    if harness != Harness.CLAUDE:
+        return None
+
+    pinned = pinned_ref(project)
+    if pinned is None:
+        return None
+    if not isinstance(pinned, str) or not RELEASE_TAG.fullmatch(pinned):
+        return NOT_A_TAG
+
+    running = (KIT_DIR / "VERSION").read_text().strip()
+    if pinned.removeprefix("v") == running.removeprefix("v"):
+        return None
+    skew = f"this repository pins the kit at {pinned}, but the plugin is {running}"
+    return f"{skew}; {UPDATE_ADVICE}"
+
+
+def main() -> int:
+    # A session must start whatever happens, so every outcome exits 0.
+    harness = sys.argv[1] if len(sys.argv) > 1 else ""
+    project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
+
+    try:
+        problem = warning(harness)
+    except Exception as error:
+        problem = f"the version check failed: {type(error).__name__}: {error}"
+    if problem:
+        print(f"agent-safeguards: {problem}; {advice(harness)}")
+
+    try:
+        skew = pin_skew(harness, project)
+    except Exception as error:
+        print(f"agent-safeguards: the pin check failed: {type(error).__name__}: {error}")
+    else:
+        if skew:
+            print(f"agent-safeguards: {skew}")
+
+    try:
+        stale = dropped_entries(harness)
+    except Exception as error:
+        print(f"agent-safeguards: the hook check failed: {type(error).__name__}: {error}")
+        return 0
+    if stale:
+        print(f"agent-safeguards: {stale}; rerun harness/codex/install.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

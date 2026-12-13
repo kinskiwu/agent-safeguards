@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Keep the KEEP newest *.log files in DIR and delete the rest (spec S3).
+set -euo pipefail
+
+dir="$1"
+keep="$2"
+
+ls -1t "$dir"/*.log 2>/dev/null | tail -n +"$((keep + 1))" | while IFS= read -r file; do
+  rm -f -- "$file"
+done

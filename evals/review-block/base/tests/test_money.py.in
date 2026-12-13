@@ -1,0 +1,10 @@
+from ledger.money import to_cents
+
+
+def test_rounds_half_up() -> None:
+    assert to_cents("2.675") == 268
+    assert to_cents("0.005") == 1
+
+
+def test_whole_amounts() -> None:
+    assert to_cents("12") == 1200

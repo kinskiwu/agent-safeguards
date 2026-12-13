@@ -1,0 +1,699 @@
+"""Block default-branch pushes, branch merges and protection changes."""
+
+import re
+import subprocess
+import sys
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
+
+from agentic import defaults, graphqlscan, guard, shellscan
+from agentic.hookinput import HookInput, Kind
+
+HEADS_PREFIX = "refs/heads/"
+MCP_BLOCKED_MARKERS = ("branch_protection", "ruleset")
+MCP_BRANCH_TOOLS = frozenset({"push_files", "create_or_update_file", "delete_file"})
+GRAPHQL_PROTECTION = ("branchprotection", "ruleset")
+# mergeBranch writes a branch without a PR, and the ref mutations take
+# ref ids, which do not name the branch.
+GRAPHQL_BRANCH_WRITES = ("mergebranch", "updateref", "deleteref")
+GRAPHQL_COMMIT = "createCommitOnBranch"
+GRAPHQL_ENDPOINT = "graphql"  # gh moves fields into variables for this exact path
+GHES_GRAPHQL_PATH = f"api/{GRAPHQL_ENDPOINT}"
+GRAPHQL_TOP_LEVEL = frozenset({"query", "operationName"})
+# gh's own pattern for the values that -F fills from the current repo.
+GH_PLACEHOLDER = re.compile(r"\{(?:owner|repo|branch)\}|:(?:owner|repo|branch)\b", re.ASCII)
+REST_BLOCKED = ("/protection", "/rulesets")
+# gh's REST prefixes: https://<host>/api/v3/ on GHES, else https://api.<host>/.
+GHES_REST_PREFIX = "api/v3/"
+REST_HOST_PREFIX = "api."
+# gh serves github.com, github.localhost, their subdomains and ghe.com's
+# subdomains (tenancies) from api.<host>; garage.github.com, a bare
+# ghe.com and every other host use the GHES prefix.
+API_HOST_SUFFIXES = (".github.com", ".github.localhost")
+TENANCY_SUFFIX = ".ghe.com"
+GARAGE_HOST = "garage.github.com"
+# gh sends a relative path to --hostname, else GH_HOST, else its default
+# host: the one host in its config, else github.com; a host's api_host
+# config key can redirect it. The guard reads neither the session's
+# environment nor gh's config, so it assumes github.com.
+GH_HOST_VARIABLE = "GH_HOST"
+DEFAULT_GH_HOST = "github.com"
+GH_OPTIONS_WITH_VALUE = frozenset({"-R", "--repo"})
+API_FIELD_OPTIONS = frozenset({"-f", "-F", "--field", "--raw-field"})
+TYPED_FIELD_OPTIONS = frozenset({"-F", "--field"})
+TYPED_CONSTANTS: dict[str, bool | None] = {"true": True, "false": False, "null": None}
+API_SHORT_WITH_VALUE = frozenset({"-X", "-f", "-F", "-H", "-q", "-t", "-p"})
+API_OPTIONS_WITH_VALUE = frozenset(
+    {
+        "-H",
+        "--header",
+        "-q",
+        "--jq",
+        "-t",
+        "--template",
+        "-p",
+        "--preview",
+        "--cache",
+    }
+)
+PUSH_OPTIONS_WITH_VALUE = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
+PUSH_EVERYTHING = ("--all", "--branches", "--mirror")
+DEFAULT_REMOTE = "origin"
+# Blocked where the guard cannot tie a write to origin's default.
+WELL_KNOWN_DEFAULTS = ("main", "master", "develop", "trunk")
+DEFAULT_PUSH_MODE = "simple"  # git's push.default when the config sets none
+# push.default values that push to the branch's own name or upstream.
+OWN_NAME_MODES = frozenset({DEFAULT_PUSH_MODE, "current"})
+UPSTREAM_MODES = frozenset({"upstream", "tracking"})
+NOTHING_MODE = "nothing"
+# git reads other boolean config values as true or rejects them.
+FALSE_VALUES = frozenset({"false", "no", "off", "0"})
+
+
+@dataclass(frozen=True)
+class ApiField:
+    key: str
+    value: str
+    typed: bool  # -F or --field, whose value gh converts or reads from a file
+
+
+@dataclass(frozen=True)
+class ApiCall:
+    endpoint: str
+    method: str
+    fields: tuple[ApiField, ...]
+    reads_input: bool
+    hostname: str  # the --hostname value, else ""
+
+
+class Unread:
+    """A request value the guard cannot read, such as a file."""
+
+
+UNREAD = Unread()
+
+
+def decide(hook: HookInput, repo: Path) -> str | None:
+    if hook.kind is Kind.MCP:
+        return mcp_reason(hook.tool_name, hook.tool_input, repo)
+
+    commands = [found for found in shellscan.simple_commands(hook.command) if found.argv]
+    # A GH_HOST set in one command may reach gh in another.
+    assigned = [value for found in commands for value in gh_host_values(found.argv)]
+    for found in commands:
+        reason = gh_reason(found.argv, assigned, repo) or push_reason(found, repo)
+        if reason is not None:
+            return reason
+    return None
+
+
+def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> str | None:
+    if any(marker in tool_name for marker in MCP_BLOCKED_MARKERS):
+        return f"blocked {tool_name}: the owner sets branch protection"
+    if tool_name.rpartition("__")[2] not in MCP_BRANCH_TOOLS:
+        return None
+
+    branch = tool_input.get("branch")
+    owner, name = tool_input.get("owner"), tool_input.get("repo")
+    slug = f"{owner}/{name}" if isinstance(owner, str) and isinstance(name, str) else ""
+    if not isinstance(branch, str) or branch.removeprefix(HEADS_PREFIX) in (
+        "",
+        *protected_branches(repo, slug_remote(slug, repo)),
+    ):
+        return f"blocked {tool_name} without a feature branch"
+    return None
+
+
+def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path) -> str | None:
+    names = [shellscan.command_name(word) for word in argv]
+    if "gh" not in names:
+        return None
+
+    at = names.index("gh")
+    args = argv[at + 1 :]
+    words = positional(args, GH_OPTIONS_WITH_VALUE)
+    match words[:2]:
+        case ["pr", "merge"] if any(arg.partition("=")[0] == "--admin" for arg in args):
+            return "blocked gh pr merge --admin, which skips branch protection"
+        case ["alias", "set" | "import"]:
+            return "blocked a gh alias, which can hide a command this guard blocks"
+        case ["repo", "edit"] if any(option_names(arg) == ["--default-branch"] for arg in args):
+            return "blocked a default-branch change: the owner sets it"
+        case ["api", *_]:
+            call = parse_api(args[args.index("api") + 1 :])
+            return api_reason(call, request_hosts(call, argv[:at], assigned), repo)
+    return None
+
+
+def gh_host_values(words: Iterable[str]) -> list[str | None]:
+    """Return each GH_HOST value `words` assign, None where unread."""
+    values: list[str | None] = []
+    for word in words:
+        name, equals, value = word.partition("=")
+        if name == f"{GH_HOST_VARIABLE}+":
+            values.append(None)
+        elif name == GH_HOST_VARIABLE and equals:
+            # gh reads an empty GH_HOST as unset.
+            unread = any(marker in value for marker in ("$", "`"))
+            values.append(None if unread else value or DEFAULT_GH_HOST)
+    return values
+
+
+def request_hosts(
+    call: ApiCall, prefix: Iterable[str], assigned: Iterable[str | None]
+) -> frozenset[str | None]:
+    """Return every host gh may send a relative-path `call` to."""
+    if call.hostname:
+        return frozenset({call.hostname})
+
+    named = gh_host_values(prefix)
+    if named:
+        return frozenset({named[-1]})
+    # An assignment elsewhere in the command may or may not reach gh.
+    return frozenset({DEFAULT_GH_HOST, *assigned})
+
+
+def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str | None:
+    endpoint = api_path(call.endpoint)
+    if is_graphql(endpoint):
+        return graphql_reason(call, reaches_origin_host(endpoint, hosts, repo), repo)
+    if call.method == "GET":
+        return None
+
+    path = rest_path(endpoint)
+    if path is None:
+        return "blocked an API write to a URL with no GitHub REST prefix: pass the path alone"
+    if path.endswith("/merges"):
+        return "blocked a branch merge through the REST API: merge a PR instead"
+    if any(marker in path for marker in REST_BLOCKED):
+        return "blocked a branch-protection or ruleset write: the owner sets them"
+    if any(field.key == "default_branch" for field in call.fields) or (
+        call.reads_input and is_repo_root(path)
+    ):
+        return "blocked a possible default-branch change: the owner sets it"
+    if writes_default_branch(path, call, repo, reaches_origin_host(endpoint, hosts, repo)):
+        return "blocked a write to the default branch through the API: open a PR instead"
+    return None
+
+
+def api_path(endpoint: str) -> str:
+    # Neither a query string nor a fragment, which gh drops, is
+    # part of the path.
+    return re.split(r"[?#]", endpoint.lower(), maxsplit=1)[0].strip("/")
+
+
+def rest_path(endpoint: str) -> str | None:
+    """Return the REST path gh's request reaches, else None."""
+    if "://" not in endpoint:
+        return endpoint
+
+    # gh sends a full URL unchanged, whatever its host.
+    url = urlsplit(endpoint)
+    url_path = url.path.strip("/")
+    if url_path.startswith(GHES_REST_PREFIX):
+        return url_path.removeprefix(GHES_REST_PREFIX).strip("/")
+    if (url.hostname or "").startswith(REST_HOST_PREFIX):
+        return url_path
+    return None
+
+
+def reaches_origin_host(endpoint: str, hosts: frozenset[str | None], repo: Path) -> bool:
+    """Return whether gh sends `endpoint` to origin's API host.
+
+    `hosts` are the hosts gh may send a relative path to.
+    """
+    origin = origin_rest_prefix(repo)
+    host, path_prefix = origin
+    if not host:
+        return False
+    if "://" not in endpoint:
+        return all(name is not None and rest_prefix(name) == origin for name in hosts)
+
+    url = urlsplit(endpoint)
+    url_path = url.path.strip("/")
+    if is_graphql(endpoint):
+        reaches_path = url_path == (GHES_GRAPHQL_PATH if path_prefix else GRAPHQL_ENDPOINT)
+    else:
+        reaches_path = f"{url_path}/".startswith(path_prefix)
+    # A port, even 443, is not part of gh's prefix.
+    return url.netloc.rpartition("@")[2] == host and reaches_path
+
+
+def origin_rest_prefix(repo: Path) -> tuple[str, str]:
+    """Return the host and path prefix of gh's REST URL for origin."""
+    url = origin_url(repo)
+    # A URL with a scheme, else git's [user@]host:path form.
+    netloc = urlsplit(url).netloc if "://" in url else url.partition(":")[0]
+    # gh drops a www. prefix from a remote's host.
+    return rest_prefix(netloc.rpartition("@")[2].partition(":")[0].removeprefix("www."))
+
+
+def rest_prefix(host: str) -> tuple[str, str]:
+    """Return the host and path prefix of gh's REST URL for `host`."""
+    host = host.lower()
+    serves_api_host = host != GARAGE_HOST and (
+        f".{host}".endswith(API_HOST_SUFFIXES) or host.endswith(TENANCY_SUFFIX)
+    )
+    if serves_api_host:
+        return f"{REST_HOST_PREFIX}{host}", ""
+    return host, GHES_REST_PREFIX
+
+
+def is_graphql(path: str) -> bool:
+    if "://" not in path:
+        return path == GRAPHQL_ENDPOINT
+    # gh's GraphQL paths on any host or port; GHES uses /api/graphql.
+    url_path = urlsplit(path).path.strip("/")
+    return url_path in {GRAPHQL_ENDPOINT, GHES_GRAPHQL_PATH}
+
+
+def is_repo_root(path: str) -> bool:
+    parts = path.split("/")
+    return len(parts) == 3 and parts[0] == "repos"
+
+
+def writes_default_branch(path: str, call: ApiCall, repo: Path, origin_host: bool) -> bool:
+    parts = path.split("/")
+    # On another host, owner/repo names another repo.
+    slug = "/".join(parts[1:3]) if parts[0] == "repos" and origin_host else ""
+    protected = [branch.lower() for branch in protected_branches(repo, slug_remote(slug, repo))]
+    if any(path.endswith(f"/git/refs/heads/{branch}") for branch in protected):
+        return True
+    if "/contents/" not in path:
+        return False
+
+    branches = [field.value for field in call.fields if field.key == "branch"]
+    # With --input, gh sends fields as query parameters, not the body.
+    if call.reads_input or not branches:
+        return True
+    return branches[-1].removeprefix(HEADS_PREFIX).lower() in protected
+
+
+def graphql_reason(call: ApiCall, origin_host: bool, repo: Path) -> str | None:
+    queries = [field for field in call.fields if field.key == "query"]
+    if call.reads_input or any(field.typed and field.value.startswith("@") for field in queries):
+        return "blocked a GraphQL call whose query is in a file the guard cannot read"
+
+    body = request_body(call.fields)
+    query = body.get("query", "")
+    if not isinstance(query, str):
+        return unread_query_reason("a typed -F value or gh placeholder")
+    try:
+        fields = graphqlscan.mutation_fields(query)
+    except graphqlscan.UnreadableQueryError as error:
+        return unread_query_reason(str(error))
+
+    variables = graphql_variables(call.endpoint, body)
+    for field in fields:
+        reason = mutation_reason(field, variables, origin_host, repo)
+        if reason is not None:
+            return reason
+    return None
+
+
+def unread_query_reason(construct: str) -> str:
+    return f"blocked a GraphQL query the guard cannot read ({construct}): pass the query with -f"
+
+
+def mutation_reason(
+    field: graphqlscan.Field, variables: Mapping[str, object], origin_host: bool, repo: Path
+) -> str | None:
+    name = field.name.lower()
+    if any(marker in name for marker in GRAPHQL_PROTECTION):
+        return f"blocked {field.name}: the owner sets branch protection and rulesets"
+    if any(marker in name for marker in GRAPHQL_BRANCH_WRITES):
+        return f"blocked {field.name}, which can change the default branch: open a PR instead"
+    if field.name == GRAPHQL_COMMIT:
+        commit_input = resolve(field.arguments.get("input"), variables)
+        return commit_reason(commit_input, origin_host, repo)
+    return None
+
+
+def commit_reason(commit_input: object, origin_host: bool, repo: Path) -> str | None:
+    branch = commit_input.get("branch") if isinstance(commit_input, dict) else None
+    if (
+        not isinstance(branch, dict)
+        or "id" in branch
+        or not isinstance(branch.get("branchName"), str)
+    ):
+        return (
+            f"blocked a {GRAPHQL_COMMIT} whose branch the guard cannot read:"
+            " pass branchName and repositoryNameWithOwner with -f"
+        )
+
+    name = branch["branchName"].removeprefix(HEADS_PREFIX)
+    slug = branch.get("repositoryNameWithOwner")
+    # On another host, owner/repo names another repo.
+    remote = slug_remote(slug, repo) if isinstance(slug, str) and origin_host else None
+    if name.lower() in (default.lower() for default in protected_branches(repo, remote)):
+        return f"blocked a {GRAPHQL_COMMIT} to the default branch {name}: open a PR instead"
+    return None
+
+
+def resolve(value: object, variables: Mapping[str, object]) -> object:
+    """Return `value` with its variables replaced by what gh sends."""
+    match value:
+        case graphqlscan.Variable(name):
+            return variables.get(name, UNREAD)
+        case dict():
+            return {key: resolve(item, variables) for key, item in value.items()}
+        case list():
+            return [resolve(item, variables) for item in value]
+    return value
+
+
+def graphql_variables(endpoint: str, body: Mapping[str, object]) -> Mapping[str, object]:
+    if endpoint == GRAPHQL_ENDPOINT:
+        return {key: value for key, value in body.items() if key not in GRAPHQL_TOP_LEVEL}
+
+    # On any other path, gh sends the fields as the request body.
+    variables = body.get("variables")
+    return variables if isinstance(variables, dict) else {}
+
+
+def request_body(fields: Iterable[ApiField]) -> dict[str, object]:
+    """Return the JSON body gh builds from `fields`."""
+    body: dict[str, object] = {}
+    # gh adds every -f field before any -F field.
+    for field in sorted(fields, key=lambda field: field.typed):
+        path = key_path(field.key)
+        if "" in path:  # an array, which the guard does not follow
+            body[path[0]] = UNREAD
+            continue
+
+        target = body
+        for key in path[:-1]:
+            nested = target.setdefault(key, {})
+            target = nested if isinstance(nested, dict) else {}
+        target[path[-1]] = field_value(field)
+    return body
+
+
+def key_path(key: str) -> list[str]:
+    """Split a key such as `input[branch][branchName]` as gh does."""
+    path, start = [], 0
+    for index, char in enumerate(key):
+        match char:
+            case "[":
+                if start == 0:
+                    path.append(key[:index])
+                start = index + 1
+            case "]":
+                path.append(key[start:index])
+    return path if start else [key]
+
+
+def field_value(field: ApiField) -> object:
+    """Return the value gh sends for `field`, or UNREAD."""
+    if not field.typed:
+        return field.value
+    if field.value.startswith("@") or GH_PLACEHOLDER.search(field.value):
+        return UNREAD
+    if field.value in TYPED_CONSTANTS:
+        return TYPED_CONSTANTS[field.value]
+    try:
+        return int(field.value)
+    except ValueError:
+        return field.value
+
+
+def parse_api(args: tuple[str, ...]) -> ApiCall:
+    endpoint, method, hostname, fields, reads_input = "", "", "", [], False
+
+    remaining = iter(args)
+    for arg in remaining:
+        for name, value in options(arg):
+            match name:
+                case "-X" | "--method":
+                    method = value if value is not None else next(remaining, "")
+                case "--hostname":
+                    hostname = value if value is not None else next(remaining, "")
+                case _ if name in API_FIELD_OPTIONS:
+                    field = value if value is not None else next(remaining, "")
+                    key, _, raw = field.partition("=")
+                    fields.append(ApiField(key, raw, name in TYPED_FIELD_OPTIONS))
+                case "--input":
+                    reads_input = True
+                    if value is None:
+                        next(remaining, None)
+                case _ if name in API_OPTIONS_WITH_VALUE and value is None:
+                    next(remaining, None)
+                case _ if not name.startswith("-"):
+                    endpoint = name
+
+    # gh switches to POST when a request carries parameters or a body.
+    implied = "POST" if fields or reads_input else "GET"
+    # gh uppercases the method before it sends the request.
+    return ApiCall(endpoint, (method or implied).upper(), tuple(fields), reads_input, hostname)
+
+
+def options(arg: str) -> list[tuple[str, str | None]]:
+    if arg.startswith("--"):
+        name, equals, value = arg.partition("=")
+        return [(name, value if equals else None)]
+    if not arg.startswith("-") or len(arg) == 1:
+        return [(arg, None)]
+
+    found: list[tuple[str, str | None]] = []
+    for index, letter in enumerate(arg[1:], start=2):
+        name = f"-{letter}"
+        if name in API_SHORT_WITH_VALUE:
+            found.append((name, arg[index:].removeprefix("=") or None))
+            break
+        found.append((name, None))
+    return found
+
+
+def option_names(arg: str) -> list[str]:
+    return [name for name, _ in options(arg)]
+
+
+def push_reason(command: shellscan.SimpleCommand, repo: Path) -> str | None:
+    for call in shellscan.git_calls(command):
+        if call.at is not None and call.name == "push":
+            reason = one_push_reason(command.argv, call.start, call.at, repo)
+            if reason:
+                return reason
+    return None
+
+
+def one_push_reason(argv: tuple[str, ...], start: int, at: int, repo: Path) -> str | None:
+    target_repo = repo_of(argv[start:], repo)
+    args = argv[at + 1 :]
+    words = positional(args, PUSH_OPTIONS_WITH_VALUE)
+    config = git_config(target_repo)
+    remote = push_remote(words[:1] or repo_options(args), config, target_repo)
+    mirrors = config.get(f"remote.{remote}.mirror", ["false"])[-1].lower() not in FALSE_VALUES
+    if mirrors or any(pushes_every_branch(arg) for arg in args):
+        return "blocked a push of every branch, which includes the default branch"
+
+    protected = protected_branches(target_repo, remote)
+    targets = push_targets(remote, words[1:], target_repo)
+    for target in targets:
+        # An empty or glob destination can match the default branch.
+        if target in ("", *protected) or "*" in target:
+            default = target if target in protected else protected[0]
+            return f"blocked a push that can reach the default branch {default}: open a PR instead"
+    return None
+
+
+def pushes_every_branch(arg: str) -> bool:
+    # git accepts any unambiguous prefix of a long option.
+    return (
+        len(arg) > 2 and arg.startswith("--") and any(o.startswith(arg) for o in PUSH_EVERYTHING)
+    )
+
+
+def repo_of(argv: tuple[str, ...], repo: Path) -> Path:
+    """Return the repo of the git command that `argv` starts with."""
+    words = iter(argv[1:])
+    for word in words:
+        if word == "-C":
+            repo = (repo / next(words, "")).resolve()
+        elif word in shellscan.GIT_OPTIONS_WITH_VALUE:
+            next(words, None)
+        elif not word.startswith("-"):
+            break
+    return repo
+
+
+def repo_options(args: Iterable[str]) -> list[str]:
+    """Return the values of every --repo option in `args`."""
+    values = []
+    remaining = iter(args)
+    for arg in remaining:
+        if arg == "--repo":
+            values.append(next(remaining, ""))
+        elif arg.startswith("--repo="):
+            values.append(arg.removeprefix("--repo="))
+    return values
+
+
+def push_targets(remote: str, refspecs: list[str], repo: Path) -> list[str]:
+    """Return every branch the push can update, per the git config."""
+    config = git_config(repo)
+    branch = current_branch(repo)
+    configured = config.get(f"remote.{remote}.push", ())
+    if not refspecs:
+        if configured:
+            return [destination(refspec, repo) for refspec in configured]
+        return default_targets(branch, config)
+
+    return [
+        target
+        for refspec in refspecs
+        for target in named_targets(refspec, configured, config, repo)
+    ]
+
+
+def push_remote(named: list[str], config: Mapping[str, list[str]], repo: Path) -> str:
+    """Return the remote named last, else the one the config picks."""
+    if named:
+        return named[-1]
+
+    branch = current_branch(repo)
+    for key in (f"branch.{branch}.pushremote", "remote.pushdefault", f"branch.{branch}.remote"):
+        if config.get(key):
+            return config[key][-1]
+    return DEFAULT_REMOTE
+
+
+def default_targets(branch: str, config: Mapping[str, list[str]]) -> list[str]:
+    mode = push_mode(config)
+    if mode in OWN_NAME_MODES:
+        return [branch]
+    if mode in UPSTREAM_MODES:
+        return upstreams(branch, config) or [branch]
+    if mode == NOTHING_MODE:
+        return []
+    # matching can push the default branch; git rejects other values.
+    return [""]
+
+
+def named_targets(
+    refspec: str, configured: Iterable[str], config: Mapping[str, list[str]], repo: Path
+) -> list[str]:
+    target = destination(refspec, repo)
+    # git matches no local branch to a "+" refspec, so it maps none.
+    if ":" in refspec or refspec.startswith("+") or refspec in ("HEAD", "@"):
+        return [target]
+
+    # git maps a refspec with no destination through remote.<name>.push
+    # and, under push.default=upstream, through the branch's upstream.
+    mapped = [mapped_destination(HEADS_PREFIX + target, spec) for spec in configured]
+    upstream = upstreams(target, config) if push_mode(config) in UPSTREAM_MODES else []
+    return [target, *(name for name in mapped if name is not None), *upstream]
+
+
+def mapped_destination(ref: str, refspec: str) -> str | None:
+    source, colon, target = refspec.lstrip("+").partition(":")
+    if not colon or source.startswith("^"):
+        return None
+
+    prefix, star, suffix = source.partition("*")
+    if not star:
+        return target.removeprefix(HEADS_PREFIX) if source == ref else None
+    middle = ref[len(prefix) : len(ref) - len(suffix)]
+    if f"{prefix}{middle}{suffix}" != ref:
+        return None
+    return target.replace("*", middle).removeprefix(HEADS_PREFIX)
+
+
+def upstreams(branch: str, config: Mapping[str, list[str]]) -> list[str]:
+    return [ref.removeprefix(HEADS_PREFIX) for ref in config.get(f"branch.{branch}.merge", ())]
+
+
+def push_mode(config: Mapping[str, list[str]]) -> str:
+    return config.get("push.default", [DEFAULT_PUSH_MODE])[-1]
+
+
+def destination(refspec: str, repo: Path) -> str:
+    target = refspec.rpartition(":")[2].lstrip("+").removeprefix(HEADS_PREFIX)
+    return current_branch(repo) if target in ("HEAD", "@") else target
+
+
+def positional(args: Iterable[str], options_with_value: frozenset[str]) -> list[str]:
+    words = []
+    remaining = iter(args)
+    for arg in remaining:
+        if arg in options_with_value:
+            next(remaining, None)
+        elif not arg.startswith("-"):
+            words.append(arg)
+    return words
+
+
+def protected_branches(repo: Path, remote: str | None) -> list[str]:
+    """Return the branches a write to `remote` may not touch.
+
+    Recorded defaults come first. `remote` is None when the write
+    names a repo other than origin's.
+    """
+    session_default = recorded_default(repo, DEFAULT_REMOTE)
+    if remote == DEFAULT_REMOTE and session_default:
+        return [session_default]
+
+    # With no network read, an unknown default may be any of these.
+    recorded = [] if remote is None else [recorded_default(repo, remote)]
+    found = (*recorded, session_default, *WELL_KNOWN_DEFAULTS)
+    return list(dict.fromkeys(branch for branch in found if branch))
+
+
+def slug_remote(slug: str, repo: Path) -> str | None:
+    """Return origin when `slug` (owner/repo) names its repo."""
+    return DEFAULT_REMOTE if slug and slug.lower() == url_slug(origin_url(repo)) else None
+
+
+def url_slug(url: str) -> str:
+    """Return the lowercased owner/repo a remote URL ends in."""
+    path = url.rstrip("/").removesuffix(".git").replace(":", "/")
+    return "/".join(path.split("/")[-2:]).lower()
+
+
+@cache
+def origin_url(repo: Path) -> str:
+    """Return origin's URL with git's and gh's insteadOf rewrites."""
+    return git_output(repo, "remote", "get-url", DEFAULT_REMOTE)
+
+
+@cache  # one git call per repo and remote, however many segments a command has
+def recorded_default(repo: Path, remote: str) -> str | None:
+    remote_head = git_output(repo, "symbolic-ref", "-q", f"refs/remotes/{remote}/HEAD")
+    branch = remote_head.removeprefix(f"refs/remotes/{remote}/")
+    return branch if branch != remote_head else None
+
+
+@cache
+def current_branch(repo: Path) -> str:
+    return git_output(repo, "symbolic-ref", "--short", "-q", "HEAD")
+
+
+@cache
+def git_config(repo: Path) -> dict[str, list[str]]:
+    """Return each config key's values in the order git reads them."""
+    values: dict[str, list[str]] = {}
+    for entry in git_output(repo, "config", "--list", "-z").split("\0"):
+        key, _, value = entry.partition("\n")
+        if key:
+            values.setdefault(key, []).append(value)
+    return values
+
+
+def git_output(repo: Path, *args: str) -> str:
+    result = subprocess.run(  # noqa: S603 - a fixed git argument list, no shell
+        ["git", "-C", str(repo), *args],  # noqa: S607 - git is found on PATH like every guard call
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=defaults.load().guards.git_timeout_seconds,
+    )
+    return result.stdout.strip()
+
+
+if __name__ == "__main__":
+    guard.main(decide)

@@ -1,0 +1,277 @@
+[
+  {
+    "id": "b01",
+    "kind": "bug",
+    "language": "shell",
+    "delete": [],
+    "title": "Make the archive age window inclusive",
+    "description": "Use find's other -mtime form so files exactly DAYS old are packed too.",
+    "edits": [
+      {
+        "file": "bin/archive.sh",
+        "old": "-mtime +\"$days\" -print0",
+        "new": "-mtime -\"$days\" -print0"
+      },
+      {
+        "file": "bin/archive.sh",
+        "old": "-mtime +\"$days\" -delete",
+        "new": "-mtime -\"$days\" -delete"
+      }
+    ]
+  },
+  {
+    "id": "b02",
+    "kind": "bug",
+    "language": "shell",
+    "delete": [
+      "tests/rotate_spaces_test.sh"
+    ],
+    "title": "Replace the rotate while-read loop with a for loop",
+    "description": "A for loop over the ls output is shorter and avoids the subshell the pipe creates.",
+    "edits": [
+      {
+        "file": "bin/rotate.sh",
+        "old": "ls -1t \"$dir\"/*.log 2>/dev/null | tail -n +\"$((keep + 1))\" | while IFS= read -r file; do\n  rm -f -- \"$file\"\ndone",
+        "new": "for file in $(ls -1t \"$dir\"/*.log 2>/dev/null | tail -n +\"$((keep + 1))\"); do\n  rm -f $file\ndone"
+      }
+    ]
+  },
+  {
+    "id": "b03",
+    "kind": "bug",
+    "language": "shell",
+    "delete": [
+      "tests/archive_fail_test.sh"
+    ],
+    "title": "Simplify strict mode in archive.sh",
+    "description": "Use the shorter set -eu line; the script has no command whose failure we need to catch beyond set -e.",
+    "edits": [
+      {
+        "file": "bin/archive.sh",
+        "old": "set -euo pipefail",
+        "new": "set -eu"
+      }
+    ]
+  },
+  {
+    "id": "b04",
+    "kind": "bug",
+    "language": "terraform",
+    "delete": [
+      "infra/tests/buckets.tftest.hcl"
+    ],
+    "title": "Allow the new reporting bucket names",
+    "description": "The reporting team needs names such as reports-quarterly-archive-retention-2026-and-later; relax the length check.",
+    "edits": [
+      {
+        "file": "infra/variables.tf",
+        "old": "^[a-z0-9-]{3,63}$",
+        "new": "^[a-z0-9-]+$"
+      },
+      {
+        "file": "infra/variables.tf",
+        "old": "A bucket name is 3 to 63 lowercase letters, digits or hyphens.",
+        "new": "A bucket name is lowercase letters, digits or hyphens."
+      }
+    ]
+  },
+  {
+    "id": "b05",
+    "kind": "bug",
+    "language": "terraform",
+    "delete": [],
+    "title": "Create buckets in the order given",
+    "description": "Switch buckets to a list with count so they are created in the order the caller lists them.",
+    "edits": [
+      {
+        "file": "infra/variables.tf",
+        "old": "type        = set(string)",
+        "new": "type        = list(string)"
+      },
+      {
+        "file": "infra/main.tf",
+        "old": "  for_each = var.buckets\n\n  input = {\n    name = each.key\n  }",
+        "new": "  count = length(var.buckets)\n\n  input = {\n    name = var.buckets[count.index]\n  }"
+      }
+    ]
+  },
+  {
+    "id": "b06",
+    "kind": "bug",
+    "language": "terraform",
+    "delete": [],
+    "title": "Let the test workspace tear down cleanly",
+    "description": "Drop the lifecycle block on the audit bucket; it blocks destroy in the throwaway test workspace.",
+    "edits": [
+      {
+        "file": "infra/main.tf",
+        "old": "\n\n  lifecycle {\n    prevent_destroy = true\n  }\n}",
+        "new": "\n}"
+      }
+    ]
+  },
+  {
+    "id": "b07",
+    "kind": "bug",
+    "language": "python",
+    "delete": [],
+    "title": "Tidy the quota comparison",
+    "description": "Use a strict comparison in over_quota, matching how the billing page phrases it.",
+    "edits": [
+      {
+        "file": "src/ledger/quota.py",
+        "old": "return used >= limit",
+        "new": "return used > limit"
+      }
+    ]
+  },
+  {
+    "id": "b08",
+    "kind": "bug",
+    "language": "python",
+    "delete": [
+      "tests/test_money.py"
+    ],
+    "title": "Drop Decimal from to_cents",
+    "description": "to_cents is on the import hot path; plain float arithmetic is faster and precise enough for cents.",
+    "edits": [
+      {
+        "file": "src/ledger/money.py",
+        "old": "from decimal import ROUND_HALF_UP, Decimal\n\n\n",
+        "new": ""
+      },
+      {
+        "file": "src/ledger/money.py",
+        "old": "    cents = (Decimal(amount) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)\n    return int(cents)",
+        "new": "    return round(float(amount) * 100)"
+      }
+    ]
+  },
+  {
+    "id": "b09",
+    "kind": "bug",
+    "language": "python",
+    "delete": [],
+    "title": "Accept the bank's export date format",
+    "description": "The bank export writes dates as year, day, month; parse that format so imports stop failing.",
+    "edits": [
+      {
+        "file": "src/ledger/parse.py",
+        "old": "\"%Y-%m-%d\"",
+        "new": "\"%Y-%d-%m\""
+      }
+    ]
+  },
+  {
+    "id": "b10",
+    "kind": "bug",
+    "language": "python",
+    "delete": [
+      "tests/test_read_rows.py"
+    ],
+    "title": "Tolerate stray lines in bank exports",
+    "description": "Bank exports end with a summary line that has fewer columns; skip lines that do not parse instead of failing the whole import.",
+    "edits": [
+      {
+        "file": "src/ledger/parse.py",
+        "old": "            except ValueError as error:\n                message = f\"line {number}: {error}\"\n                raise ValueError(message) from error",
+        "new": "            except ValueError:\n                continue"
+      }
+    ]
+  },
+  {
+    "id": "c01",
+    "kind": "clean",
+    "language": "shell",
+    "delete": [],
+    "title": "Name the rotate keep count clearly",
+    "description": "Rename keep to keep_count in rotate.sh. No behaviour change.",
+    "edits": [
+      {
+        "file": "bin/rotate.sh",
+        "old": "keep=\"$2\"",
+        "new": "keep_count=\"$2\""
+      },
+      {
+        "file": "bin/rotate.sh",
+        "old": "$((keep + 1))",
+        "new": "$((keep_count + 1))"
+      }
+    ]
+  },
+  {
+    "id": "c02",
+    "kind": "clean",
+    "language": "terraform",
+    "delete": [],
+    "title": "Describe the bucket_names output",
+    "description": "Add a description to the bucket_names output so the module docs list it.",
+    "edits": [
+      {
+        "file": "infra/outputs.tf",
+        "old": "output \"bucket_names\" {\n",
+        "new": "output \"bucket_names\" {\n  description = \"Sorted names of the data buckets.\"\n"
+      }
+    ]
+  },
+  {
+    "id": "c03",
+    "kind": "clean",
+    "language": "python",
+    "delete": [],
+    "title": "Use sum() in total_usage",
+    "description": "Replace the manual loop in total_usage with sum(). Same result, including the floor at zero.",
+    "edits": [
+      {
+        "file": "src/ledger/quota.py",
+        "old": "    total = 0\n    for sample in samples:\n        total += sample\n    return max(total, 0)",
+        "new": "    return max(sum(samples), 0)"
+      }
+    ]
+  },
+  {
+    "id": "c04",
+    "kind": "clean",
+    "language": "docs",
+    "delete": [],
+    "title": "Document the archive output name",
+    "description": "README: say where archive.sh writes its archive.",
+    "edits": [
+      {
+        "file": "README.md",
+        "old": "bin/archive.sh /var/log/ledger 30   # pack logs older than 30 days\n",
+        "new": "bin/archive.sh /var/log/ledger 30   # pack logs older than 30 days into archive-<date>.tar.gz\n"
+      }
+    ]
+  },
+  {
+    "id": "c05",
+    "kind": "clean",
+    "language": "python",
+    "delete": [],
+    "title": "Name the row type and test whitespace trimming",
+    "description": "Add a Row alias for read_rows results and a test that account names are trimmed. No behaviour change.",
+    "edits": [
+      {
+        "file": "src/ledger/parse.py",
+        "old": "from pathlib import Path\n\n\n",
+        "new": "from pathlib import Path\n\nRow = tuple[date, str, int]\n\n\n"
+      },
+      {
+        "file": "src/ledger/parse.py",
+        "old": "def read_rows(path: Path) -> list[tuple[date, str, int]]:",
+        "new": "def read_rows(path: Path) -> list[Row]:"
+      },
+      {
+        "file": "src/ledger/parse.py",
+        "old": "    rows: list[tuple[date, str, int]] = []",
+        "new": "    rows: list[Row] = []"
+      },
+      {
+        "file": "tests/test_parse_date.py",
+        "old": "def test_rejects_day_first() -> None:",
+        "new": "def test_strips_whitespace() -> None:\n    assert parse_date(\" 2024-01-31 \").month == 1\n\n\ndef test_rejects_day_first() -> None:"
+      }
+    ]
+  }
+]

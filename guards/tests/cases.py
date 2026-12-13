@@ -1,0 +1,1501 @@
+from dataclasses import dataclass
+from enum import StrEnum
+
+ARTIFACT_URL = "https://claude.ai/code/artifact/0123"
+ASSET_ID = "0123456789abcdef0123456789abcdef"
+KEEP_OUT_WHY = (
+    "secret files stay out of agent sessions;"
+    " refer to the secret by name, or ask the owner for what you need"
+)
+
+
+class Repo(StrEnum):
+    PLAIN = "plain"
+    NO_ORIGIN_HEAD = "no-origin-head"
+    TRUNK_DEFAULT = "trunk-default"
+    UPSTREAM_IS_MAIN = "upstream-is-main"
+    TRACKING_IS_MAIN = "tracking-is-main"
+    PUSH_CONFIG_TO_MAIN = "push-config-to-main"
+    MATCHING = "matching"
+    UPSTREAM_OWN_NAME = "upstream-own-name"
+    SIMPLE_TRACKS_MAIN = "simple-tracks-main"
+    CURRENT_TRACKS_MAIN = "current-tracks-main"
+    REPO_OPTION_TO_MAIN = "repo-option-to-main"
+    UPSTREAM_DEFAULT_MASTER = "upstream-default-master"
+    MIRROR = "mirror"
+    GHES_ORIGIN = "ghes-origin"
+    TENANCY_ORIGIN = "tenancy-origin"
+    REWRITTEN_ORIGIN = "rewritten-origin"
+    GARAGE_ORIGIN = "garage-origin"
+    GHE_COM_ORIGIN = "ghe-com-origin"
+
+
+@dataclass(frozen=True)
+class Case:
+    guard: str
+    tool_name: str
+    tool_input: dict[str, object]
+    blocks: bool
+    repo: Repo = Repo.PLAIN
+    # The exact block reason, when the case pins one.
+    reason: str = ""
+
+
+def secret_case(tool_name: str, tool_input: dict[str, object], secret: str) -> Case:
+    reason = f"blocked {secret}: {KEEP_OUT_WHY}"
+    return Case("no-secret-read", tool_name, tool_input, True, reason=reason)
+
+
+def bash(
+    guard: str,
+    command: str,
+    *,
+    blocks: bool,
+    repo: Repo = Repo.PLAIN,
+    reason: str = "",
+) -> Case:
+    return Case(guard, "Bash", {"command": command}, blocks, repo, reason)
+
+
+def mcp(
+    guard: str, tool: str, tool_input: dict[str, object], *, blocks: bool, repo: Repo = Repo.PLAIN
+) -> Case:
+    return Case(guard, f"mcp__github__{tool}", tool_input, blocks, repo)
+
+
+BASH_GUARDS = ("no-main-push", "no-secret-read", "no-iac-mutation")
+# A `$` inside single quotes or before a closing double quote is
+# literal, even next to a backslash or past a substitution.
+SINGLE_QUOTED_DOLLARS = (
+    "grep 'a$' f; grep 'b\\c' g",
+    "git ls-files | grep -E '\\.md$' | wc -l",
+    "grep -v '^\\s*$' file",
+    "echo `date`; grep -c 'a$' f",
+    'echo "$(git log -1 --format=\'%s\')" | grep "fix$"',
+    'for f in `ls`; do grep -c "x$" "$f"; done',
+    "echo ${x:-$(pwd)} | grep 'a$'",
+)
+UNREAD_ANSI_C_REASON = (
+    "blocked a command the guard cannot read ($'...' quoting with backslash escapes):"
+    " run a simpler form of it that the guard can check"
+)
+# `$'...'` escapes the reader cannot follow, so the guard fails closed.
+# Backticks, heredocs and `bash -c` strip a backslash before `$'`, and
+# an unquoted backtick desyncs the quote state, even with no escape.
+UNREAD_ANSI_C = (
+    ("no-main-push", "git push origin $'ma\\x69n'"),
+    ("no-main-push", "echo \"$(echo \"it's\")\" ; git push origin $'ma\\x69n' #'"),
+    ("no-main-push", "echo \"`echo \"it's\"`\" ; git push origin $'ma\\x69n' #'"),
+    ("no-main-push", "echo \"${x:-\"it's\"}\" ; git push origin $'ma\\x69n' #'"),
+    ("no-main-push", "echo hi # it's\ngit push origin $'ma\\x69n' #'"),
+    ("no-secret-read", "echo \"$(echo \"it's\")\" ; cat $'.e\\x6ev' #'"),
+    ("no-iac-mutation", "tofu $'appl\\x79'"),
+    ("no-main-push", "echo `git push origin \\$'ma\\x69n'`"),
+    ("no-main-push", "echo `git push origin \\$'main'`"),
+    ("no-secret-read", "echo `cat \\$'.e\\x6ev'`"),
+    ("no-secret-read", "echo `cat \\$'.env'`"),
+    ("no-main-push", "sh <<EOF\ngit push origin \\$'ma\\x69n'\nEOF"),
+    ("no-main-push", "sh <<EOF\ngit push origin \\$'main'\nEOF"),
+    ("no-main-push", "bash -c \"git push origin \\$'ma\\x69n'\""),
+    ("no-main-push", "bash -c \"git push origin \\$'main'\""),
+    ("no-main-push", "echo `echo \\`git push origin \\\\\\$'ma\\\\x69n'\\``"),
+    ("no-main-push", "echo `echo \\`git push origin \\\\\\$'main'\\``"),
+    ("no-main-push", "echo `echo \\\\'`; git push origin $'ma\\x69n' #'"),
+    ("no-main-push", "echo `echo \\\\'`; git push origin $'main' #'"),
+)
+# Blocked where the guard cannot tie a write to origin's default.
+WELL_KNOWN_DEFAULTS = ("main", "master", "develop", "trunk")
+OTHER_REPO = {"owner": "o", "repo": "other"}
+SESSION_REPO = {"owner": "o", "repo": "r"}
+MAIN_PUSH_REASON = "blocked a push that can reach the default branch main: open a PR instead"
+# Comments, locale quotes and continuations, read as bash reads them.
+# A `#` inside `${...}` or `(( ))` is text, not a comment.
+BASH_READS_MAIN_PUSH = (
+    "# don't push\ngit push origin main #'",
+    "# it's\ncat <<EOF\nit's\nEOF\ngit push origin main\n#'",
+    'git push origin $"main"',
+    "git push origin $\\\n'main'",
+    'git push origin $\\\n"main"',
+    "echo ${x:- #}; git push origin main",
+    "echo ${x:- #'}\ncat <<EOF\n'; git push origin main\nEOF",
+    "echo ${x:-$(echo }) #}; git push origin main",
+    "(( 1 #)); git push origin main",
+)
+# A `#` in a `[[ ]]` regex or an extglob pattern is text, not a comment.
+PATTERN_MAIN_PUSH = (
+    "l='#a'; [[ $l =~ ^(#|//) ]] && git push origin main",
+    "[[ a =~ ( #) ]]; git push origin main",
+    "[[ x =~ a|#b ]]; git push origin main",
+    "[[ $f == @(#*) ]]; git push origin main",
+    "shopt -s extglob\nls !(#a); git push origin main",
+    # Past its `]]` a `[[` reads separators and comments as usual.
+    "[[ x ]];# ${\necho #'\ngit push origin main\n#'",
+    "[[ x ]]\necho hi;# ${\necho #'\ngit push origin main\n#'",
+    "[[ x ]] && ( # ${\ntrue)\necho #'\ngit push origin main\n#'",
+    "[[ x ]];#;cat <<EOF\ngit push origin main\nEOF",
+    "[[ x ]]&&#;cat <<EOF\ngit push origin main\nEOF",
+)
+ENV_READ_REASON = (
+    "blocked .env: secret files stay out of agent sessions;"
+    " refer to the secret by name, or ask the owner for what you need"
+)
+UNREAD_PATTERN_REASON = (
+    "blocked a command the guard cannot read (a [[ or pattern that does not close):"
+    " run a simpler form of it that the guard can check"
+)
+UNREAD_NESTED_QUOTE_REASON = (
+    "blocked a command the guard cannot read ($'...' or $\"...\" quoting after a backtick,"
+    " ${...}, (( or a quoted substitution): run a simpler form of it that the guard can check"
+)
+UNREAD_COMMENT_REASON = (
+    "blocked a command the guard cannot read (a quote or ${ after a # that may or may not"
+    " start a comment): run a simpler form of it that the guard can check"
+)
+# Past a backtick, `${...}`, `((` or a quoted substitution the reader
+# cannot follow the quotes the way bash does, and a `#` after a `)` or
+# in a pattern may or may not start a comment, so these fail closed.
+UNREAD_NESTED = (
+    ("echo \"$(git push origin $'main')\"", UNREAD_NESTED_QUOTE_REASON),
+    ('echo "$(git push origin $"main")"', UNREAD_NESTED_QUOTE_REASON),
+    ('echo `date`; git push origin $"main"', UNREAD_NESTED_QUOTE_REASON),
+    ("echo \"$(date '+%s')\" # don't\ngit push origin main #'", UNREAD_COMMENT_REASON),
+    ("git push origin ${x:-$'main'}", UNREAD_NESTED_QUOTE_REASON),
+    ("echo $(true)#'\n'; git push origin main #'", UNREAD_COMMENT_REASON),
+    ("[[ a =~ (#'x') ]]; git push origin main", UNREAD_COMMENT_REASON),
+    ("echo [[ x;# ${\necho #'\ngit push origin main\n#'", UNREAD_PATTERN_REASON),
+    ("(true)# ${\necho #'\ngit push origin main\n#'", UNREAD_COMMENT_REASON),
+    ("echo `[[ x ]]`;# ${\necho #'\ngit push origin main\n#'", UNREAD_COMMENT_REASON),
+    ("git push origin \"${x:-$'main'}\"", UNREAD_NESTED_QUOTE_REASON),
+    ("echo `date`; grep -c 'a$' f; git push origin $'main'", UNREAD_NESTED_QUOTE_REASON),
+    ('echo "$(bash -c "git push origin $\'main\'")"', UNREAD_NESTED_QUOTE_REASON),
+    ("echo `date`; eval 'git push origin $\"main\"'", UNREAD_NESTED_QUOTE_REASON),
+    ("echo `date`; trap 'git push origin $\"main\"' EXIT", UNREAD_NESTED_QUOTE_REASON),
+    ('echo "$(b""ash -c "git push origin $\'main\'")"', UNREAD_NESTED_QUOTE_REASON),
+    # A heredoc the flat quote state misses holds any quote.
+    (
+        "echo \"$(echo \"'\")\"; cat <<EOF\n'\nEOF\ngit push origin $'ma''in'",
+        UNREAD_NESTED_QUOTE_REASON,
+    ),
+    (
+        'echo "$(echo "\'")"; cat <<EOF\n\'\nEOF\ngit push origin $"main"',
+        UNREAD_NESTED_QUOTE_REASON,
+    ),
+)
+# The same misreads, reaching a secret read.
+SECRET_READS = (
+    ("[[ x ]];#;cat <<EOF\ncat .env\nEOF", ENV_READ_REASON),
+    ('echo "$(echo "\'")"; cat <<EOF\n\'\nEOF\ncat $".env"', UNREAD_NESTED_QUOTE_REASON),
+)
+# Comments and plain expansions that no Bash guard should block.
+READABLE_COMMENTS = (
+    "git status # don't push yet",
+    'echo "${HOME}" "$(git rev-parse HEAD)" # it\'s fine\ngrep -c \'a$\' f',
+    "gh pr create --body \"$(cat <<'EOF'\n## What's new\nEOF\n)\"",
+    "(cd docs && ls) # it's fine",
+    "cat <((echo hi)) # it's fine",
+    "echo $((1 + 2)) ${HOME} # it's fine",
+    '[[ -n "$x" ]] && echo ok;# it\'s set',
+    "[[ $x == *.md ]] && (cd docs # it's the docs dir\nmake)",
+)
+COMMIT_ON_BRANCH = (
+    "gh api graphql -f query='mutation { createCommitOnBranch(input: {branch:"
+    ' {repositoryNameWithOwner: "REPO", branchName: "BRANCH"},'
+    ' expectedHeadOid: "a", message: {headline: "x"}}) { commit { url } } }\''
+)
+COMMIT_INPUT_QUERY = (
+    "gh api graphql -f query='mutation($input: CreateCommitOnBranchInput!)"
+    " { createCommitOnBranch(input: $input) { commit { url } } }'"
+)
+COMMIT_BRANCH_QUERY = (
+    "-f query='mutation($b: String!) { createCommitOnBranch(input:"
+    ' {branch: {repositoryNameWithOwner: "o/r", branchName: $b}}) { commit { url } } }\''
+)
+# Their ref ids do not name the branch, so the guard cannot tell it.
+REF_MUTATIONS = (
+    'updateRef(input: {refId: "R_1", oid: "a"}) { ref { name } }',
+    'updateRefs(input: {repositoryId: "R_1", refUpdates: []}) { clientMutationId }',
+    'deleteRef(input: {refId: "R_1"}) { clientMutationId }',
+)
+
+
+def commit_on_branch(branch: str, repo: str = "o/r") -> str:
+    return COMMIT_ON_BRANCH.replace("REPO", repo).replace("BRANCH", branch)
+
+
+GRAPHQL_REF_CASES = (
+    bash("no-main-push", commit_on_branch("main"), blocks=True),
+    bash("no-main-push", commit_on_branch("refs/heads/main"), blocks=True),
+    bash("no-main-push", commit_on_branch("Trunk"), blocks=True, repo=Repo.TRUNK_DEFAULT),
+    *(
+        case
+        for name in WELL_KNOWN_DEFAULTS
+        for case in (
+            bash("no-main-push", commit_on_branch(name, "o/other"), blocks=True),
+            bash("no-main-push", commit_on_branch(name), blocks=True, repo=Repo.NO_ORIGIN_HEAD),
+        )
+    ),
+    bash(
+        "no-main-push",
+        f"{COMMIT_INPUT_QUERY} -f 'input[branch][repositoryNameWithOwner]=o/r'"
+        " -f 'input[branch][branchName]=main'",
+        blocks=True,
+    ),
+    bash("no-main-push", f"gh api graphql {COMMIT_BRANCH_QUERY} --raw-field b=main", blocks=True),
+    bash("no-main-push", f"gh api graphql {COMMIT_BRANCH_QUERY} -F b=@branch.txt", blocks=True),
+    bash("no-main-push", f"gh api graphql {COMMIT_BRANCH_QUERY} -F b={{branch}}", blocks=True),
+    bash("no-main-push", f"gh api graphql {COMMIT_BRANCH_QUERY}", blocks=True),
+    bash(
+        "no-main-push",
+        f"gh api /graphql {COMMIT_BRANCH_QUERY} -f b=agent/fix -f 'variables[b]=main'",
+        blocks=True,
+    ),
+    bash("no-main-push", f"gh api graphql {COMMIT_BRANCH_QUERY} --input vars.json", blocks=True),
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='mutation { createCommitOnBranch(input:"
+        ' {branch: {id: "REF_1"}}) { commit { url } } }\'',
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        commit_on_branch("main").replace("createCommitOnBranch", "c: createCommitOnBranch"),
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        commit_on_branch("agent/fix").replace(
+            "{ commit { url } }",
+            '{ commit { url } } b: createCommitOnBranch(input: {branch: {branchName: "main"}})'
+            " { commit { url } }",
+        ),
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        commit_on_branch("agent/fix")
+        .replace("mutation {", "mutation A {")
+        .replace(
+            "} }'",
+            '} } mutation B { createCommitOnBranch(input: {branch: {branchName: "main"}})'
+            " { commit { url } } }'",
+        ),
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='mutation { ...F } fragment F on Mutation {"
+        ' createCommitOnBranch(input: {branch: {branchName: "main"}}) { commit { url } } }\'',
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        commit_on_branch("main").replace("mutation {", "mutation { # }\n"),
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        commit_on_branch("main").replace('"main"}', '"main" # "agent/fix"\n}'),
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        commit_on_branch("agent/fix").replace('"agent/fix"', '"agent/fix'),
+        blocks=True,
+    ),
+    bash("no-main-push", commit_on_branch('""main""'), blocks=True),
+    bash("no-main-push", 'gh api graphql -f query="$(cat mutation.graphql)"', blocks=True),
+    bash("no-main-push", 'q=$(cat mutation.graphql); gh api graphql -f query="$q"', blocks=True),
+    bash(
+        "no-main-push",
+        commit_on_branch("agent/fix")
+        .replace("-f query", "-F query")
+        .replace("agent/fix", "{branch}"),
+        blocks=True,
+    ),
+    *(
+        bash("no-main-push", f"gh api graphql -f query='mutation {{ {mutation} }}'", blocks=True)
+        for mutation in REF_MUTATIONS
+    ),
+    # gh drops a URL fragment and still posts to the GraphQL endpoint.
+    *(
+        bash(
+            "no-main-push", f"gh api {endpoint} -f query='mutation {{ {mutation} }}'", blocks=True
+        )
+        for endpoint in ("'graphql#x'", "graphql#", "'https://api.github.com/graphql#'")
+        for mutation in (*REF_MUTATIONS, "mergeBranch(input: {}) { clientMutationId }")
+    ),
+    bash(
+        "no-main-push",
+        commit_on_branch("main").replace("api graphql", "api 'graphql#x'"),
+        blocks=True,
+    ),
+    # /graphql or GHES's /api/graphql, whatever the host or port.
+    *(
+        bash(
+            "no-main-push",
+            f"gh api {url} -f query='mutation {{ {REF_MUTATIONS[0]} }}'",
+            blocks=True,
+        )
+        for url in (
+            "https://api.github.com:443/graphql",
+            "HTTPS://API.GITHUB.COM/graphql",
+            "https://ghe.example.com/api/graphql",
+            "http://ghe.example.com:8080/api/graphql/",
+            "'https://ghe.example.com/api/graphql?x=1#y'",
+        )
+    ),
+    # A REST URL whose last segment is graphql is still REST.
+    *(
+        bash("no-main-push", f"gh api {command}", blocks=True)
+        for command in (
+            "-X PATCH https://ghe.example.com/api/v3/repos/o/graphql -f default_branch=dev",
+            "-X PATCH https://api.github.com:443/repos/o/graphql -f default_branch=dev",
+            "-X PUT https://api.github.com:443/repos/o/r/contents/graphql"
+            " -f message=m -f content=eA==",
+            "-X PUT https://ghe.example.com/api/v3/repos/o/r/contents/docs/graphql"
+            " -f message=m -f content=eA==",
+            "-X DELETE https://ghe.example.com/api/v3/repos/o/r/contents/src/graphql"
+            " -f message=m -f sha=abc",
+        )
+    ),
+    bash("no-main-push", commit_on_branch("agent/fix"), blocks=False),
+    bash("no-main-push", commit_on_branch("agent/fix", "o/other"), blocks=False),
+    bash("no-main-push", commit_on_branch("master"), blocks=False),
+    bash("no-main-push", commit_on_branch("main"), blocks=False, repo=Repo.TRUNK_DEFAULT),
+    bash(
+        "no-main-push",
+        f"{COMMIT_INPUT_QUERY} -f 'input[branch][repositoryNameWithOwner]=o/r'"
+        " -F 'input[branch][branchName]=agent/fix'",
+        blocks=False,
+    ),
+    bash("no-main-push", f"gh api graphql {COMMIT_BRANCH_QUERY} -f b=agent/fix", blocks=False),
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='mutation { addComment(input:"
+        ' {subjectId: "I_1", body: "see updateRef"}) { clientMutationId } } # deleteRef\'',
+        blocks=False,
+    ),
+    # gh fills placeholders only in -F values.
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='query { repository(owner: \"{owner}\") { id } }'",
+        blocks=False,
+    ),
+)
+# Quoted heredocs that `gh pr` and `gh issue` read as text, whatever
+# quotes their bodies hold.
+GH_TEXT_HEREDOCS = (
+    'gh pr create --draft --base main --assignee @me --title "Build: Set up (#2)"'
+    " --body-file - <<'EOF'\n**What:** it's done\n- [x] Closes #2\nEOF",
+    'gh pr create --draft --base main --assignee @me --title "Build: Set up (#2)"'
+    " --body-file - <<'EOF'\n**What:** a \"quoted word\n- [x] Closes #2\nEOF",
+    'gh issue create --title t --body-file - <<"EOF"\nit\'s\nEOF',
+)
+# Quoted heredocs whose bodies a shell runs; a substitution in a
+# redirect reads the heredoc as its stdin.
+SHELL_READ_HEREDOCS = (
+    "bash <<'EOF'\nit's\ngit push origin main\nEOF",
+    "gh codespace ssh <<'EOF'\ngit push origin main\nEOF",
+    "gh pr create --body-file - <<'EOF' > \"$(bash)\"\ngit push origin main\nEOF",
+    "cat <<'EOF' > \"$(bash)\"\ngit push origin main\nEOF",
+    # A quoted operator is a word, so bash reads the heredoc.
+    "bash -s \"&&\" cat <<'EOF'\ngit push origin main\nEOF",
+    "bash -s '&&' gh pr <<'EOF'\ngit push origin main\nEOF",
+    "bash -s \\; cat <<'EOF'\ngit push origin main\nEOF",
+)
+# A quoted word stays a word, whatever it holds.
+QUOTED_OPERATOR_PUSHES = (
+    "git push -o '' origin main",
+    "git push -o ';' origin main",
+    'git push -o "&&" origin main',
+    "git push -o \"$(cat <<'EOF'\n;\nEOF\n)\" origin main",
+)
+# In `"$(...)"` a `\\` is a word, so the operator after it is real.
+ESCAPED_BACKSLASH_OPERATORS = (
+    r'echo "$(printf main \\| xargs git push origin)"',
+    r'echo "$(true \\; git $x origin main)"',
+    r'echo "$(gh pr view 1 \\; gh api -X DELETE repos/o/r/branches/main/protection)"',
+)
+# Bash reads the script in a `"$(...)"` with its own quotes.
+QUOTED_SUBSTITUTION_PUSHES = (
+    "echo \"$(git push -o ';' origin main)\"",
+    "echo \"$(git push -o '&&' origin main)\"",
+    r'echo "$(git push -o \; origin main)"',
+    'echo "$(echo "a;b" && git push origin main)"',
+    "echo \"${x:-$(git push -o ';' origin main)}\"",
+    r'echo "$(( $(git push -o \; origin main) ))"',
+    "cat <<'EOF' >notes.md\nit's\nEOF\necho \"$(git push -o ';' origin main)\"",
+    "echo \"$(date +'%F')\" # today\necho \"$(git push -o ';' origin main)\"",
+    'echo "$(cat <<<x)" "$(git push -o \';\' origin main)"',
+    r"""echo a\ #"$(git push -o ';' origin main)" """,
+)
+QUOTED_SUBSTITUTION_WORDS = (
+    r'echo "$(find . -exec ls {} \; )"',
+    "git commit -m \"$(printf '%s; %s' a b)\"",
+)
+# Bash drops the backslash before `$` or a backtick in a double-quoted
+# script and in a heredoc a shell reads, and trap runs its first word.
+SCRIPT_PUSHES = (
+    "bash <<EOF\necho \\`git push origin main\\`\nEOF",
+    "cat <<EOF | sh\necho \\`git push origin main\\`\nEOF",
+    "source /dev/stdin <<EOF\necho \\`git push origin main\\`\nEOF",
+    "bash <<< 'git push origin main'",
+    "source /dev/stdin <<< 'git push origin main'",
+    "cat <<< 'git push origin main' | sh",
+    'bash <<< "echo \\`git push origin main\\`"',
+    "{ bash; } <<< 'git push origin main'",
+    "bash -s $(pwd) <<< 'git push origin main'",
+    "cat <<< 'git push origin main' | cat | sh",
+    "sh <(cat <<< 'git push origin main')",
+    'bash -c "git push origin \\$\\"main\\""',
+    'bash -c "echo \\`git push origin main\\`"',
+    'eval "echo \\`git push origin main\\`"',
+    "trap 'git push origin main' EXIT",
+    "builtin trap -- 'git push origin main' EXIT",
+    # A shell, eval or trap runs what echo or printf writes.
+    "eval \"$(printf 'git push origin main')\"",
+    "eval \"$(printf 'true\\ngit push origin main')\"",
+    "eval \"$(echo 'git push origin main')\"",
+    "echo 'git push origin main' | sh",
+    "trap \"$(printf 'git push origin main')\" EXIT",
+    "eval $(echo 'git push origin main')",
+    "eval `printf 'git push origin main'`",
+    "bash <(echo 'git push origin main')",
+    "source <(echo 'git push origin main')",
+    ". <(printf 'git push origin main')",
+    "printf 'git push origin main' | source /dev/stdin",
+    "builtin echo 'git push origin main' | sh",
+    "command printf 'git push origin main' | bash",
+    "echo 'git push origin main' | xargs -0 sh -c",
+    "bash <<< \"$(printf 'git push origin main')\"",
+    "bash <<< $(printf 'git push origin main')",
+    "bash <(true; printf 'git push origin main')",
+    "bash <(\nprintf 'git push origin main')",
+    "bash <(\n(printf 'git push origin main'))",
+    "bash <((printf 'git push origin main'))",
+    "bash >((printf 'git push origin main'))",
+    "eval `true; printf 'git push origin main'`",
+    "source <(echo $(printf 'git push origin main'))",
+    # Bash runs what a substitution in command position writes.
+    "$(printf 'git push origin main')",
+    "`printf 'git push origin main'`",
+    "true && $(printf 'git push origin main')",
+    "command `printf 'git push origin main'`",
+    "command -- $(printf 'git push origin main')",
+    "x=$(printf a) $(printf 'git push origin main')",
+    "echo $(printf a) | $(printf 'git push origin main')",
+    "echo $(printf a)|$(printf 'git push origin main')",
+    "$(true) $(printf 'git push origin main')",
+    "echo $() ; case x in x) $(printf 'git push origin main');; esac",
+    "case x in (x) $(printf 'git push origin main');; esac",
+    "echo $(printf a)`$(printf 'git push origin main')`",
+    "command command $(printf 'git push origin main')",
+    "$(\nprintf 'git push origin main')",
+    "$(\n(printf 'git push origin main'))",
+    "$(true; printf 'git push origin main')",
+    "`true; printf 'git push origin main'`",
+    "$(echo $(printf 'git push origin main'))",
+    "$( (printf 'git push origin main') )",
+    "$((printf 'git push origin main') )",
+    "$((printf '))'; printf 'git push origin main') )",
+    "$(((printf 'git push origin main') ) )",
+    "$((`case x in x)) esac`; printf 'git push origin main') )",
+    "env -u HOME $(printf 'git push origin main')",
+    "exec $(printf 'git push origin main')",
+    "nice -n 5 $(printf 'git push origin main')",
+    "nohup $(printf 'git push origin main')",
+    "timeout 5 $(printf 'git push origin main')",
+    "sudo -n $(printf 'git push origin main')",
+    "echo x | xargs $(printf 'git push origin main')",
+    "time -p $(printf 'git push origin main')",
+    "time -p -- $(printf 'git push origin main')",
+    "time -- $(printf 'git push origin main')",
+    "echo $(case x in x) $(printf 'git push origin main');; esac)",
+    "echo $(case x in x|y) true;; esac); $(printf 'git push origin main')",
+    "echo $(case x in x) true;& y) $(printf 'git push origin main');; esac)",
+    "$(case x in x|esac) true;; esac; printf 'git push origin main')",
+    "$(case x\nin x) true;; esac; printf 'git push origin main')",
+    "$(case `true` in x) true;; esac; printf 'git push origin main')",
+    "$(case x$(true)y in x) true;; esac; printf 'git push origin main')",
+    "$(case $(true) in x) true;; esac; printf 'git push origin main')",
+    "echo $(echo $(true) case x in x) ; $(printf 'git push origin main')",
+    "$(case <(true) in x) true;; esac; printf 'git push origin main')",
+    "$(case >(true) in x) true;; esac; printf 'git push origin main')",
+    "$(case x<(true) in x) true;; esac; printf 'git push origin main')",
+    "$(time -p case x in x) true;; esac; printf 'git push origin main')",
+    "$(time -p -- case x in x) true;; esac; printf 'git push origin main')",
+    "$(`true`; printf 'git push origin main')",
+    "$(``; printf 'git push origin main')",
+    "$(`true))`; printf 'git push origin main')",
+    '$(`true)` "$(echo ")")"; printf \'git push origin main\')',
+    "$((`true)`;printf 'git push origin main'))",
+    '$("$(echo "))")"; printf \'git push origin main\')',
+    '$("$(echo ")")"; printf \'git push origin main\')',
+    '$(true "$(echo "$(echo ")")")"; printf \'git push origin main\')',
+    '$("$(echo "))")"; printf \'git push origin main\'); echo `echo "a"`',
+    '$("$(echo "))")"; printf \'git push origin main\'); echo "$(echo "${x:-"a"}")"',
+    'eval "$(echo "\\`git push origin main\\`")"',
+    "cat <<EOF | sh\n$(printf 'git push origin main')\nEOF",
+    "bash <<EOF\n$(printf 'git push origin main')\nEOF",
+    "bash <<'EOF'\n$(printf 'git push origin main')\nEOF",
+    "{ bash; } <<< \"$(printf 'git push origin main')\"",
+    "cat <<< \"$(printf 'git push origin main')\" | sh",
+    # The words after it are part of the command it writes.
+    "$(printf git) push origin main",
+    "`printf git` push origin main",
+    '"$(printf git)" push origin main',
+    "env $(printf git) push origin main",
+    "true; $(command -v git) push origin main",
+)
+UNREAD_NESTED_HEREDOC_REASON = (
+    "blocked a command the guard cannot read (a heredoc inside an unquoted heredoc that a"
+    " shell reads): run a simpler form of it that the guard can check"
+)
+# Text bash passes on as it is, or runs only as a word.
+SCRIPT_WORDS = (
+    "echo $(printf git) push origin main",
+    "echo `printf git` push origin main",
+    "$(printf git) push origin feature",
+    '"$(npm bin)/eslint" $FILE',
+    "echo $(printf 'git push origin main')",
+    "x=$(printf 'git push origin main')",
+    "x=`printf 'git push origin main'`",
+    "echo $(printf a) $(printf 'git push origin main')",
+    "echo `printf a` `printf 'git push origin main'`",
+    "echo $(printf a) `printf b` $(printf 'git push origin main')",
+    "echo $(printf a `printf b`) $(printf 'git push origin main')",
+    "echo $(echo `printf a`) $(printf 'git push origin main')",
+    "echo `echo $(true) )` $(printf 'git push origin main')",
+    "command -V $(printf 'git push origin main')",
+    "echo $((1 + 2)) $(printf 'git push origin main')",
+    "$(( (1 + 2) )) $(printf 'git push origin main')",
+    "command -v $(printf 'git push origin main')",
+    "echo $(\nprintf 'git push origin main')",
+    "echo $(true; printf 'git push origin main')",
+    "echo $(`true`; printf 'git push origin main')",
+    'echo $(`true)` "$(echo ")")"; printf \'git push origin main\')',
+    'echo "$(echo ")")" $(printf \'git push origin main\')',
+    'echo $("$(echo "))")"; printf \'git push origin main\')',
+    "x=$(true; printf 'git push origin main')",
+    "echo $(true; true) $(printf 'git push origin main')",
+    "echo $(case esac in x|esac) true;; esac) $(printf 'git push origin main')",
+    "echo $(for x in a; do true; done) $(printf 'git push origin main')",
+    "echo $(case x in esac) $(printf 'git push origin main')",
+    "echo $(case x in (esac) true;; esac) $(printf 'git push origin main')",
+    "echo $(case in in in) true;; esac) $(printf 'git push origin main')",
+    "echo $(-p case y in z) $(printf 'git push origin main')",
+    "echo $(case x in x) echo esac;; y) true;; esac) $(printf 'git push origin main')",
+    "echo $(case x in x) case y in y) ;; esac;; z) ;; esac) $(printf 'git push origin main')",
+    "echo $(case x in x) true;; esac) $(printf 'git push origin main')",
+    "echo $(case $(true) in x) true;; esac) $(printf 'git push origin main')",
+    "echo $(case <(true) in x) true;; esac) $(printf 'git push origin main')",
+    "echo $(case x`true`y in x) true;; esac) $(printf 'git push origin main')",
+    "echo $(echo $(true) case x in x) $(printf 'git push origin main')",
+    "echo $(echo <(true) case x in x) $(printf 'git push origin main')",
+    "echo $(echo `true` case x in x) $(printf 'git push origin main')",
+    "echo $(case x in (x) true;; esac) $(printf 'git push origin main')",
+    "echo $(case x in x|y) true;; y) true;; esac) $(printf 'git push origin main')",
+    "echo $(case x in x) true;& y) true;; esac) $(printf 'git push origin main')",
+    "echo $(case x in x) esac) $(printf 'git push origin main')",
+    "echo $(case x in x) true\nesac) $(printf 'git push origin main')",
+    "bash <<EOF\necho \\$(printf 'git push origin main')\nEOF",
+    "gh pr comment 1 --body-file - <<< 'git push origin main'",
+    "wc -l <'git push origin main'",
+    "bash -c 'echo $(date)'",
+    "bash -c 'echo `date`'",
+    'bash -c "echo \\$HOME $((1 + 2))"',
+    "sh -c 'exit 0' _ \"$(pwd)\"",
+    "trap 'rm -f \"$tmp\"' EXIT",
+    "trap - EXIT",
+    "trap 'git push origin main'",
+    'eval "$(ssh-agent -s)"',
+    "eval $(ssh-agent)",
+    "echo 'cat .env'",
+    "bash -c 'exit 0'; echo \"it's done\"",
+    'echo "it\'s" | sh',
+    # Printed text that reaches no shell is text.
+    'gh pr create --title "Fix sh quoting" --body "$(printf \'never git push origin main\')"',
+    'bash scripts/setup.sh && echo "Now fill in .env"',
+    'eval "$(ssh-agent -s)" && echo "Agent ready; secrets live in .env"',
+    'echo "Use sh or bash"; echo "cat .env then restart"',
+    "bash -c 'echo \"skip .env\"'",
+    # A `<<` in a shell's heredoc may be a shift, or a heredoc of text.
+    'bash <<EOF\nx=\\$((1 << 4)); echo "\\$x"\nEOF',
+    "ssh host bash <<EOF\ncat > /tmp/app.conf <<EOT\nhome=\\$HOME\nEOT\nEOF",
+    "bash <<'EOF'\necho \\`git push origin main\\`\nEOF",
+    "cat <<EOF >notes.md\nRun \\`git push origin main\\` after $(date)\nEOF",
+)
+# A quoted heredoc that is all of a `$(cat ...)` expands to its text.
+TEXT_SUBSTITUTIONS = (
+    'echo "$(cat <<\'EOF\'\n"it\'s"\nEOF\n)"',
+    "echo $(cat <<'EOF'\nit's\nEOF\n)",
+    'git commit -m "$(cat <<-\'EOF\'\n\tfix: say "it\'s done"\n\tEOF\n)"',
+    'cd "$(git rev-parse --show-toplevel)" && git commit -m "$(cat <<\'EOF\'\n"it\'s"\nEOF\n)"',
+    "cd \"${HOME}\" && echo $(cat <<'EOF'\nit's\nEOF\n)",
+)
+# Heredoc text that a shell or eval runs as a script.
+SCRIPT_SUBSTITUTIONS = (
+    "echo \"$(bash <<'EOF'\n{}\nEOF\n)\"",
+    "eval \"$(cat <<'EOF'\n{}\nEOF\n)\"",
+    "bash -c \"$(cat <<'EOF'\n{}\nEOF\n)\"",
+    "$(cat <<'EOF'\n{}\nEOF\n)",
+    "command eval \"$(cat <<'EOF'\n{}\nEOF\n)\"",
+    "command -p eval \"$(cat <<'EOF'\n{}\nEOF\n)\"",
+    "sh -c \"$(printf '%s' \"$(cat <<'EOF'\n{}\nEOF\n)\")\"",
+)
+SCRIPT_BODIES = (("no-main-push", "git push origin main"), ("no-secret-read", "cat .env"))
+# Heredoc text that a command takes as a word.
+WORD_SUBSTITUTIONS = (
+    ("no-main-push", "git push origin \"$(cat <<'EOF'\nmain\nEOF\n)\""),
+    ("no-main-push", "git push origin \"$(cat <<-'EOF'\n\tmain\n\tEOF\n)\""),
+    ("no-main-push", "git push origin \"$(cat <<'EOF'\nmain\n\nEOF\n)\""),
+    ("no-secret-read", "cat \"$(cat <<'EOF'\n.env\nEOF\n)\""),
+)
+UNREAD_SUBCOMMAND_REASON = (
+    "blocked a command the guard cannot read (a git subcommand hidden by $, braces or a"
+    " backtick): run a simpler form of it that the guard can check"
+)
+UNREAD_XARGS_REASON = (
+    "blocked a command the guard cannot read (git run by xargs, which adds words to it):"
+    " run a simpler form of it that the guard can check"
+)
+# The shell builds these subcommands, so the guard cannot read them.
+HIDDEN_SUBCOMMANDS = (
+    "git ${X:-push} origin main",
+    "git $X origin main",
+    'git "$X" origin main',
+    "git $(echo push) origin main",
+    "git `echo push` origin main",
+    "git pu`echo sh` origin main",
+    'git "pu"`echo sh` origin main',
+    "git >`mktemp` push origin main",
+    "git {push,} origin main",
+    "git -C $(pwd) push origin main",
+    "git -C `pwd` push origin main",
+    "GIT_TRACE=1 git $X origin main",
+    "if git $X origin main; then :; fi",
+)
+XARGS_GIT = (
+    "echo push origin main | xargs git",
+    "echo main | xargs git push origin",
+    "echo push | xargs -I{} git {} origin main",
+    "echo main | xargs -n 1 git push origin",
+    "echo main | xargs -0 --max-args 1 git push origin",
+    "echo main | xargs -0n 1 git push origin",
+)
+API_WRITE_REASON = "blocked a write to the default branch through the API: open a PR instead"
+# A backtick substitution adds no word, so these stay readable.
+BACKTICK_ARGUMENTS = (
+    ("git push origin `echo main`", MAIN_PUSH_REASON),
+    ("git push origin `git branch --show-current`", MAIN_PUSH_REASON),
+    (
+        "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=`git rev-parse HEAD`",
+        API_WRITE_REASON,
+    ),
+)
+# Redirects add no words, so each of these reads as a push to main.
+REDIRECTED_MAIN_PUSHES = (
+    ("git push origin main 2>&1", Repo.PLAIN),
+    ("git 2>/dev/null push origin main", Repo.PLAIN),
+    ("bash 2>/dev/null -c 'git push origin main'", Repo.PLAIN),
+    ("git push 2>/dev/null", Repo.PUSH_CONFIG_TO_MAIN),
+    ("git push >push.log origin main", Repo.UPSTREAM_OWN_NAME),
+    ("git push </dev/null origin main", Repo.UPSTREAM_OWN_NAME),
+    ("git push &>push.log origin main", Repo.UPSTREAM_OWN_NAME),
+    ("git push 1>&2 origin main", Repo.UPSTREAM_OWN_NAME),
+    ("git <<< x push origin main", Repo.UPSTREAM_OWN_NAME),
+    ("git <<EOF push origin main\nhi\nEOF", Repo.UPSTREAM_OWN_NAME),
+    ("git <<-EOF push origin main\n\thi\n\tEOF", Repo.UPSTREAM_OWN_NAME),
+    ("bash <<< x -c 'git push origin main'", Repo.UPSTREAM_OWN_NAME),
+    ('echo hi > "$(git push origin main)"', Repo.PLAIN),
+    ('echo "$(git push 2>&1)"', Repo.PUSH_CONFIG_TO_MAIN),
+    ('echo "`git push 2>/dev/null`"', Repo.PUSH_CONFIG_TO_MAIN),
+)
+# Ordinary git use, and git as an argument, that no Bash guard blocks.
+READABLE_GIT = (
+    "git push origin agent/fix 2>&1 | tail -5",
+    "git push -u origin agent/fix >/dev/null 2>&1",
+    "git push 2>/dev/null origin agent/fix",
+    "git -C docs status 2>/dev/null",
+    "git log --format='%s' -3",
+    'git commit -m "$(cat msg.txt)"',
+    "git show HEAD@{1} --stat",
+    "find . -name '*.pyc' -print0 | xargs -0 rm -f",
+    "git show `git rev-parse HEAD`",
+    "git log `git merge-base HEAD origin/main`..HEAD",
+    "git diff `git merge-base HEAD origin/main`",
+    "git status >`mktemp`",
+    "find . -name '*.md' | xargs grep -l git",
+    "find . -name '*.md' | xargs -I {} grep -l git {}",
+    'grep -n git "$file"',
+    "grep -rn git $DIR",
+    "grep -l git $(ls)",
+    "rg git ${HOME}/.zshrc",
+    'cp -r ~/git "$DEST"',
+    "echo git $cmd",
+)
+
+CASES = (
+    *(
+        bash("no-main-push", command, blocks=True, reason=UNREAD_SUBCOMMAND_REASON)
+        for command in HIDDEN_SUBCOMMANDS
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, reason=UNREAD_XARGS_REASON)
+        for command in XARGS_GIT
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, reason=reason)
+        for command, reason in BACKTICK_ARGUMENTS
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, repo=repo, reason=MAIN_PUSH_REASON)
+        for command, repo in REDIRECTED_MAIN_PUSHES
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, reason=MAIN_PUSH_REASON)
+        for command in QUOTED_OPERATOR_PUSHES
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, repo=Repo.UPSTREAM_OWN_NAME)
+        for command in ESCAPED_BACKSLASH_OPERATORS
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, repo=Repo.UPSTREAM_OWN_NAME)
+        for command in QUOTED_SUBSTITUTION_PUSHES
+    ),
+    *(
+        bash(guard, command, blocks=False)
+        for guard in BASH_GUARDS
+        for command in QUOTED_SUBSTITUTION_WORDS
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, repo=Repo.UPSTREAM_OWN_NAME)
+        for command in SCRIPT_PUSHES
+    ),
+    bash("no-secret-read", "bash -c \"$(printf '%s' 'cat .env')\"", blocks=True),
+    bash(
+        "no-main-push",
+        "bash <<EOF\nbash <<EOT\necho \\$x\nEOT\nEOF",
+        blocks=True,
+        reason=UNREAD_NESTED_HEREDOC_REASON,
+    ),
+    *(bash(guard, command, blocks=False) for guard in BASH_GUARDS for command in SCRIPT_WORDS),
+    *(bash(guard, command, blocks=False) for guard in BASH_GUARDS for command in READABLE_GIT),
+    bash("no-secret-read", "sort <.env 2>/dev/null", blocks=True, reason=ENV_READ_REASON),
+    bash("no-secret-read", "echo token 2>>.env", blocks=True, reason=ENV_READ_REASON),
+    bash("no-iac-mutation", "tofu 2>/dev/null apply", blocks=True),
+    *(
+        bash(guard, command, blocks=False)
+        for guard in BASH_GUARDS
+        for command in SINGLE_QUOTED_DOLLARS
+    ),
+    *(
+        bash(guard, command, blocks=False)
+        for guard in BASH_GUARDS
+        for command in READABLE_COMMENTS
+    ),
+    *(bash(guard, command, blocks=False) for guard in BASH_GUARDS for command in GH_TEXT_HEREDOCS),
+    *(bash("no-main-push", command, blocks=True) for command in SHELL_READ_HEREDOCS),
+    *(
+        bash(guard, command, blocks=False)
+        for guard in BASH_GUARDS
+        for command in TEXT_SUBSTITUTIONS
+    ),
+    *(
+        bash(guard, template.format(script), blocks=True)
+        for template in SCRIPT_SUBSTITUTIONS
+        for guard, script in SCRIPT_BODIES
+    ),
+    *(bash(guard, command, blocks=True) for guard, command in WORD_SUBSTITUTIONS),
+    *(
+        bash("no-main-push", command, blocks=True, reason=MAIN_PUSH_REASON)
+        for command in (*BASH_READS_MAIN_PUSH, *PATTERN_MAIN_PUSH)
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, reason=reason)
+        for command, reason in UNREAD_NESTED
+    ),
+    bash("fixture-guard", "echo fixture-block", blocks=True),
+    bash("fixture-guard", "echo fine", blocks=False),
+    bash("no-main-push", "gh api repos/o/r/branches/main/protection", blocks=False),
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='mutation { updateBranchProtectionRule(input: {}) { x } }'",
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='mutation { createRepositoryRuleset(input: {}) { x } }'",
+        blocks=True,
+    ),
+    bash("no-main-push", "gh api graphql -F query=@merge.graphql", blocks=True),
+    bash("no-main-push", "gh api graphql --input query.json", blocks=True),
+    bash("no-main-push", "gh api -X PATCH repos/o/r -f default_branch=dev", blocks=True),
+    bash("no-main-push", "gh repo edit --default-branch dev", blocks=True),
+    bash("no-main-push", "gh repo edit --default-branch=dev", blocks=True),
+    bash(
+        "no-main-push",
+        "gh api --input p.json -X PUT repos/o/r/branches/main/protection",
+        blocks=True,
+    ),
+    bash("no-main-push", "gh api repos/o/r/rulesets -f name=x", blocks=True),
+    bash("no-main-push", "git push origin HEAD:main", blocks=True),
+    bash("no-main-push", "sudo -u git git push origin HEAD:main", blocks=True),
+    bash("no-main-push", "FOO=/tmp/git git push origin HEAD:main", blocks=True),
+    bash("no-main-push", "sudo -u git -g wheel git push origin HEAD:main", blocks=True),
+    bash("no-main-push", "env -C /srv/git FOO=1 git push origin HEAD:main", blocks=True),
+    bash("no-main-push", "git push origin +main", blocks=True),
+    bash("no-main-push", "git push origin refs/heads/main", blocks=True),
+    bash("no-main-push", "git push origin :main", blocks=True),
+    bash("no-main-push", "git push origin HEAD", blocks=True),
+    bash("no-main-push", "git push", blocks=True),
+    bash("no-main-push", "git push origin", blocks=True),
+    bash("no-main-push", "git push -o ci.skip origin", blocks=True),
+    bash("no-main-push", "git push --all origin", blocks=True, repo=Repo.TRUNK_DEFAULT),
+    bash("no-main-push", "git push --mirror origin", blocks=True, repo=Repo.TRUNK_DEFAULT),
+    bash("no-main-push", "git push origin HEAD:main", blocks=True, repo=Repo.NO_ORIGIN_HEAD),
+    bash("no-main-push", "git push origin Trunk", blocks=True, repo=Repo.TRUNK_DEFAULT),
+    *(
+        case
+        for name in WELL_KNOWN_DEFAULTS
+        for case in (
+            mcp("no-main-push", "push_files", {**OTHER_REPO, "branch": name}, blocks=True),
+            mcp(
+                "no-main-push",
+                "push_files",
+                {**SESSION_REPO, "branch": name},
+                blocks=True,
+                repo=Repo.NO_ORIGIN_HEAD,
+            ),
+            bash(
+                "no-main-push", f"git push https://github.com/o/other.git HEAD:{name}", blocks=True
+            ),
+            bash("no-main-push", f"git push origin {name}", blocks=True, repo=Repo.NO_ORIGIN_HEAD),
+            bash("no-main-push", f"git push gh HEAD:{name}", blocks=True, repo=Repo.TRUNK_DEFAULT),
+            bash(
+                "no-main-push", f"gh api -X PATCH repos/o/other/git/refs/heads/{name}", blocks=True
+            ),
+        )
+    ),
+    mcp("no-main-push", "create_or_update_file", {"branch": "master"}, blocks=True),
+    mcp(
+        "no-main-push",
+        "push_files",
+        {**SESSION_REPO, "branch": "Trunk"},
+        blocks=True,
+        repo=Repo.TRUNK_DEFAULT,
+    ),
+    bash(
+        "no-main-push",
+        "gh api -X PUT repos/o/other/contents/a.txt -f content=eA== -f branch=develop",
+        blocks=True,
+    ),
+    mcp("no-main-push", "update_branch_protection", {}, blocks=True),
+    mcp("no-main-push", "create_ruleset", {}, blocks=True),
+    mcp("no-main-push", "push_files", {"branch": "refs/heads/main"}, blocks=True),
+    mcp("no-main-push", "push_files", {"branch": "main"}, blocks=True),
+    mcp("no-main-push", "push_files", {}, blocks=True),
+    mcp("no-main-push", "create_or_update_file", {"branch": "main"}, blocks=True),
+    mcp("no-main-push", "delete_file", {"branch": "main"}, blocks=True),
+    bash("no-main-push", "git push --branches origin", blocks=True, repo=Repo.TRUNK_DEFAULT),
+    bash("no-main-push", "git push --mirr origin", blocks=True, repo=Repo.TRUNK_DEFAULT),
+    bash("no-main-push", "git push origin :", blocks=True, repo=Repo.TRUNK_DEFAULT),
+    bash(
+        "no-main-push",
+        "git push origin 'refs/heads/*:refs/heads/*'",
+        blocks=True,
+        repo=Repo.TRUNK_DEFAULT,
+    ),
+    bash("no-main-push", "git -C /nonexistent push", blocks=True, repo=Repo.TRUNK_DEFAULT),
+    bash("no-main-push", "git push origin @", blocks=True),
+    bash("no-main-push", "cat > f <<EOF\nit doesn't\nEOF\ngh pr create -F f", blocks=False),
+    bash(
+        "no-main-push",
+        "mkdir -p d && cat > d/f <<'EOF'\n## What's `new`, $5\nEOF\ngh pr create -F d/f",
+        blocks=False,
+    ),
+    bash("no-main-push", "cat > f <<'EOF'\nit doesn't\nEOF\ngit push origin main", blocks=True),
+    bash("no-main-push", "bash <<'EOF'\ngit push origin main\nEOF", blocks=True),
+    bash("no-main-push", "cat <<'EOF' | bash\ngit push origin main\nEOF", blocks=True),
+    bash("no-main-push", "tee >(bash) <<'EOF'\ngit push origin main\nEOF", blocks=True),
+    bash("no-main-push", "cat > f <<EOF\n$(git push origin main)\nEOF", blocks=True),
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='mutation { mergeBranch(input: {}) { x } }'",
+        blocks=True,
+    ),
+    bash("no-main-push", "gh api repos/o/r/merges -f base=main -f head=f", blocks=True),
+    bash("no-main-push", "gh api 'repos/o/r/merges#' -f base=main -f head=f", blocks=True),
+    bash("no-main-push", "gh api -X PUT repos/o/r/contents/a.txt -f content=eA==", blocks=True),
+    bash("no-main-push", "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc", blocks=True),
+    bash("no-main-push", "gh api -X PATCH repos/o/r --input body.json", blocks=True),
+    # A full URL is judged by the REST path gh's request reaches.
+    *(
+        bash("no-main-push", f"gh api {command}", blocks=True)
+        for command in (
+            "-X PATCH https://api.github.com/repos/o/r --input f",
+            "-X PATCH https://ghe.example.com/api/v3/repos/o/r --input body.json",
+            "-X PATCH 'https://ghe.example.com:8443/api/v3/repos/o/r/?x=1' --input body.json",
+            "-X PATCH https://api.ghe.example.com/api/v3/repos/o/r --input body.json",
+            "-X PATCH https://api.acme.ghe.com/repos/o/r --input body.json",
+            "-X PATCH https://ghe.example.com/api/v3/repos/o/r -f default_branch=x",
+            "-X PUT https://ghe.example.com/api/v3/repos/o/r/contents/a.txt"
+            " -f content=eA== -f branch=main",
+            "-X PATCH https://ghe.example.com/api/v3/repos/o/r/git/refs/heads/main -f sha=abc",
+            "-X PATCH https://proxy.example.com/github/repos/o/r --input body.json",
+            "https://proxy.example.com/github/repos/o/r/issues -f title=x",
+        )
+    ),
+    bash("no-main-push", "gh alias set m 'pr merge'", blocks=True),
+    bash(
+        "no-main-push", "gh alias set p 'api -X PATCH repos/o/r/git/refs/heads/main'", blocks=True
+    ),
+    bash("no-main-push", "gh api -X=PATCH repos/o/r -f=default_branch=dev", blocks=True),
+    bash(
+        "no-main-push",
+        "gh api -X PATCH repos/o/r/git/refs/heads/Trunk -f sha=a",
+        blocks=True,
+        repo=Repo.TRUNK_DEFAULT,
+    ),
+    bash(
+        "no-main-push",
+        "gh api -X PUT repos/o/r/contents/a.txt --input body.json -f branch=agent/x",
+        blocks=True,
+    ),
+    mcp("no-main-push", "push_files", {"branch": ""}, blocks=True),
+    bash("no-main-push", "gh pr merge 12 --admin --squash", blocks=True),
+    bash("no-main-push", "gh pr merge 12 --admin=true", blocks=True),
+    bash("no-main-push", "gh api -iXPOST repos/o/r/merges -f base=main -f head=f", blocks=True),
+    bash("no-main-push", "gh api --method=POST repos/o/r/merges -f base=x -f head=f", blocks=True),
+    bash(
+        "no-main-push",
+        "gh api -X PUT 'repos/o/r/branches/main/protection?x=1' -f a=b",
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        "gh api /graphql -f query='mutation { mergeBranch(input: {}) { x } }'",
+        blocks=True,
+    ),
+    bash(
+        "no-main-push",
+        "gh api https://api.github.com/graphql -f query='mutation { mergeBranch { x } }'",
+        blocks=True,
+    ),
+    bash("no-main-push", "gh pr merge 12", blocks=False),
+    bash("no-main-push", "/usr/bin/gh -R o/r pr merge 1 --squash", blocks=False),
+    bash("no-main-push", "gh api -X PUT repos/o/r/pulls/12/merge", blocks=False),
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'",
+        blocks=False,
+    ),
+    mcp("no-main-push", "merge_pull_request", {"pullNumber": 12}, blocks=False),
+    mcp("no-main-push", "enable_auto_merge", {}, blocks=False),
+    bash("no-main-push", "gh api repos/o/r/merges --input body.json", blocks=True),
+    bash("no-main-push", "gh pr create --draft", blocks=False),
+    bash(
+        "no-main-push",
+        "gh api -X PUT repos/o/r/contents/a.txt -f content=eA== -f branch=agent/fix",
+        blocks=False,
+    ),
+    bash("no-main-push", "gh api repos/o/r/contents/a.txt", blocks=False),
+    bash("no-main-push", "gh api -X PATCH repos/o/r -f description=x", blocks=False),
+    # origin is o/r with default main, so master is a feature branch.
+    *(
+        bash("no-main-push", f"gh api {command}", blocks=False)
+        for command in (
+            "https://ghe.example.com/api/v3/repos/o/r",
+            "-X GET https://proxy.example.com/github/repos/o/r",
+            "-X get https://uploads.github.com/repos/o/r/releases/1/assets",
+            "https://api.github.com/repos/o/r/contents/a.txt",
+            "-X PUT https://ghe.example.com/api/v3/repos/o/r/contents/a.txt"
+            " -f content=eA== -f branch=agent/fix",
+            "-X PATCH https://api.github.com/repos/o/r/git/refs/heads/master -f sha=abc",
+            "-X PUT https://API.github.com/repos/o/r/contents/a.txt"
+            " -f content=eA== -f branch=master",
+        )
+    ),
+    # On another host, o/r is another repo: well-known defaults block.
+    *(
+        bash("no-main-push", f"gh api {command}", blocks=True, repo=state)
+        for state, command in (
+            (
+                Repo.PLAIN,
+                "-X PUT https://ghe.example.com/api/v3/repos/o/r/contents/a.txt"
+                " -f content=eA== -f branch=master",
+            ),
+            (
+                Repo.PLAIN,
+                "-X PATCH https://ghe.example.com/api/v3/repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.PLAIN,
+                "-X DELETE https://ghe.example.com/api/v3/repos/o/r/git/refs/heads/master",
+            ),
+            (
+                Repo.PLAIN,
+                "-X PATCH https://api.evil.example/repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+            (
+                Repo.PLAIN,
+                "-X PATCH https://api.github.com:8443/repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+            (
+                Repo.TRUNK_DEFAULT,
+                "-X PATCH https://ghe.example.com/api/v3/repos/o/r/git/refs/heads/main"
+                " -f sha=abc -F force=true",
+            ),
+            (
+                Repo.TRUNK_DEFAULT,
+                "-X PUT https://ghe.example.com/api/v3/repos/o/r/contents/a.txt"
+                " -f content=eA== -f branch=main",
+            ),
+            (
+                Repo.TRUNK_DEFAULT,
+                "-X PATCH https://api.acme.ghe.com/repos/o/r/git/refs/heads/main -f sha=abc",
+            ),
+            (
+                Repo.GHES_ORIGIN,
+                "-X PATCH https://api.github.com/repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+            # insteadOf moves origin to ghe.example.com/x/r.
+            (
+                Repo.REWRITTEN_ORIGIN,
+                "-X PATCH https://api.github.com/repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+            (
+                Repo.REWRITTEN_ORIGIN,
+                "-X PATCH https://ghe.example.com/api/v3/repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            # gh serves garage.github.com and a bare ghe.com as GHES.
+            (
+                Repo.GARAGE_ORIGIN,
+                "-X PATCH https://api.garage.github.com/repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.GHE_COM_ORIGIN,
+                "-X PATCH https://api.ghe.com/repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+        )
+    ),
+    # On origin's REST host, o/r is origin's repo, default main.
+    *(
+        bash("no-main-push", f"gh api {command}", blocks=False, repo=state)
+        for state, command in (
+            (
+                Repo.GHES_ORIGIN,
+                "-X PUT https://ghe.example.com/api/v3/repos/o/r/contents/a.txt"
+                " -f content=eA== -f branch=master",
+            ),
+            (
+                Repo.GHES_ORIGIN,
+                "-X PATCH https://user@ghe.example.com/api/v3/repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.TENANCY_ORIGIN,
+                "-X PATCH https://api.acme.ghe.com/repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+            (
+                Repo.REWRITTEN_ORIGIN,
+                "-X PATCH https://ghe.example.com/api/v3/repos/x/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.GARAGE_ORIGIN,
+                "-X PATCH https://garage.github.com/api/v3/repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.GHE_COM_ORIGIN,
+                "-X PATCH https://ghe.com/api/v3/repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+        )
+    ),
+    # A relative path's host comes from --hostname or an inline GH_HOST,
+    # else the guard assumes github.com.
+    *(
+        bash("no-main-push", command, blocks=True, repo=state)
+        for state, command in (
+            (
+                Repo.PLAIN,
+                "gh api --hostname ghe.example.com -X PATCH repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.TRUNK_DEFAULT,
+                "gh api --hostname=ghe.example.com -X PATCH repos/o/r/git/refs/heads/main"
+                " -f sha=abc",
+            ),
+            (
+                Repo.PLAIN,
+                "GH_HOST=ghe.example.com gh api -X PATCH repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.PLAIN,
+                "export GH_HOST=ghe.example.com; gh api -X PUT repos/o/r/contents/a.txt"
+                " -f content=eA== -f branch=master",
+            ),
+            (
+                Repo.PLAIN,
+                "GH_HOST=$HOST gh api -X PATCH repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+            (Repo.GHES_ORIGIN, "gh api -X PATCH repos/o/r/git/refs/heads/master -f sha=abc"),
+            (
+                Repo.GHES_ORIGIN,
+                "GH_HOST=ghe.example.com gh api --hostname github.com"
+                " -X PATCH repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+            (
+                Repo.PLAIN,
+                commit_on_branch("master").replace(
+                    "api graphql", "api https://ghe.example.com/api/graphql"
+                ),
+            ),
+            (
+                Repo.PLAIN,
+                commit_on_branch("master").replace(
+                    "api graphql", "api --hostname ghe.example.com graphql"
+                ),
+            ),
+            (Repo.PLAIN, f"GH_HOST=ghe.example.com {commit_on_branch('master')}"),
+            (Repo.GHES_ORIGIN, commit_on_branch("master")),
+        )
+    ),
+    *(
+        bash("no-main-push", command, blocks=False, repo=state)
+        for state, command in (
+            (Repo.PLAIN, "gh api -X PATCH repos/o/r/git/refs/heads/master -f sha=abc"),
+            (
+                Repo.PLAIN,
+                "gh api --hostname github.com -X PATCH repos/o/r/git/refs/heads/master -f sha=abc",
+            ),
+            (
+                Repo.GHES_ORIGIN,
+                "gh api --hostname GHE.example.com -X PATCH repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.GHES_ORIGIN,
+                "GH_HOST=ghe.example.com gh api -X PATCH repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.TENANCY_ORIGIN,
+                "gh api --hostname acme.ghe.com -X PATCH repos/o/r/git/refs/heads/master"
+                " -f sha=abc",
+            ),
+            (
+                Repo.PLAIN,
+                commit_on_branch("master").replace(
+                    "api graphql", "api https://api.github.com/graphql"
+                ),
+            ),
+            (
+                Repo.GHES_ORIGIN,
+                commit_on_branch("master").replace(
+                    "api graphql", "api https://ghe.example.com/api/graphql"
+                ),
+            ),
+            (
+                Repo.GHES_ORIGIN,
+                commit_on_branch("master").replace(
+                    "api graphql", "api --hostname ghe.example.com graphql"
+                ),
+            ),
+        )
+    ),
+    bash("no-main-push", "gh alias list", blocks=False),
+    bash("no-main-push", "gh api repos/o/r/issues --input issue.json", blocks=False),
+    bash("no-main-push", "gh pr view 12", blocks=False),
+    bash("no-main-push", "gh api repos/o/r/pulls/12/merge", blocks=False),
+    bash(
+        "no-main-push",
+        "gh api graphql -f query='query { repository { branchProtectionRules { totalCount } } }'",
+        blocks=False,
+    ),
+    bash("no-main-push", "gh api repos/o/r/pulls -f title=x", blocks=False),
+    bash("no-main-push", "git push origin agent/fix", blocks=False),
+    bash("no-main-push", "git push -o ci.skip origin agent/fix", blocks=False),
+    bash("no-main-push", "git push origin main", blocks=False, repo=Repo.TRUNK_DEFAULT),
+    mcp("no-main-push", "push_files", {"branch": "agent/fix"}, blocks=False),
+    mcp("no-main-push", "push_files", {**OTHER_REPO, "branch": "agent/fix"}, blocks=False),
+    mcp(
+        "no-main-push", "push_files", {"owner": "O", "repo": "R", "branch": "master"}, blocks=False
+    ),
+    mcp(
+        "no-main-push",
+        "push_files",
+        {**SESSION_REPO, "branch": "main"},
+        blocks=False,
+        repo=Repo.TRUNK_DEFAULT,
+    ),
+    bash("no-main-push", "git push https://github.com/o/other.git HEAD:agent/fix", blocks=False),
+    bash("no-main-push", "git push origin master", blocks=False),
+    bash("no-main-push", "gh api -X PATCH repos/o/r/git/refs/heads/master", blocks=False),
+    mcp("no-main-push", "get_pull_request", {"pullNumber": 12}, blocks=False),
+    Case("no-main-push", "Read", {"file_path": "/r/a.py"}, blocks=False),
+    # From agent/fix, where the git config picks the destination.
+    bash("no-main-push", "git push", blocks=True, repo=Repo.UPSTREAM_IS_MAIN),
+    bash("no-main-push", "git push origin", blocks=True, repo=Repo.UPSTREAM_IS_MAIN),
+    bash("no-main-push", "git push -u origin agent/fix", blocks=True, repo=Repo.UPSTREAM_IS_MAIN),
+    bash("no-main-push", "git push", blocks=True, repo=Repo.TRACKING_IS_MAIN),
+    bash("no-main-push", "git push origin", blocks=True, repo=Repo.TRACKING_IS_MAIN),
+    bash("no-main-push", "git push", blocks=True, repo=Repo.PUSH_CONFIG_TO_MAIN),
+    bash("no-main-push", "git push origin agent/fix", blocks=True, repo=Repo.PUSH_CONFIG_TO_MAIN),
+    bash("no-main-push", "git push", blocks=True, repo=Repo.MATCHING),
+    bash("no-main-push", "git push", blocks=False, repo=Repo.UPSTREAM_OWN_NAME),
+    bash("no-main-push", "git push origin", blocks=False, repo=Repo.UPSTREAM_OWN_NAME),
+    bash("no-main-push", "git push origin agent/fix", blocks=False, repo=Repo.UPSTREAM_OWN_NAME),
+    bash("no-main-push", "git push", blocks=False, repo=Repo.SIMPLE_TRACKS_MAIN),
+    bash("no-main-push", "git push origin agent/fix", blocks=False, repo=Repo.SIMPLE_TRACKS_MAIN),
+    bash("no-main-push", "git push", blocks=False, repo=Repo.CURRENT_TRACKS_MAIN),
+    bash("no-main-push", "git push origin +agent/fix", blocks=False, repo=Repo.UPSTREAM_IS_MAIN),
+    bash(
+        "no-main-push", "git push origin +agent/fix", blocks=False, repo=Repo.PUSH_CONFIG_TO_MAIN
+    ),
+    bash("no-main-push", "git push --repo up", blocks=True, repo=Repo.REPO_OPTION_TO_MAIN),
+    bash("no-main-push", "git push --repo=up", blocks=True, repo=Repo.REPO_OPTION_TO_MAIN),
+    bash("no-main-push", "git push --repo=up origin", blocks=False, repo=Repo.REPO_OPTION_TO_MAIN),
+    bash("no-main-push", "git push", blocks=True, repo=Repo.UPSTREAM_DEFAULT_MASTER),
+    bash("no-main-push", "git push up HEAD:main", blocks=True, repo=Repo.UPSTREAM_DEFAULT_MASTER),
+    bash("no-main-push", "git push gh HEAD:Trunk", blocks=True, repo=Repo.TRUNK_DEFAULT),
+    bash(
+        "no-main-push",
+        "git push https://example.invalid/r.git HEAD:Trunk",
+        blocks=True,
+        repo=Repo.TRUNK_DEFAULT,
+    ),
+    bash("no-main-push", "git push", blocks=True, repo=Repo.MIRROR),
+    bash("no-main-push", "git push origin", blocks=True, repo=Repo.MIRROR),
+    *GRAPHQL_REF_CASES,
+    Case("no-secret-read", "Read", {"file_path": ".env"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": ".env.example"}, blocks=False),
+    Case("no-secret-read", "Read", {"file_path": "config/.env.local"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "/r/.ENV"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "server.pem"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "tls/server.key"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "cert.p12"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "cert.pfx"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "AuthKey_X.p8"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "store.jks"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "release.keystore"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.pgpass"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.npmrc"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.pypirc"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.ssh/id_ecdsa_sk"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.ssh/id_ed25519_sk"}, blocks=True),
+    Case("no-secret-read", "Grep", {"pattern": "KEY", "glob": [".env"]}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "gcp-credentials.json"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "service-account-ci.json"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "client_secret_123.json"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "secrets.sops.yaml"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.netrc"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "_netrc"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.git-credentials"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.ssh/id_rsa"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.ssh/id_dsa"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.ssh/id_ecdsa"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.ssh/id_ed25519"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.aws/config"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.AWS/config"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.gnupg/pubring.kbx"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.config/gcloud/credentials.db"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.kube/config"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": "~/.docker/config.json"}, blocks=True),
+    Case("no-secret-read", "Read", {}, blocks=True),
+    Case("no-secret-read", "Edit", {"file_path": ".env"}, blocks=True),
+    Case("no-secret-read", "Artifact", {"files": {"a.js": {"source": "a.js"}}}, blocks=True),
+    Case(
+        "no-secret-read",
+        "Artifact",
+        {"action": "read", "url": ARTIFACT_URL, "path": "a.md", "out_dir": " "},
+        blocks=True,
+    ),
+    Case("no-secret-read", "SendUserFile", {"caption": "Report"}, blocks=True),
+    secret_case("Write", {"file_path": "/r/.env.local"}, "/r/.env.local"),
+    secret_case("NotebookEdit", {"notebook_path": "~/.aws/n.ipynb"}, "~/.aws/n.ipynb"),
+    secret_case("Artifact", {"file_path": "/r/.env.md"}, "/r/.env.md"),
+    secret_case(
+        "Artifact",
+        {"url": ARTIFACT_URL, "asset": True, "file_paths": ["logo.png", "tls/server.key"]},
+        "tls/server.key",
+    ),
+    secret_case(
+        "Artifact",
+        {"file_path": "page.html", "files": {"data.json": {"from": "~/.docker/config.json"}}},
+        "~/.docker/config.json",
+    ),
+    secret_case(
+        "Artifact",
+        {"file_path": "page.html", "files": [{"path": "app.js"}, {"path": "~/.ssh/id_rsa"}]},
+        "~/.ssh/id_rsa",
+    ),
+    secret_case(
+        "Artifact",
+        {"file_path": "page.html", "root": "~/.config", "files": {"c.db": "gcloud/c.db"}},
+        "~/.config/gcloud/c.db",
+    ),
+    secret_case(
+        "Artifact",
+        {"action": "read", "url": ARTIFACT_URL, "path": ASSET_ID, "out_dir": "~/.kube"},
+        "~/.kube",
+    ),
+    secret_case(
+        "Artifact",
+        {"action": "read", "url": ARTIFACT_URL, "path": "config", "out_dir": "~/.aws"},
+        "~/.aws",
+    ),
+    secret_case(
+        "Artifact",
+        {
+            "action": "read",
+            "url": ARTIFACT_URL,
+            "paths": ["a.md", "tls/server.key"],
+            "out_dir": "/r",
+        },
+        "/r/tls/server.key",
+    ),
+    secret_case(
+        "Artifact",
+        {"action": "read", "url": ARTIFACT_URL, "path": ".env", "out_dir": "/r"},
+        "/r/.env",
+    ),
+    secret_case("SendUserFile", {"files": ["/r/report.md", "/r/.env"]}, "/r/.env"),
+    Case(
+        "no-secret-read",
+        "apply_patch",
+        {"command": "*** Begin Patch\n*** Update File: x/.env\n@@\n-a\n+b\n*** End Patch"},
+        blocks=True,
+    ),
+    bash("no-secret-read", "cat .env", blocks=True),
+    bash("no-secret-read", "git show HEAD:.env", blocks=True),
+    bash("no-secret-read", "docker run --env-file=.env.prod app", blocks=True),
+    bash("no-secret-read", "bash -c 'cat ~/.aws/credentials'", blocks=True),
+    Case("no-secret-read", "Grep", {"pattern": "KEY", "glob": ".env*"}, blocks=True),
+    Case("no-secret-read", "Grep", {"pattern": "KEY", "path": "/r/.env"}, blocks=True),
+    Case("no-secret-read", "Glob", {"pattern": "**/.env"}, blocks=True),
+    Case("no-secret-read", "Read", {"file_path": ".env.sample"}, blocks=False),
+    Case("no-secret-read", "Read", {"file_path": ".env.template"}, blocks=False),
+    Case("no-secret-read", "Read", {"file_path": ".env.local.example"}, blocks=False),
+    Case("no-secret-read", "Read", {"file_path": "~/.ssh/id_ed25519.pub"}, blocks=False),
+    Case("no-secret-read", "Read", {"file_path": "src/keyboard.py"}, blocks=False),
+    Case("no-secret-read", "Read", {"file_path": "docs/aws.md"}, blocks=False),
+    Case("no-secret-read", "Grep", {"pattern": "TODO"}, blocks=False),
+    Case("no-secret-read", "Glob", {"pattern": "**/*.py"}, blocks=False),
+    Case(
+        "no-secret-read",
+        "Artifact",
+        {
+            "file_path": "report.html",
+            "root": "site",
+            "files": {
+                "app.js": "src/app.js",
+                "logo.png": {"from": "img/logo.png"},
+                "lib.js": {"artifact": ARTIFACT_URL, "path": "lib.js"},
+                "old.css": None,
+            },
+        },
+        blocks=False,
+    ),
+    Case("no-secret-read", "Artifact", {"action": "list", "limit": 5}, blocks=False),
+    Case(
+        "no-secret-read",
+        "Artifact",
+        {"action": "read", "url": ARTIFACT_URL, "path": "report.md"},
+        blocks=False,
+    ),
+    Case(
+        "no-secret-read",
+        "Artifact",
+        {"action": "read", "url": ARTIFACT_URL, "paths": ["a.md", "logo.png"], "out_dir": "/r/s"},
+        blocks=False,
+    ),
+    Case(
+        "no-secret-read",
+        "SendUserFile",
+        {"files": ["/r/report.md"], "status": "normal", "caption": "Report", "display": "attach"},
+        blocks=False,
+    ),
+    bash("no-secret-read", "cat .env.example && git status", blocks=False),
+    mcp("no-secret-read", "get_pull_request", {"pullNumber": 12}, blocks=False),
+    bash("no-iac-mutation", "tofu apply", blocks=True),
+    bash("no-iac-mutation", "tofu apply -auto-approve plan.tfplan", blocks=True),
+    bash("no-iac-mutation", "terraform destroy", blocks=True),
+    bash("no-iac-mutation", "tofu import okta_group.x 00g1", blocks=True),
+    bash("no-iac-mutation", "tofu state rm okta_group.x", blocks=True),
+    bash("no-iac-mutation", "terraform state list", blocks=True),
+    bash("no-iac-mutation", "tofu force-unlock 1234", blocks=True),
+    bash("no-iac-mutation", "tofu taint x && tofu untaint x", blocks=True),
+    bash("no-iac-mutation", "terraform refresh", blocks=True),
+    bash("no-iac-mutation", "tofu -chdir=envs/prod apply", blocks=True),
+    bash("no-iac-mutation", "terragrunt run-all apply", blocks=True),
+    bash("no-iac-mutation", "terragrunt run --all -- destroy", blocks=True),
+    bash("no-iac-mutation", "mise exec -- tofu apply", blocks=True),
+    bash("no-iac-mutation", "/usr/local/bin/terraform apply", blocks=True),
+    bash("no-iac-mutation", "TF_LOG=debug tofu apply", blocks=True),
+    bash("no-iac-mutation", "bash -c 'cd envs && tofu apply'", blocks=True),
+    bash("no-iac-mutation", "echo $(terraform import x y)", blocks=True),
+    bash("no-iac-mutation", "TOFU apply", blocks=True),
+    bash(
+        "no-iac-mutation",
+        "terragrunt run --all --non-interactive -- apply -auto-approve",
+        blocks=True,
+    ),
+    bash("no-iac-mutation", "terragrunt stack run destroy", blocks=True),
+    bash("no-iac-mutation", "terragrunt apply --all", blocks=True),
+    bash("no-iac-mutation", "terragrunt --working-dir envs/prod apply", blocks=True),
+    bash("no-iac-mutation", "terragrunt exec -- terraform apply", blocks=True),
+    bash("no-iac-mutation", "terragrunt apply-all && terragrunt destroy-all", blocks=True),
+    bash("no-iac-mutation", "terraform workspace delete prod", blocks=True),
+    bash("no-iac-mutation", "tofu workspace delete -force prod", blocks=True),
+    bash("no-iac-mutation", "terraform init -migrate-state", blocks=True),
+    bash("no-iac-mutation", "tofu init -force-copy", blocks=True),
+    bash("no-iac-mutation", "terragrunt backend delete --force", blocks=True),
+    bash("no-iac-mutation", "terragrunt backend migrate old new", blocks=True),
+    bash("no-iac-mutation", "terragrunt backend bootstrap", blocks=True),
+    bash("no-iac-mutation", "terragrunt plan --backend-bootstrap", blocks=True),
+    bash("no-iac-mutation", "terragrunt --strict-control foo apply", blocks=True),
+    bash("no-iac-mutation", "terragrunt -working-dir envs/prod apply", blocks=True),
+    bash("no-iac-mutation", "terragrunt run --all --filter './prod/**' -- apply", blocks=True),
+    bash("no-iac-mutation", "terragrunt stack run --experiment stacks -- destroy", blocks=True),
+    bash("no-iac-mutation", "terraform env delete prod", blocks=True),
+    bash("no-iac-mutation", "TF_CLI_ARGS_init=-migrate-state terraform init", blocks=True),
+    bash("no-iac-mutation", "export TF_CLI_ARGS=-force-copy; tofu init", blocks=True),
+    bash("no-iac-mutation", "tofu plan -out=plan.tfplan", blocks=False),
+    bash("no-iac-mutation", "tofu plan -destroy", blocks=False),
+    bash("no-iac-mutation", "tofu init -backend=false && tofu validate", blocks=False),
+    bash("no-iac-mutation", "tofu fmt -check -recursive && tofu test", blocks=False),
+    bash("no-iac-mutation", "terraform show -json plan.tfplan", blocks=False),
+    bash("no-iac-mutation", "terragrunt run --all plan", blocks=False),
+    bash("no-iac-mutation", "tflint && conftest test plan.json", blocks=False),
+    bash("no-iac-mutation", "grep -rn 'tofu apply' docs", blocks=False),
+    bash("no-iac-mutation", "git commit -m 'Run tofu apply after merge'", blocks=False),
+    bash("no-iac-mutation", "tofu output state && terraform output -raw import", blocks=False),
+    bash("no-iac-mutation", "tofu workspace list && tofu workspace select prod", blocks=False),
+    bash("no-iac-mutation", "terragrunt run-all plan && terragrunt hclfmt", blocks=False),
+    bash("no-iac-mutation", "terragrunt init --backend-bootstrap=false", blocks=False),
+    bash("no-iac-mutation", "TF_CLI_ARGS_plan=-lock=false tofu plan", blocks=False),
+    bash("no-iac-mutation", "ls terraform/ && rg -n 'terraform apply' docs", blocks=False),
+    bash(
+        "no-iac-mutation",
+        "gh pr create --body \"$(cat <<'X'\nAdds terraform resources ahead of the import\nX\n)\"",
+        blocks=False,
+    ),
+    Case("no-iac-mutation", "Read", {"file_path": "main.tf"}, blocks=False),
+    mcp("no-iac-mutation", "get_pull_request", {"pullNumber": 12}, blocks=False),
+    *(
+        bash(guard, command, blocks=True, reason=UNREAD_ANSI_C_REASON)
+        for guard, command in UNREAD_ANSI_C
+    ),
+    *(
+        bash("no-secret-read", command, blocks=True, reason=reason)
+        for command, reason in SECRET_READS
+    ),
+)

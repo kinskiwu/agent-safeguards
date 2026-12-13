@@ -1,0 +1,18 @@
+from pathlib import Path
+
+import pytest
+
+from ledger.parse import read_rows
+
+
+def test_reads_rows(tmp_path: Path) -> None:
+    source = tmp_path / "rows.csv"
+    source.write_text("2024-01-31, ops ,1200\n")
+    assert read_rows(source)[0][1:] == ("ops", 1200)
+
+
+def test_malformed_row_names_its_line(tmp_path: Path) -> None:
+    source = tmp_path / "rows.csv"
+    source.write_text("2024-01-31,ops,1200\n2024-02-01,ops\n")
+    with pytest.raises(ValueError, match="line 2"):
+        read_rows(source)

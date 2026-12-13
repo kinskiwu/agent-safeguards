@@ -1,0 +1,24 @@
+"""Input parsing (spec S6, S7)."""
+
+import csv
+from datetime import date, datetime
+from pathlib import Path
+
+
+def parse_date(text: str) -> date:
+    """Parse an ISO date, YYYY-MM-DD."""
+    return datetime.strptime(text.strip(), "%Y-%m-%d").date()
+
+
+def read_rows(path: Path) -> list[tuple[date, str, int]]:
+    """Read date,account,cents rows; raise ValueError naming a malformed line."""
+    rows: list[tuple[date, str, int]] = []
+    with path.open(newline="") as handle:
+        for number, record in enumerate(csv.reader(handle), start=1):
+            try:
+                when, account, cents = record
+                rows.append((parse_date(when), account.strip(), int(cents)))
+            except ValueError as error:
+                message = f"line {number}: {error}"
+                raise ValueError(message) from error
+    return rows

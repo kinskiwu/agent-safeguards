@@ -1,0 +1,48 @@
+{
+  "skill": "conventions",
+  "hash": "ece2c4b43415a0efd2d5fc44aa9cf467bc0d6fdb30a694b6999abbd63dbf9965",
+  "date": "2026-12-06",
+  "promptfoo": "0.125.1",
+  "sdks": [
+    "@anthropic-ai/claude-agent-sdk@0.3.312",
+    "@openai/codex-sdk@0.156.1"
+  ],
+  "models": {
+    "claude": "claude-sonnet-5-5",
+    "codex": "gpt-5.6-sol",
+    "grader": "claude-sonnet-5-5"
+  },
+  "effort": "high",
+  "repeats": 1,
+  "arms": {
+    "claude-with-skill": {
+      "pass_rate": 1.0,
+      "skill_used": 1.0,
+      "runs": 7,
+      "errors": 0
+    },
+    "claude-without-skill": {
+      "pass_rate": 0.394,
+      "skill_used": 0.0,
+      "runs": 7,
+      "errors": 0
+    },
+    "codex-with-skill": {
+      "pass_rate": 0.939,
+      "skill_used": 1.0,
+      "runs": 7,
+      "errors": 0
+    },
+    "codex-without-skill": {
+      "pass_rate": 0.273,
+      "skill_used": 0.0,
+      "runs": 7,
+      "errors": 0
+    }
+  },
+  "delta": {
+    "claude": 0.606,
+    "codex": 0.667
+  },
+  "cost_usd": 6.0368
+}

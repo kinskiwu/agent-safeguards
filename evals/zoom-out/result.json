@@ -1,0 +1,48 @@
+{
+  "skill": "zoom-out",
+  "hash": "c1e01a8dda8b4155a19801a9fce47f8b664cb5808f19ece978670e1973050f72",
+  "date": "2026-11-14",
+  "promptfoo": "0.125.1",
+  "sdks": [
+    "@anthropic-ai/claude-agent-sdk@0.3.312",
+    "@openai/codex-sdk@0.156.1"
+  ],
+  "models": {
+    "claude": "claude-sonnet-5-5",
+    "codex": "gpt-5.6-sol",
+    "grader": "claude-sonnet-5-5"
+  },
+  "effort": "high",
+  "repeats": 1,
+  "arms": {
+    "claude-with-skill": {
+      "pass_rate": 0.889,
+      "skill_used": 0.5,
+      "runs": 2,
+      "errors": 0
+    },
+    "claude-without-skill": {
+      "pass_rate": 0.778,
+      "skill_used": 0.0,
+      "runs": 2,
+      "errors": 0
+    },
+    "codex-with-skill": {
+      "pass_rate": 0.778,
+      "skill_used": 1.0,
+      "runs": 2,
+      "errors": 0
+    },
+    "codex-without-skill": {
+      "pass_rate": 0.667,
+      "skill_used": 0.0,
+      "runs": 2,
+      "errors": 0
+    }
+  },
+  "delta": {
+    "claude": 0.111,
+    "codex": 0.111
+  },
+  "cost_usd": 2.3487
+}

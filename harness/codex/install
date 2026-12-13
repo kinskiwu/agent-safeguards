@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Wire the kit's guards, update setting and skills into Codex."""
+
+import argparse
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+KIT_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import skills, wiring  # noqa: E402
+
+TRUST_HINT = "Run /hooks in Codex to review and trust the kit's hooks."
+UPDATE_CHECK = "check_for_update_on_startup"
+
+
+def with_update_check_off(config: str) -> str:
+    current = tomllib.loads(config)
+    if current.get(UPDATE_CHECK) is False:
+        return config
+
+    lines = config.splitlines(keepends=True)
+    first_table = next((i for i, line in enumerate(lines) if line.startswith("[")), len(lines))
+    root = first_table if UPDATE_CHECK in current else 0
+
+    top = [line for line in lines[:root] if line.split("=")[0].strip() != UPDATE_CHECK]
+    updated = "".join([f"{UPDATE_CHECK} = false\n", *top, *lines[root:]])
+
+    # The line edit can misread TOML; write only a one-key change.
+    if tomllib.loads(updated) != current | {UPDATE_CHECK: False}:
+        raise ValueError("the edit changed other values")
+    return updated
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--codex-home",
+        type=Path,
+        default=Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex"),
+    )
+    parser.add_argument("--agents-home", type=Path, default=Path.home() / ".agents")
+    arguments = parser.parse_args()
+
+    config = arguments.codex_home / "config.toml"
+    try:
+        updated = with_update_check_off(config.read_text() if config.exists() else "")
+    except ValueError as error:
+        sys.exit(f"{config}: cannot set {UPDATE_CHECK} = false; set it by hand ({error})")
+
+    hooks = arguments.codex_home / "hooks.json"
+    entries = wiring.codex_entries(KIT_DIR)
+    wiring.write_json(hooks, wiring.merge_hooks(wiring.read_json(hooks), *entries))
+
+    config.write_text(updated)
+
+    kept = skills.link_skills(KIT_DIR, arguments.agents_home / "skills")
+    for path in kept:
+        print(f"{path}: not a symlink, so it was left in place", file=sys.stderr)
+
+    print(TRUST_HINT)
+    return 1 if kept else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

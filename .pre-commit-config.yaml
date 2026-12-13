@@ -1,0 +1,29 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check --fix
+        entry: uv run --locked ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --locked ruff format
+        language: system
+        types: [python]
+      - id: sync-claude-md
+        name: agent-safeguards CLAUDE.md sync
+        entry: harness/claude/sync-claude-md
+        args: [--fail-on-change]
+        language: unsupported_script
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: sync-hooks
+        name: agent-safeguards hooks.json sync
+        entry: harness/claude/sync-hooks
+        args: [--fail-on-change]
+        language: unsupported_script
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]

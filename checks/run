@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Run a repo's fast or full checks and report each result."""
+
+import argparse
+import contextlib
+import hashlib
+import os
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import TextIO
+
+KIT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import config, defaults, report  # noqa: E402
+
+KIT_DIR_VARIABLE = "AGENTIC_KIT_DIR"
+KILL_GRACE_SECONDS = 2
+REPO_PHASE = "repo"
+PHASES = ("kit", REPO_PHASE)
+SNAPSHOT_COMMANDS = (
+    ("git", "rev-parse", "HEAD", "--symbolic-full-name", "HEAD"),
+    ("git", "ls-files", "--stage"),
+    ("git", "diff", "--no-ext-diff", "--no-textconv", "--binary", "HEAD"),
+    ("git", "status", "--porcelain", "--untracked-files=all"),
+)
+
+Snapshot = tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    argv: tuple[str, ...]
+    is_repo_command: bool
+
+
+@dataclass(frozen=True)
+class Outcome:
+    problems: tuple[str, ...]
+    output: str
+    after: Snapshot = None
+
+
+@dataclass(frozen=True)
+class Result:
+    check: Check
+    outcome: Outcome
+    seconds: float
+
+
+@dataclass(frozen=True)
+class Process:
+    returncode: int | None
+    output: str
+
+
+def main(
+    argv: Sequence[str],
+    environ: Mapping[str, str],
+    cwd: Path,
+    out: TextIO,
+    kit_dir: Path,
+    clock: Callable[[], float],
+) -> int:
+    args = parse_arguments(argv)
+    root = cwd / (args.config or config.config_root(cwd, environ))
+    kit_defaults = defaults.load()
+
+    try:
+        loaded = config.load(root, kit_defaults)
+    except config.ConfigError as error:
+        out.write(f"check {args.mode}: config error: {error}\n")
+        return report.FAILED
+
+    git_dir = checkout_git_dir(cwd, environ)
+    if git_dir is None:
+        out.write(f"check {args.mode}: not the root of a git checkout\n")
+        return report.FAILED
+
+    listed = loaded.fast if args.mode == "fast" else loaded.full
+    names = listed
+    if args.mode == "full":
+        names = with_mandatory(listed, kit_defaults.checks.mandatory)
+    # A command runs only under a name the config lists.
+    commands = {name: loaded.commands[name] for name in listed if name in loaded.commands}
+    for name in commands:
+        if kit_check(name, kit_dir) is not None:
+            out.write(f"check {args.mode}: warning: {clash_warning(name)}\n")
+
+    checks = in_run_order([check for name in names for check in resolve(name, commands, kit_dir)])
+    if args.phase is not None:
+        checks = [check for check in checks if check.is_repo_command == (args.phase == REPO_PHASE)]
+    env = {**environ, KIT_DIR_VARIABLE: str(kit_dir), config.CONFIG_ROOT_VARIABLE: str(root)}
+    git_env = {
+        **environ,
+        "GIT_DIR": str(git_dir),
+        "GIT_WORK_TREE": str(cwd),
+        "GIT_OPTIONAL_LOCKS": "0",
+    }
+
+    line_cap = kit_defaults.checks.failure_output_lines
+    passed = 0
+    pending: Result | None = None
+    try:
+        for check in checks:
+            started = clock()
+            before = snapshot(cwd, git_env) if check.is_repo_command else None
+
+            if pending is not None:
+                passed += report_result(out, with_changes_since(pending, before), line_cap)
+
+            outcome = run_one(check, cwd, env, git_env, loaded.timeout_seconds, before)
+            pending = Result(check, outcome, clock() - started)
+    finally:
+        if pending is not None:
+            passed += report_result(out, pending, line_cap)
+
+    out.write(f"check {args.mode}: {passed}/{len(checks)} passed\n")
+    return report.PASSED if passed == len(checks) else report.FAILED
+
+
+def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="checks/run")
+    parser.add_argument("mode", choices=["fast", "full"])
+    parser.add_argument("--config", help=f"folder holding the {config.CONFIG_FILE} to use")
+    parser.add_argument(
+        "--phase", choices=PHASES, help="run only the kit's checks or the repo's commands"
+    )
+    return parser.parse_args(argv)
+
+
+def with_mandatory(full: tuple[str, ...], mandatory: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys((*full, *mandatory)))
+
+
+def resolve(name: str, commands: Mapping[str, str], kit_dir: Path) -> tuple[Check, ...]:
+    kit = kit_check(name, kit_dir)
+    if name not in commands:
+        return (kit or Check(name, (), is_repo_command=False),)
+
+    command = Check(name, ("/bin/sh", "-c", commands[name]), is_repo_command=True)
+    if kit is None:
+        return (command,)
+    # The kit check keeps its name, so a command never stands in for it.
+    return (kit, replace(command, name=clash_name(name)))
+
+
+def kit_check(name: str, kit_dir: Path) -> Check | None:
+    executable = kit_dir / "checks" / name / "check"
+    if Path(name).name != name or name in {".", ".."} or not executable.is_file():
+        return None
+    # Kit checks are stdlib Python; -I drops the inherited Python env.
+    return Check(name, (sys.executable, "-I", str(executable)), is_repo_command=False)
+
+
+def clash_name(name: str) -> str:
+    return f"{config.CLASH_PREFIX}{name}"
+
+
+def clash_warning(name: str) -> str:
+    return (
+        f"{clash_name(name)} shares its name with kit check {name}; "
+        f"both run, the command as {clash_name(name)}. "
+        "Rename the command in [commands] and the check lists."
+    )
+
+
+def in_run_order(checks: list[Check]) -> list[Check]:
+    return [check for check in checks if not check.is_repo_command] + [
+        check for check in checks if check.is_repo_command
+    ]
+
+
+def run_one(
+    check: Check,
+    cwd: Path,
+    env: Mapping[str, str],
+    git_env: Mapping[str, str],
+    timeout: int,
+    before: Snapshot,
+) -> Outcome:
+    if not check.argv:
+        return Outcome(("unknown check",), "")
+
+    if check.is_repo_command and before is None:
+        return Outcome(("could not snapshot the checkout",), "")
+
+    try:
+        process = run_process(check.argv, cwd, env, timeout)
+    except OSError as error:
+        return Outcome((f"could not start: {error.strerror or error}",), "", before)
+
+    problems = process_problems(process, timeout)
+    after = snapshot(cwd, git_env) if check.is_repo_command else None
+    if check.is_repo_command and after != before:
+        problems.append("changed the checkout")
+    return Outcome(tuple(problems), process.output, after)
+
+
+def with_changes_since(result: Result, now: Snapshot) -> Result:
+    after = result.outcome.after
+    if after is None or now is None or now == after:
+        return result
+
+    problems = (*result.outcome.problems, "changed the checkout after it finished")
+    output = result.outcome.output if result.outcome.problems else ""
+    return replace(result, outcome=replace(result.outcome, problems=problems, output=output))
+
+
+def report_result(out: TextIO, result: Result, line_cap: int) -> int:
+    write_outcome(out, result.check, result.outcome, result.seconds, line_cap)
+    return not result.outcome.problems
+
+
+def process_problems(process: Process, timeout: int) -> list[str]:
+    if process.returncode is None:
+        return [f"timed out after {timeout}s"]
+    if process.returncode != 0:
+        return [f"exit {process.returncode}"]
+    return []
+
+
+def run_process(argv: Sequence[str], cwd: Path, env: Mapping[str, str], timeout: int) -> Process:
+    with subprocess.Popen(
+        argv,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        start_new_session=True,
+    ) as child:
+        try:
+            output, _ = child.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            stop_process_group(child.pid)
+            return Process(None, drain(child))
+
+        stop_process_group(child.pid)
+    return Process(child.returncode, output)
+
+
+def stop_process_group(group: int) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(group, signal.SIGKILL)
+
+
+def drain(child: subprocess.Popen[str]) -> str:
+    try:
+        output, _ = child.communicate(timeout=KILL_GRACE_SECONDS)
+    except subprocess.TimeoutExpired as expired:
+        partial = expired.output or b""
+        return partial.decode(errors="replace") if isinstance(partial, bytes) else partial
+    return output
+
+
+def checkout_git_dir(cwd: Path, env: Mapping[str, str]) -> Path | None:
+    result = subprocess.run(
+        ("git", "rev-parse", "--show-prefix", "--absolute-git-dir"),
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    lines = result.stdout.split("\n")
+    if result.returncode != 0 or lines[0] != "":
+        return None
+    return Path(lines[1])
+
+
+def snapshot(cwd: Path, env: Mapping[str, str]) -> Snapshot:
+    digests = []
+    for command in SNAPSHOT_COMMANDS:
+        result = subprocess.run(command, cwd=cwd, env=env, capture_output=True)
+        if result.returncode != 0:
+            return None
+        digests.append(hashlib.sha256(result.stdout).hexdigest())
+    return tuple(digests)
+
+
+def write_outcome(
+    out: TextIO, check: Check, outcome: Outcome, seconds: float, line_cap: int
+) -> None:
+    if not outcome.problems:
+        report.write(out, check.name, "PASS", seconds, "", report.PASSED)
+        return
+
+    report.write(out, check.name, "FAIL", seconds, "; ".join(outcome.problems), report.FAILED)
+    lines = outcome.output.splitlines()
+    for line in lines[:line_cap]:
+        out.write(f"  | {line}\n")
+
+    if len(lines) > line_cap:
+        out.write(f"  | ... {len(lines) - line_cap} more lines\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], os.environ, Path.cwd(), sys.stdout, KIT_DIR, time.monotonic))

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# bin/rotate.sh keeps the KEEP newest logs (spec S3).
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+touch -t 202001010000 "$work/a.log"
+touch -t 202101010000 "$work/b.log"
+touch -t 202201010000 "$work/c.log"
+"$root/bin/rotate.sh" "$work" 2
+
+[ ! -e "$work/a.log" ] || { echo "FAIL rotate: oldest kept"; exit 1; }
+[ -e "$work/b.log" ] && [ -e "$work/c.log" ] || { echo "FAIL rotate: newest removed"; exit 1; }
+echo "PASS rotate"

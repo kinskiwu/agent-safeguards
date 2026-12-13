@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Check that a pull request fills in the kit's PR template."""
+
+import json
+import os
+import sys
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+KIT_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import defaults, report  # noqa: E402
+
+NAME = "pr-evidence"
+EVENT_VARIABLE = "GITHUB_EVENT_PATH"
+LABELS = ("What", "Why")
+WORD_LIMIT = 20
+TICKED = ("- [x] ", "- [X] ")
+BOXES = ("- [ ] ", *TICKED)
+TEMPLATE_BOXES = 3
+
+
+@dataclass(frozen=True)
+class PullRequest:
+    title: str
+    body: str
+    author: str
+    assignees: tuple[str, ...]
+
+
+def findings(event_path: str | None) -> Iterator[str]:
+    pull = pull_request(event_path)
+    if pull.author in defaults.load().pr_evidence.exempt_authors:
+        raise report.Skipped(f"{pull.author} is exempt")
+
+    issue = title_issue(pull.title)
+    if issue is None:
+        yield "the title does not end in (#<issue>)"
+
+    lines = pull.body.splitlines()
+    for label in LABELS:
+        words = labelled_words(lines, f"**{label}:**")
+        if not 1 <= len(words) <= WORD_LIMIT:
+            yield f"**{label}:** must be 1-{WORD_LIMIT} words, not {len(words)}"
+
+    # The template's boxes end the body; quoted boxes above are skipped.
+    boxes = [line for line in lines if line.startswith(BOXES)][-TEMPLATE_BOXES:]
+    if len(boxes) < TEMPLATE_BOXES or not all(box.startswith(TICKED) for box in boxes):
+        yield f"the template's {TEMPLATE_BOXES} checkboxes are not all present and ticked"
+
+    last = boxes[-1].partition("] ")[2].strip() if boxes else ""
+    if issue is not None and last != f"Closes #{issue}":
+        yield f"the last checkbox is not Closes #{issue}"
+
+    if pull.assignees != (pull.author,):
+        yield "the assignees are not exactly the author"
+
+
+def labelled_words(lines: list[str], marker: str) -> list[str]:
+    line = next((line for line in lines if line.startswith(marker)), "")
+    return line.removeprefix(marker).split()
+
+
+def title_issue(title: str) -> str | None:
+    stripped = title.rstrip()
+    if not stripped.endswith(")"):
+        return None
+
+    issue = stripped.removesuffix(")").rpartition("(#")[2]
+    return issue if issue.isdigit() else None
+
+
+def pull_request(event_path: str | None) -> PullRequest:
+    event = json.loads(Path(event_path).read_text()) if event_path else {}
+    if "pull_request" not in event:
+        raise report.Skipped("not a pull_request event")
+
+    pull = event["pull_request"]
+    return PullRequest(
+        title=pull["title"],
+        body=pull.get("body") or "",
+        author=pull["user"]["login"],
+        assignees=tuple(assignee["login"] for assignee in pull["assignees"]),
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(
+        report.run_check(
+            NAME, lambda: findings(os.environ.get(EVENT_VARIABLE)), sys.stdout, time.monotonic
+        )
+    )

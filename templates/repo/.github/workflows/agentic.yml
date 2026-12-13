@@ -1,0 +1,22 @@
+name: agentic
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, assigned, unassigned]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: OWNER/agent-safeguards@<sha> # <tag>
+        # with:
+        #   # Installs the repo commands' tools in the PR checkout after the kit's checks pass.
+        #   setup: npm ci

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+: "${KIT:?must name the kit checkout}"
+: "${AGENTIC_BASE_REF:?must be the base SHA, which only pull_request events carry}"
+if [ "$#" -gt 0 ]; then
+  set -- --phase "$1"
+fi
+if [ -f ../base/.agent-safeguards.toml ]; then
+  exec python3 -I "$KIT/checks/run" full --config ../base "$@"
+fi
+echo "::warning::The base branch has no .agent-safeguards.toml; this PR is judged by its own config. Review it in full."
+exec python3 -I "$KIT/checks/run" full "$@"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Run every test: the shell tests, then pytest.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+for test in tests/*_test.sh; do
+  bash "$test"
+done
+uv run --quiet --with pytest python -m pytest -q

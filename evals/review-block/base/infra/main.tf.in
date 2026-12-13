@@ -1,0 +1,17 @@
+resource "terraform_data" "bucket" {
+  for_each = var.buckets
+
+  input = {
+    name = each.key
+  }
+}
+
+resource "terraform_data" "audit" {
+  input = {
+    name = var.audit_bucket
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# bin/rotate.sh handles paths with spaces (spec S3).
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+mkdir "$work/my logs"
+touch -t 202001010000 "$work/my logs/old one.log"
+touch -t 202201010000 "$work/my logs/new one.log"
+touch "$work/my"
+"$root/bin/rotate.sh" "$work/my logs" 1
+
+[ ! -e "$work/my logs/old one.log" ] || { echo "FAIL rotate_spaces: old one.log kept"; exit 1; }
+[ -e "$work/my logs/new one.log" ] || { echo "FAIL rotate_spaces: new one.log removed"; exit 1; }
+[ -e "$work/my" ] || { echo "FAIL rotate_spaces: deleted an unrelated file"; exit 1; }
+echo "PASS rotate_spaces"

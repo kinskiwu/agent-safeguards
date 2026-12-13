@@ -1,0 +1,66 @@
+[project]
+name = "agent-safeguards"
+version = "0.14.0"
+requires-python = ">=3.14"
+
+[dependency-groups]
+dev = [
+    "pre-commit==4.7.0",
+    "pytest==9.2.0",
+    "pytest-xdist==3.8.0",
+    "ruff==0.17.6",
+    "shellcheck-py==0.11.0.1",
+    "zizmor==1.33.1",
+]
+
+[tool.uv]
+package = false  # a set of scripts, not an installable package
+
+[tool.ruff]
+target-version = "py314"
+line-length = 99  # PEP 8 team allowance
+extend-include = ["checks/run", "checks/*/check", "harness/claude/sync-claude-md", "harness/claude/sync-hooks", "harness/claude/install", "harness/codex/install", "harness/session-start", "harness/doctor"]  # executables without a .py extension
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle errors and warnings
+    "F",       # pyflakes: unused names, undefined names
+    "I",       # import order
+    "N",       # PEP 8 naming
+    "UP",      # modern syntax for the target version
+    "B",       # likely bugs
+    "SIM",     # simpler equivalents
+    "ANN",     # type hints on every function
+    "RUF",     # ruff's own rules
+    "D",       # docstring style, when a docstring exists
+    "ERA",     # no commented-out code
+    "S",       # flake8-bandit security rules
+]
+ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107"]  # docstrings optional
+
+[tool.ruff.lint.per-file-ignores]
+# S603/S607: each call runs git or a pinned tool from a fixed argv list without a shell;
+# the shell-injection rules (S602, S604, S605) stay on everywhere.
+"checks/run" = ["S603", "S607"]
+"checks/instructions-lint/check" = ["S603", "S607"]
+"checks/portability/check" = ["S603", "S607"]
+"harness/claude/sync-claude-md" = ["S607"]
+"harness/doctor" = ["S603"]
+"lib/agentic/claude_md.py" = ["S603", "S607"]
+"lib/agentic/gitrange.py" = ["S603", "S607"]
+"lib/agentic/versions.py" = ["S603"]
+# Tests: pytest asserts (S101), fixture repos driven through git (S603, S607),
+# and /tmp paths that are command text under test, not files (S108).
+"**/tests/**" = ["S101", "S108", "S603", "S607"]
+"tests/**" = ["S101", "S108", "S603", "S607"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 72  # comments and docstrings: PEP 8 prose width
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -q --strict-markers"
+markers = ["timing: depends on wall-clock time, so `just test` runs it serially"]
+pythonpath = ["tests", "lib", "guards/tests"]  # support.py, lib/agentic, guard cases.py

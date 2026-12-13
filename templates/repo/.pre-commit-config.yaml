@@ -1,0 +1,6 @@
+repos:
+  - repo: https://github.com/OWNER/agent-safeguards
+    rev: <sha>  # frozen: <tag>
+    hooks:
+      - id: sync-claude-md
+      - id: agentic-check-fast

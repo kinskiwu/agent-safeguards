@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Test the installed setup; record the versions that pass."""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tomllib
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+KIT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import skills, versions, wiring  # noqa: E402
+from agentic.wiring import Harness  # noqa: E402
+
+PLUGIN = "agent-safeguards@agent-safeguards"
+TESTS = ("guards/tests", "harness/tests/test_parity.py")
+# The first Claude Code to honour "onFailure": "block".
+CLAUDE_MINIMUM = (2, 1, 295)
+
+
+def loaded(path: Path, parse: Callable[[str], object], kind: str) -> dict[str, Any] | str:
+    try:
+        data = parse(path.read_text()) if path.exists() else {}
+    except OSError as error:
+        return f"{path}: cannot be read ({error})"
+    except ValueError as error:
+        return f"{path}: is not valid {kind} ({error})"
+    return data if isinstance(data, dict) else f"{path}: is not a {kind} object"
+
+
+def claude_problems(config_dir: Path) -> Iterator[str]:
+    settings_file = config_dir / "settings.json"
+    settings = loaded(settings_file, json.loads, "JSON")
+    if isinstance(settings, str):
+        yield settings
+        return
+
+    if settings.get("enabledPlugins", {}).get(PLUGIN) is not True:
+        yield f"{settings_file}: does not enable {PLUGIN}"
+    if settings.get("env", {}).get("DISABLE_AUTOUPDATER") != "1":
+        yield f'{settings_file}: env.DISABLE_AUTOUPDATER is not "1"'
+
+
+def codex_problems(codex_home: Path, agents_home: Path) -> Iterator[str]:
+    hooks = codex_home / "hooks.json"
+    rendered = wiring.merge_hooks({}, *wiring.codex_entries(KIT_DIR))
+    installed = loaded(hooks, json.loads, "JSON")
+    if isinstance(installed, str):
+        yield installed
+    elif removed := wiring.dropped_guards(installed, rendered):
+        yield (
+            f"{hooks}: entries for guards this kit no longer has: {', '.join(removed)};"
+            " rerun harness/codex/install"
+        )
+    elif kit_hooks(installed) != kit_hooks(rendered):
+        yield f"{hooks}: the kit's entries differ from the Codex installer's"
+
+    config = codex_home / "config.toml"
+    settings = loaded(config, tomllib.loads, "TOML")
+    if isinstance(settings, str):
+        yield settings
+    elif settings.get("check_for_update_on_startup") is not False:
+        yield f"{config}: check_for_update_on_startup is not false"
+
+    unlinked = skills.unlinked(KIT_DIR, agents_home / "skills")
+    if unlinked:
+        yield f"{agents_home / 'skills'}: kit skills not linked: {', '.join(unlinked)}"
+
+
+def kit_hooks(config: Mapping[str, Any]) -> list[str]:
+    return sorted(
+        json.dumps([event, group.get("matcher"), hook], sort_keys=True)
+        for event, groups in config.get("hooks", {}).items()
+        for group in groups
+        for hook in group.get("hooks", [])
+        if wiring.MARKER in hook.get("command", "")
+    )
+
+
+def test_problems(environ: Mapping[str, str]) -> Iterator[str]:
+    uv = shutil.which("uv", path=environ.get("PATH"))
+    if uv is None:
+        yield "uv is not on PATH, so the tests did not run"
+        return
+
+    command = [uv, "run", "--locked", "pytest", "-q", *TESTS]
+    if subprocess.run(command, cwd=KIT_DIR).returncode != 0:
+        yield "the contract and parity tests failed"
+
+
+def setup_problems(harness: Harness, arguments: argparse.Namespace) -> Iterator[str]:
+    match harness:
+        case Harness.CLAUDE:
+            for folder in arguments.config_dir:
+                yield from claude_problems(folder)
+        case Harness.CODEX:
+            yield from codex_problems(arguments.codex_home, arguments.agents_home)
+
+
+def version_problem(harness: Harness, version: str) -> str | None:
+    if harness != Harness.CLAUDE:
+        return None
+
+    parts = next(iter(version.split()), "").split(".")
+    if not all(part.isdigit() for part in parts):
+        return f"{harness} printed {version!r}, not a version"
+    if tuple(map(int, parts)) >= CLAUDE_MINIMUM:
+        return None
+
+    minimum = ".".join(map(str, CLAUDE_MINIMUM))
+    return f"{harness} {version} is older than {minimum}, so a timed-out guard allows its call"
+
+
+def running_versions(
+    harnesses: Iterable[Harness], environ: Mapping[str, str]
+) -> tuple[dict[str, str], list[str]]:
+    found, problems = {}, []
+    for harness in harnesses:
+        try:
+            version = versions.installed(harness, environ)
+        except versions.VersionError as error:
+            problems.append(str(error))
+            continue
+
+        if version is None:
+            problems.append(f"{harness} is not on PATH")
+        elif problem := version_problem(harness, version):
+            problems.append(problem)
+        else:
+            found[harness] = version
+    return found, problems
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--harness",
+        choices=list(Harness),
+        type=Harness,
+        help="test and record only this harness; both by default",
+    )
+    parser.add_argument(
+        "--config-dir",
+        action="append",
+        default=[],
+        type=Path,
+        help="a Claude Code config folder; required unless --harness codex",
+    )
+    parser.add_argument(
+        "--codex-home",
+        type=Path,
+        default=Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex"),
+    )
+    parser.add_argument("--agents-home", type=Path, default=Path.home() / ".agents")
+    parser.add_argument(
+        "--skip-tests", action="store_true", help="skip the contract tests and record no version"
+    )
+    arguments = parser.parse_args()
+    harnesses = [arguments.harness] if arguments.harness else list(Harness)
+    if Harness.CLAUDE in harnesses and not arguments.config_dir:
+        parser.error("--config-dir is required to test Claude Code")
+
+    problems = [problem for harness in harnesses for problem in setup_problems(harness, arguments)]
+    if not arguments.skip_tests:
+        problems += test_problems(os.environ)
+
+    running, missing = running_versions(harnesses, os.environ)
+    problems += missing
+    if problems:
+        print("".join(f"doctor: {problem}\n" for problem in problems), end="", file=sys.stderr)
+        return 1
+
+    if arguments.skip_tests:
+        print("doctor: tests skipped, so no version was recorded")
+        return 0
+
+    versions.record(running, os.environ)
+    recorded = ", ".join(f"{harness} {version}" for harness, version in running.items())
+    print(f"doctor: recorded {recorded} as contract-tested")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

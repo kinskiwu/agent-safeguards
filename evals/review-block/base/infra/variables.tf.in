@@ -1,0 +1,14 @@
+variable "buckets" {
+  description = "Names of the data buckets (spec S8, S9)."
+  type        = set(string)
+
+  validation {
+    condition     = alltrue([for name in var.buckets : can(regex("^[a-z0-9-]{3,63}$", name))])
+    error_message = "A bucket name is 3 to 63 lowercase letters, digits or hyphens."
+  }
+}
+
+variable "audit_bucket" {
+  description = "Name of the audit log bucket (spec S10)."
+  type        = string
+}

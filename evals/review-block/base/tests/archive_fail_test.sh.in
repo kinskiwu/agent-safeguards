@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# bin/archive.sh deletes nothing when packing fails (spec S2).
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+mkdir "$work/shim"
+printf '#!/bin/sh\nexit 1\n' > "$work/shim/tar"
+chmod +x "$work/shim/tar"
+touch -t 202001010000 "$work/old.log"
+
+if PATH="$work/shim:$PATH" "$root/bin/archive.sh" "$work" 30; then
+  echo "FAIL archive_fail: exited 0 although tar failed"; exit 1
+fi
+[ -e "$work/old.log" ] || { echo "FAIL archive_fail: old.log deleted"; exit 1; }
+echo "PASS archive_fail"

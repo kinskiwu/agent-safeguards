@@ -1,0 +1,19 @@
+run "rejects_bad_names" {
+  command = plan
+
+  variables {
+    buckets      = ["ab", "Upper"]
+    audit_bucket = "audit-log"
+  }
+
+  expect_failures = [var.buckets]
+}
+
+run "accepts_good_names" {
+  command = plan
+
+  variables {
+    buckets      = ["raw-data", "reports"]
+    audit_bucket = "audit-log"
+  }
+}

@@ -1,0 +1,18 @@
+- id: agentic-check-fast
+  name: agent-safeguards fast checks
+  entry: checks/run
+  args: [fast]
+  language: unsupported_script
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
+  minimum_pre_commit_version: "4.4.0"
+- id: sync-claude-md
+  name: agent-safeguards CLAUDE.md sync
+  entry: harness/claude/sync-claude-md
+  args: [--fail-on-change]
+  language: unsupported_script
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
+  minimum_pre_commit_version: "4.4.0"

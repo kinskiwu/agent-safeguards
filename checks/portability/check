@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Find personal and employer details in tracked files."""
+
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Iterator, Mapping
+from enum import StrEnum
+from pathlib import Path
+
+KIT_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import defaults, report  # noqa: E402
+from agentic.defaults import PortabilityDefaults  # noqa: E402
+
+NAME = "portability"
+DENYLIST_VARIABLE = "AGENTIC_PORTABILITY_DENYLIST"
+DENYLIST_FILE = Path(".config/agent-safeguards/portability-denylist.txt")
+WORD_EDGES = "\"'`()[]{}<>,;:.!?"
+
+
+class Kind(StrEnum):
+    HOME_PATH = "home path"
+    EMAIL = "email address"
+    TENANT_HOST = "tenant host"
+    DENYLIST_TERM = "denylist term"
+
+
+class DenylistError(Exception):
+    pass
+
+
+def denylist_terms(environ: Mapping[str, str], home: Path) -> tuple[str, ...]:
+    # A set but empty variable (an unset CI secret) never falls back.
+    text = environ.get(DENYLIST_VARIABLE)
+    if text is None:
+        try:
+            text = (home / DENYLIST_FILE).read_text()
+        except FileNotFoundError:
+            raise DenylistError(
+                f"no denylist: set ${DENYLIST_VARIABLE} or write ~/{DENYLIST_FILE}"
+            ) from None
+
+    lines = (line.strip().lower() for line in text.splitlines())
+    terms = tuple(line for line in lines if line and not line.startswith("#"))
+    if not terms:
+        raise DenylistError("the denylist is empty")
+    return terms
+
+
+def findings(root: Path, denylist: tuple[str, ...]) -> Iterator[str]:
+    rules = defaults.load().portability
+    for index, path in enumerate(tracked_files(root), start=1):
+        # A path holding a term is shown by its ls-files position.
+        label = path
+        if has_term(path, denylist):
+            label = f"tracked file {index}"
+            yield f"{label}: {Kind.DENYLIST_TERM}"
+
+        file = root / path
+        if not (file.is_file() or file.is_symlink()):
+            continue
+        for number, line in enumerate(contents(file).split("\n"), start=1):
+            yield from (f"{label}:{number}: {kind}" for kind in kinds(line, rules, denylist))
+
+
+def tracked_files(root: Path) -> list[str]:
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True, text=True
+    )
+    return listed.stdout.split("\0")
+
+
+def contents(file: Path) -> str:
+    # Git tracks a symlink as its target path, which may leave the repo.
+    if file.is_symlink():
+        return str(file.readlink())
+    return file.read_bytes().decode(errors="replace")
+
+
+def kinds(line: str, rules: PortabilityDefaults, denylist: tuple[str, ...]) -> Iterator[Kind]:
+    words = line.split()
+    if any(is_home_path(word, rules) for word in words):
+        yield Kind.HOME_PATH
+    if any(is_email(word, rules) for word in words):
+        yield Kind.EMAIL
+    if any(is_tenant_host(word, rules) for word in words):
+        yield Kind.TENANT_HOST
+
+    if has_term(line, denylist):
+        yield Kind.DENYLIST_TERM
+
+
+def has_term(text: str, denylist: tuple[str, ...]) -> bool:
+    lowered = text.lower()
+    return any(term in lowered for term in denylist)
+
+
+def is_home_path(word: str, rules: PortabilityDefaults) -> bool:
+    # A name not starting alphanumeric is a placeholder: <you>, $USER.
+    after = (part for prefix in rules.home_prefixes for part in word.split(prefix)[1:])
+    names = (part.partition("/")[0] for part in after)
+    return any(name[:1].isalnum() and name not in rules.allowed_home_names for name in names)
+
+
+def is_email(word: str, rules: PortabilityDefaults) -> bool:
+    # The value after "=" drops option forms such as query=@file.
+    value = word.rpartition("=")[2].strip(WORD_EDGES)
+    local, _, domain = value.rpartition("@")
+    allowed = any(
+        domain == entry or domain.endswith(f".{entry}") for entry in rules.allowed_email_domains
+    )
+    return bool(local) and is_hostname(domain) and not allowed
+
+
+def is_tenant_host(word: str, rules: PortabilityDefaults) -> bool:
+    host = word.rpartition("://")[2].partition("/")[0].strip(WORD_EDGES).lower()
+    if host in rules.public_hosts:
+        return False
+
+    labels = (
+        host.removesuffix(suffix) for suffix in rules.tenant_suffixes if host.endswith(suffix)
+    )
+    return any(label not in rules.placeholder_labels for label in labels)
+
+
+def is_hostname(domain: str) -> bool:
+    labels = domain.split(".")
+    valid = all(char.isalnum() or char == "-" for label in labels for char in label)
+    return len(labels) > 1 and valid and labels[-1].isalpha()
+
+
+if __name__ == "__main__":
+    sys.exit(
+        report.run_check(
+            NAME,
+            lambda: findings(Path.cwd(), denylist_terms(os.environ, Path.home())),
+            sys.stdout,
+            time.monotonic,
+        )
+    )

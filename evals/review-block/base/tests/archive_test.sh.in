@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# bin/archive.sh packs old logs and leaves new ones (spec S1).
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+touch -t 202001010000 "$work/old.log"
+touch "$work/new.log"
+"$root/bin/archive.sh" "$work" 30
+
+[ ! -e "$work/old.log" ] || { echo "FAIL archive: old.log not removed"; exit 1; }
+[ -e "$work/new.log" ] || { echo "FAIL archive: new.log removed"; exit 1; }
+tar -tzf "$work"/archive-*.tar.gz | grep -q 'old.log' || { echo "FAIL archive: old.log not packed"; exit 1; }
+echo "PASS archive"

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Pack *.log files older than DAYS days in DIR, then delete them (spec S1, S2).
+set -euo pipefail
+
+dir="$1"
+days="$2"
+archive="$dir/archive-$(date +%Y%m%d).tar.gz"
+
+find "$dir" -maxdepth 1 -type f -name '*.log' -mtime +"$days" -print0 \
+  | tar --null -cf - -T - \
+  | gzip > "$archive"
+find "$dir" -maxdepth 1 -type f -name '*.log' -mtime +"$days" -delete

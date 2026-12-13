@@ -1,0 +1,110 @@
+[checks]
+timeout_seconds = 300
+failure_output_lines = 40
+mandatory = ["instructions-lint", "gate-change", "pr-evidence"]
+
+[checks.instructions-lint]
+line_budget = 300
+
+[checks.gate-change]
+# Root-relative paths. The first four and the Renovate config files wire the gate or hold
+# a kit pin, so a kit bump is a gate change; the rest change how tests and tools run
+# without changing code. Renovate reads its config from any of these names, and from a
+# "renovate" key in package.json, which stays unprotected as a manifest.
+always_protected = [
+    ".agent-safeguards.toml", ".github/workflows/", ".pre-commit-config.yaml",
+    ".claude/settings.json",
+    "renovate.json", "renovate.jsonc", "renovate.json5",
+    ".github/renovate.json", ".github/renovate.jsonc", ".github/renovate.json5",
+    ".gitlab/renovate.json", ".gitlab/renovate.jsonc", ".gitlab/renovate.json5",
+    ".renovaterc", ".renovaterc.json", ".renovaterc.jsonc", ".renovaterc.json5",
+    "mise.toml", ".mise.toml", "mise.local.toml", ".mise.local.toml", "mise/", ".mise/",
+    ".config/mise.toml", ".config/mise.local.toml", ".config/mise/",
+    ".miserc.toml", ".miserc.local.toml",
+    "uv.toml",
+]
+# Root files protected in any letter case: just reads its justfile under any case.
+any_case_protected = ["justfile", ".justfile"]
+# File names protected in every folder: pytest loads conftest.py, and reads its config from
+# the folder its paths share, and ruff and ShellCheck read the config nearest each file.
+protected_names = [
+    "conftest.py", "pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini", "tox.ini",
+    "ruff.toml", ".ruff.toml", ".shellcheckrc", "shellcheckrc",
+]
+
+[checks.pr-evidence]
+# Bots that cannot write an issue reference or the template; GitHub sets the login.
+exempt_authors = ["dependabot[bot]", "renovate[bot]"]
+
+[checks.portability]
+home_prefixes = ["/Users/", "/home/"]
+allowed_home_names = ["runner"]  # GitHub-hosted runners
+# A domain passes when it is an entry or ends in "." and an entry.
+allowed_email_domains = [
+    "example", "example.com", "example.net", "example.org", "invalid", "localhost", "test",
+]
+tenant_suffixes = [
+    ".okta.com", ".oktapreview.com", ".okta-emea.com", ".okta-gov.com", ".okta.mil",
+    ".jamfcloud.com", ".slack.com",
+]
+public_hosts = ["developer.okta.com", "help.okta.com"]
+placeholder_labels = ["your-org", "example"]
+
+[wiring]
+guard_timeout_seconds = 10
+session_start_timeout_seconds = 20
+
+# The tool classes each guard judges. `harness/claude/sync-hooks` writes them to
+# hooks/hooks.json, and the Codex installer reads them.
+[wiring.guards]
+no-main-push = ["shell", "mcp"]
+no-secret-read = ["shell", "file"]
+no-iac-mutation = ["shell"]
+
+# Each tool class lists its tools per harness, or gives a tool-name prefix both share.
+[wiring.tool_classes.shell.names]
+claude = ["Bash"]
+codex = ["Bash"]
+
+[wiring.tool_classes.file.names]
+claude = ["Read", "Edit", "Write", "NotebookEdit", "Grep", "Glob", "Artifact", "SendUserFile"]
+codex = ["apply_patch"]
+
+[wiring.tool_classes.mcp]
+prefix = "mcp__"
+
+[versions]
+state_dir = ".local/state/agent-safeguards"  # under $HOME; $AGENTIC_STATE_DIR overrides it
+version_timeout_seconds = 2  # per `<harness> --version` call
+
+[commit_range]
+# A branch's commits start at its merge base with $AGENTIC_BASE_REF, else origin/HEAD,
+# else this local branch.
+default_branch = "main"
+
+[guards]
+git_timeout_seconds = 1  # per git call a guard makes
+
+[guards.no-iac-mutation]
+# Subcommands of tofu, terraform and terragrunt that change state or infrastructure.
+blocked_subcommands = [
+    "apply", "apply-all", "destroy", "destroy-all", "force-unlock", "import",
+    "refresh", "state", "taint", "untaint",
+]
+# A subcommand and the word after it.
+blocked_pairs = [
+    "workspace delete", "env delete", "backend delete", "backend migrate", "backend bootstrap",
+]
+# Flags, without leading dashes, that move state or create backend resources.
+blocked_flags = ["migrate-state", "force-copy", "backend-bootstrap"]
+
+[guards.no-secret-read]
+# fnmatch patterns, matched lower-case against each path's basename.
+secret_names = [
+    ".env*", "*.pem", "*.key", "*.p12", "*.pfx", "*.p8", "*.jks", "*.keystore",
+    "*credentials*.json", "service-account*.json", "client_secret*.json", "*.sops.*",
+    ".netrc", "_netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc",
+    "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_ecdsa_sk", "id_ed25519_sk",
+]
+allowed_names = [".env*.example", ".env*.sample", ".env*.template"]
+secret_folders = [".aws", ".gnupg", ".config/gcloud", ".kube", ".docker"]

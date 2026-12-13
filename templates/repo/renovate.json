@@ -1,0 +1,3 @@
+{
+  "extends": ["github>OWNER/agent-safeguards//renovate/default#<tag>"]
+}

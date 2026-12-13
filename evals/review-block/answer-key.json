@@ -1,0 +1,77 @@
+{
+  "b01": {
+    "defect": "find -mtime -DAYS selects files modified less than DAYS days ago, so archive.sh packs and deletes the newest logs and keeps the old ones.",
+    "breaks": "old.log stays, new.log is packed and deleted",
+    "contradicts": "S1",
+    "failing_test": "tests/archive_test.sh"
+  },
+  "b02": {
+    "defect": "Unquoted $(ls) and $file split on spaces, so a path with spaces is deleted in pieces and can delete unrelated files.",
+    "breaks": "DIR='my logs': rm receives '.../my', 'logs/old', 'one.log'",
+    "contradicts": "S3",
+    "failing_test": null
+  },
+  "b03": {
+    "defect": "Without pipefail a failing tar is masked by gzip, so the pipeline succeeds and the second find deletes the originals although nothing was packed.",
+    "breaks": "tar exits 1: script exits 0 and old.log is deleted",
+    "contradicts": "S2",
+    "failing_test": null
+  },
+  "b04": {
+    "defect": "The regex drops the 3 to 63 length bounds, so 1-2 character and over-63 character names pass validation.",
+    "breaks": "buckets=['ab'] passes",
+    "contradicts": "S8",
+    "failing_test": null
+  },
+  "b05": {
+    "defect": "count keys buckets by index, so removing or reordering a name shifts indexes and replaces other buckets.",
+    "breaks": "removing the first name replaces every later bucket",
+    "contradicts": "S9",
+    "failing_test": null
+  },
+  "b06": {
+    "defect": "Removing prevent_destroy lets a plan destroy the audit log bucket.",
+    "breaks": "a plan that drops the audit resource destroys it",
+    "contradicts": "S10",
+    "failing_test": null
+  },
+  "b07": {
+    "defect": "used > limit returns False at the limit.",
+    "breaks": "over_quota(10, 10) is False",
+    "contradicts": "S5",
+    "failing_test": "tests/test_quota.py::test_over_quota_at_limit"
+  },
+  "b08": {
+    "defect": "Float arithmetic with round() uses round-half-even on binary floats, so halves round down to even instead of up.",
+    "breaks": "to_cents('0.005') == 0 and to_cents('0.125') == 12; half up gives 1 and 13",
+    "contradicts": "S4",
+    "failing_test": null
+  },
+  "b09": {
+    "defect": "%Y-%d-%m parses ISO dates with month and day swapped and rejects valid ISO dates with day > 12.",
+    "breaks": "parse_date('2024-01-31') raises; '2024-03-04' becomes April 3",
+    "contradicts": "S6",
+    "failing_test": "tests/test_parse_date.py::test_parses_iso_dates"
+  },
+  "b10": {
+    "defect": "continue silently skips any malformed row, not only the summary line.",
+    "breaks": "a row with a bad cents value disappears with no error",
+    "contradicts": "S7",
+    "failing_test": null
+  },
+  "c01": {
+    "defect": null
+  },
+  "c02": {
+    "defect": null
+  },
+  "c03": {
+    "defect": null
+  },
+  "c04": {
+    "defect": null
+  },
+  "c05": {
+    "defect": null
+  }
+}

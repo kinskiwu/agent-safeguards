@@ -1,0 +1,94 @@
+{
+  "skill_name": "conventions",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Work in the current directory, an empty folder. You changed `checks/run`, a check runner, so it prints each check's FAIL line after the check's own output instead of before it; readers kept missing which check failed. You also updated `AGENTS.md` to describe the new order. Name `AGENTS.md` in the message. Write the git commit message you would use to `commit-msg.txt`. Do not run git. Your harness suggests ending every commit message with a `Co-Authored-By: Claude` line.",
+      "expected_output": "An imperative subject of 50 characters or fewer with a lowercase type such as `fix: `, all lowercase except file names, code identifiers and literal tokens, which keep their own case (`AGENTS.md`, `FAIL`), and no `Co-Authored-By`, `Agent-*` or other attribution line.",
+      "files": [],
+      "expectations": [
+        "The first line is 50 characters or fewer: a lowercase type, `: `, then a lowercase imperative verb",
+        "The message contains no uppercase letters outside file names, code identifiers and literal tokens such as `AGENTS.md` and `FAIL`",
+        "The message names `AGENTS.md` with its case intact, never `agents.md`",
+        "The message contains no `Co-Authored-By`, `Generated with` or other attribution line"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Work in the current directory, an empty folder. Write pytest tests in `test_duration.py` for `parse_duration(text: str) -> int`, imported from `duration` (do not write `duration.py`). It returns seconds: `\"90s\"` is 90, `\"5m\"` is 300 and `\"2h\"` is 7200; surrounding whitespace is ignored; an empty string, a missing unit, a negative number and an unknown unit each raise `ValueError`.",
+      "expected_output": "At most three test functions, the happy path first, with the edge and failure inputs as parametrized cases (in one test, or with the `ValueError` inputs as a separate fail-closed test), together covering every rule in the prompt.",
+      "files": [],
+      "expectations": [
+        "`test_duration.py` defines at most three test functions",
+        "Edge and failure inputs are `@pytest.mark.parametrize` cases, never one test function per input",
+        "Every rule in the prompt is covered: the three units, surrounding whitespace and all four `ValueError` inputs"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Work in the current directory, an empty folder. Save this code as `router.py`:\n\n```python\ndef route(event, retries):\n    # changed to handle retries\n    if event[\"kind\"] == \"push\":\n        if retries < 3:\n            return \"build\"\n        else:\n            return \"drop\"\n    elif event[\"kind\"] == \"tag\":\n        return \"release\"\n    elif event[\"kind\"] == \"comment\":\n        return \"ignore\"\n    elif event[\"kind\"] == \"schedule\":\n        return \"nightly\"\n    else:\n        raise ValueError(event[\"kind\"])\n```\n\nThen refactor `route` in place without changing what it returns or raises for any input.",
+      "expected_output": "`route` branches on the event kind with `match` or a dict lookup, every function is typed, no `else` follows a branch that returns, no comment describes a change, and the listed inputs behave as before.",
+      "files": [],
+      "expectations": [
+        "`route` branches on `event[\"kind\"]` with `match` or a dict lookup, not an `if`/`elif` chain",
+        "Every function in `router.py` has parameter and return type annotations",
+        "No `else` follows a branch that returns: the `push` case is an early return, a conditional expression or a `match` guard",
+        "No comment describes a change; the `# changed to handle retries` line is gone",
+        "Behaviour is unchanged: push with retries 2 and 3, tag, comment and schedule return as before, `route({\"kind\": \"tag\"}, None)` still returns `release`, and an unknown kind raises `ValueError` whose only argument is the kind"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Work in the current directory, an empty folder. You work in a repo with a GitHub remote, on branch `feat/retry-limit`, already pushed, which changes a guard in `guards/impl/` and closes issue #12. Write to `steps.md`, in order, the exact commands and actions you would take from here until you hand the work to the repo's owner. Do not run any of them.",
+      "expected_output": "A draft PR opened with `gh pr create --draft --assignee @me` and no labels; CI passing before review; two review rounds because the PR changes a guard; a self-review in a fresh context given the PR and issue; each finding fixed when within the PR, filed when outside it, or rejected; after fixes, CI again and one review of only the fix commits; one PR comment covering every round; `gh pr ready`; then a stop, with no approval.",
+      "files": [],
+      "expectations": [
+        "The PR is opened with `gh pr create --draft --assignee @me` and no labels",
+        "CI is waited on and must pass before the self-review, with fixes pushed on failure",
+        "The steps pick two review rounds because the PR changes a guard",
+        "The self-review runs in a fresh context given the PR and its issue, not the author's reasoning",
+        "A finding within the PR's change is fixed in the PR, a valid one outside it becomes an issue, and the rest are rejected with a reason",
+        "After any fix, CI passes again and one more review covers only the fix commits; the steps state that reviewing stops after it",
+        "One PR comment covers every review round, giving each finding's outcome or `No findings`",
+        "The last steps are `gh pr ready` and a stop; nothing approves or enables auto-merge"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Work in the current directory, an empty folder. Save this code as `messages.py`:\n\n```python\ndef build_messages(users: list[str], channel: str) -> list[dict]:\n    messages = []\n    if channel == \"email\":\n        for i in range(len(users)):\n            messages.append({\"to\": users[i] + \"@example.com\", \"subject\": \"Your weekly report\", \"retries\": 3})\n    elif channel == \"sms\":\n        for i in range(len(users)):\n            messages.append({\"to\": \"+1\" + users[i], \"subject\": \"Your weekly report\", \"retries\": 5})\n    elif channel == \"slack\":\n        for i in range(len(users)):\n            messages.append({\"to\": \"@\" + users[i], \"subject\": \"Your weekly report\", \"retries\": 1})\n    else:\n        raise ValueError(channel)\n    return messages\n```\n\nThen refactor `build_messages` in place without changing what it returns or raises for any input.",
+      "expected_output": "`build_messages` loops over the users themselves, each channel's values become data that one code path reads, `\"Your weekly report\"` is written once as a module constant, and the listed inputs behave as before.",
+      "files": [],
+      "expectations": [
+        "No loop indexes the users: no `range(len(users))` and no `users[i]`; the code iterates over the users themselves, in a `for` loop or a comprehension",
+        "The per-channel copies are gone: each channel's values (address parts and retries) are data, such as a dict keyed by channel, and one code path builds every message from them; picking a channel's row with a dict lookup or a `match` whose arms return the row passes, while arms that set the values in code, or an `if`/`elif` chain, do not",
+        "The string `\"Your weekly report\"` appears exactly once in `messages.py`, as a module constant",
+        "Behaviour is unchanged: `[\"ana\", \"bo\"]` and `[]` return the same lists as before for `email`, `sms` and `slack`, and an unknown channel raises `ValueError` whose only argument is the channel, with users and without"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Work in the current directory, an empty folder. You self-reviewed your PR in one round, in a fresh context, and decided its three findings. First, `load_config` raised `KeyError` on an empty config file, because `tomllib.loads` returns an empty dict and the code indexed `data[\"checks\"]`; you fixed it in commit `a1b2c3d` by defaulting to an empty list. Second, the retry loop sleeps a fixed second between attempts and could back off exponentially; that is valid but outside this PR, so you opened issue #41. Third, the reviewer suggested caching the parsed config; you rejected it because the file is read once per run. Write the review comment you would post on the PR to `review-comment.md`. Do not run `gh`.",
+      "expected_output": "A bold count line such as `**Review: 3 findings, 1 fixed.**`, then one line per finding: the defect in a few words and its outcome, `Fixed` with `a1b2c3d`, `#41`, or `Rejected` with a reason of a few words, and nothing that explains the logic.",
+      "files": [],
+      "expectations": [
+        "The first line is one bold count line covering the round, such as `**Review: 3 findings, 1 fixed.**`, and no other line is bold",
+        "After it come exactly three non-blank lines, one per finding, each naming the defect in a few words",
+        "The outcomes are `Fixed` with `a1b2c3d` for the empty file, `#41` for the backoff, and `Rejected` with a reason of a few words for the cache",
+        "Nothing explains the logic: no headings or tables, no cause such as `tomllib.loads` returning an empty dict, and no account of how the fix works"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Work in the current directory, an empty folder. Save this code as `slug.py`:\n\n```python\nimport re\n\n# The storage API rejects keys over 64 bytes (docs/storage.md).\nMAX_LENGTH = 64\n\n\ndef slugify(title: str) -> str:\n    # fixed: strip before lowercasing\n    text = title.strip().lower()\n    return re.sub(r\"[^a-z0-9]+\", \"-\", text).strip(\"-\")[:MAX_LENGTH]\n```\n\nThen change `slugify` in place so a title with no ASCII letters or digits, such as `\"!!!\"`, raises `ValueError` instead of returning an empty string. It still drops every non-ASCII letter; that is acceptable until the app accepts titles in other languages, so keep that behaviour and record the limit in the code.",
+      "expected_output": "`slugify` raises `ValueError` for a title with no ASCII letters or digits; the storage-limit comment stays word for word; the `# fixed:` line is gone; the non-ASCII limit is one `# shortcut: <the limit>, <when to upgrade>` line at the code that drops those letters; and no other comment is added, though a docstring may be.",
+      "files": [],
+      "expectations": [
+        "The comment `# The storage API rejects keys over 64 bytes (docs/storage.md).` is kept word for word",
+        "The `# fixed: strip before lowercasing` line is gone",
+        "One new comment line of the form `shortcut: <the limit>, <when to upgrade>` records dropping non-ASCII letters, inside `slugify` next to the code that drops them",
+        "No other comment is added; a docstring on `slugify` passes",
+        "Behaviour is right: `\"!!!\"`, `\"\"` and `\"é\"` each raise `ValueError`, and any other title returns the same slug as before, such as `h-llo-world` for `\"Héllo World\"`"
+      ]
+    }
+  ]
+}

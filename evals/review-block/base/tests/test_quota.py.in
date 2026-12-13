@@ -1,0 +1,14 @@
+from ledger.quota import over_quota, total_usage
+
+
+def test_over_quota_at_limit() -> None:
+    assert over_quota(10, 10)
+
+
+def test_under_quota() -> None:
+    assert not over_quota(9, 10)
+
+
+def test_total_usage_floors_at_zero() -> None:
+    assert total_usage([3, -5]) == 0
+    assert total_usage([3, 4]) == 7

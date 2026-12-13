@@ -1,0 +1,87 @@
+name: agent-safeguards
+description: Judge a pull request with the kit's checks and the base branch's config.
+
+inputs:
+  setup:
+    description: >-
+      Bash script that installs the tools the repo commands need. It runs in the PR checkout
+      after the kit's checks pass and before the repo commands.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        path: head
+        fetch-depth: 0
+        persist-credentials: false
+    # The merge commit's first parent is the base; pull_request.base.sha can lag it.
+    # The head checkout's full history holds the base branch as origin/<base ref>.
+    - id: base
+      name: base commit
+      shell: bash
+      working-directory: head
+      run: |
+        set -euo pipefail
+        if ! git rev-parse --verify --quiet 'HEAD^2' > /dev/null; then
+          echo "::error::HEAD is not a merge commit, so it has no base to judge against"
+          exit 1
+        fi
+        first_parent=$(git rev-parse 'HEAD^1')
+        base_branch="refs/remotes/origin/$BASE_REF"
+        echo "pull_request.base.ref: $BASE_REF"
+        echo "pull_request.base.sha: $PAYLOAD_BASE"
+        echo "merge commit first parent: $first_parent"
+        if ! git cat-file -e "$PAYLOAD_BASE^{commit}" 2> /dev/null; then
+          echo "::error::base commit '$PAYLOAD_BASE' from pull_request.base.sha is not in the checkout"
+          exit 1
+        fi
+        if ! git rev-parse --verify --quiet "$base_branch^{commit}" > /dev/null; then
+          echo "::error::base branch '$BASE_REF' is not in the checkout as $base_branch"
+          exit 1
+        fi
+        if ! git merge-base --is-ancestor "$PAYLOAD_BASE" "$first_parent"; then
+          echo "::error::pull_request.base.sha is not an ancestor of the first parent; push again"
+          exit 1
+        fi
+        echo "pull_request.base.sha is an ancestor of the first parent"
+        if ! git merge-base --is-ancestor "$first_parent" "$base_branch"; then
+          echo "::error::the first parent is not on base branch '$BASE_REF'; push again"
+          exit 1
+        fi
+        echo "the first parent is on base branch $BASE_REF"
+        echo "sha=$first_parent" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        PAYLOAD_BASE: ${{ github.event.pull_request.base.sha }}
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ steps.base.outputs.sha }}
+        path: base
+        persist-credentials: false
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version-file: ${{ github.action_path }}/.python-version
+    - name: kit checks
+      shell: sh
+      working-directory: head
+      run: sh "$KIT/ci/gate" kit
+      env:
+        KIT: ${{ github.action_path }}
+        AGENTIC_BASE_REF: ${{ steps.base.outputs.sha }}
+    - name: setup
+      if: inputs.setup != ''
+      shell: bash
+      working-directory: head
+      run: eval "$SETUP"
+      env:
+        SETUP: ${{ inputs.setup }}
+    - name: repo commands
+      shell: sh
+      working-directory: head
+      run: sh "$KIT/ci/gate" repo
+      env:
+        KIT: ${{ github.action_path }}
+        AGENTIC_BASE_REF: ${{ steps.base.outputs.sha }}

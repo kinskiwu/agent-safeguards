@@ -1,0 +1,16 @@
+"""Quota checks (spec S5)."""
+
+from collections.abc import Iterable
+
+
+def over_quota(used: int, limit: int) -> bool:
+    """Return True once usage reaches the limit."""
+    return used >= limit
+
+
+def total_usage(samples: Iterable[int]) -> int:
+    """Sum usage samples; corrections can make the sum negative, which counts as zero."""
+    total = 0
+    for sample in samples:
+        total += sample
+    return max(total, 0)

@@ -1,0 +1,25 @@
+work_types = ["kit"]
+protected_paths = [
+    "justfile", ".github/", "action.yml", "VERSION", "pyproject.toml", "uv.lock",
+    ".tool-versions", ".python-version", "conftest.py", ".claude-plugin/", "CHANGELOG.md",
+    "mise.toml", ".mise.toml", "mise.local.toml", ".mise.local.toml", "mise/", ".mise/",
+    ".config/mise.toml", ".config/mise.local.toml", ".config/mise/",
+    ".miserc.toml", ".miserc.local.toml",
+    "ruff.toml", ".ruff.toml",
+    "pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini",
+    "uv.toml",
+    ".shellcheckrc", "shellcheckrc",
+]
+
+[checks]
+fast = ["lint", "tests-fast"]
+full = [
+    "lint", "tests-fast", "tests", "skills-lint",
+    "instructions-lint", "gate-change", "pr-evidence", "zizmor",
+]
+
+[commands]
+lint = "uv run --locked ruff check && uv run --locked ruff format --check && git ls-files -z '*.sh' guards/tests/fixture/hooks/fixture-guard ci/gate | xargs -0 -r uv run --locked shellcheck"
+tests-fast = "uv run --locked pytest -n auto -m 'not timing'"
+tests = "uv run --locked pytest -m timing"
+zizmor = "uv run --locked zizmor --offline --persona auditor .github action.yml"

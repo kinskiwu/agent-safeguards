@@ -1,0 +1,9 @@
+"""Money helpers (spec S4)."""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+
+def to_cents(amount: str) -> int:
+    """Convert a decimal amount such as "2.675" to whole cents, rounding half up."""
+    cents = (Decimal(amount) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return int(cents)

@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Lint every AGENTS.md: size, references and its CLAUDE.md."""
+
+import subprocess
+import sys
+import time
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+
+KIT_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import claude_md, defaults, report, shellscan  # noqa: E402
+
+NAME = "instructions-lint"
+FENCE_CHARACTERS = "`~"
+SHELL_FENCES = frozenset({"bash", "sh", "shell", "zsh", "console"})
+GLOB_CHARACTERS = frozenset("*?[")
+NOT_A_PATH_MARKS = (":", "<", "~", "{")
+
+
+class Kind(StrEnum):
+    LINK = "link"
+    PATH = "path"
+
+
+@dataclass(frozen=True)
+class Fence:
+    marker: str
+    language: str
+
+
+@dataclass(frozen=True)
+class Reference:
+    line: int
+    target: str
+    kind: Kind
+
+
+def findings(root: Path) -> Iterator[str]:
+    if not (root / "AGENTS.md").is_file():
+        yield "AGENTS.md: missing at the repo root"
+        return
+
+    budget = defaults.load().instructions_lint.line_budget
+    nested = (path for path in claude_md.nested_agents(root) if path.is_file())
+    for agents in [root / "AGENTS.md", *nested]:
+        yield from lint(agents, root, budget)
+
+
+def lint(agents: Path, root: Path, budget: int) -> Iterator[str]:
+    name = agents.relative_to(root)
+    lines = agents.read_text().splitlines()
+    if len(lines) > budget:
+        yield f"{name}: {len(lines)} lines, over the {budget}-line budget"
+
+    missing = (ref for ref in references(lines) if is_missing(ref, agents.parent, root))
+    yield from dict.fromkeys(f"{name}:{ref.line}: {ref.target} does not exist" for ref in missing)
+
+    claude = agents.with_name("CLAUDE.md")
+    if not in_sync(claude, agents):
+        stale = f"{claude.relative_to(root)}: missing or out of sync with {name}"
+        yield f"{stale}; run `{claude_md.REGENERATE}`"
+
+
+def references(lines: list[str]) -> Iterator[Reference]:
+    fence: Fence | None = None
+    for number, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        marker = fence_marker(stripped)
+        if fence is None and marker:
+            info = stripped.removeprefix(marker).split()
+            fence = Fence(marker, info[0].lower() if info else "")
+            continue
+        if fence is not None and closes(fence, marker, stripped):
+            fence = None
+            continue
+
+        if fence is None:
+            prose = "".join(line.split("`")[0::2])
+            yield from (Reference(number, target, Kind.LINK) for target in link_targets(prose))
+            yield from (Reference(number, word, Kind.PATH) for word in span_words(line))
+        elif fence.language in SHELL_FENCES:
+            yield from (Reference(number, word, Kind.PATH) for word in shell_words(line))
+
+
+def fence_marker(stripped: str) -> str:
+    for character in FENCE_CHARACTERS:
+        run = len(stripped) - len(stripped.lstrip(character))
+        if run >= 3:
+            return stripped[:run]
+    return ""
+
+
+def closes(fence: Fence, marker: str, stripped: str) -> bool:
+    # CommonMark: same character, at least as long, nothing after it.
+    same_kind = marker[:1] == fence.marker[0] and len(marker) >= len(fence.marker)
+    return same_kind and not stripped.removeprefix(marker).strip()
+
+
+def link_targets(prose: str) -> Iterator[str]:
+    targets = [piece.partition(")")[0] for piece in prose.split("](")[1:]]
+    label, separator, definition = prose.strip().partition("]: ")
+    if separator and label.startswith("[") and not label.startswith("[^") and "](" not in label:
+        targets.append(definition)
+
+    for target in targets:
+        angled = target.startswith("<")
+        path = target[1:].partition(">")[0] if angled else target.partition(" ")[0]
+        path = path.partition("#")[0].partition("?")[0]
+        if path and "://" not in path and not path.startswith(("mailto:", "/")):
+            yield path
+
+
+def span_words(line: str) -> list[str]:
+    spans = line.split("`")[1::2]
+    return paths_in(word for span in spans for word in span.split())
+
+
+def shell_words(line: str) -> list[str]:
+    try:
+        commands = list(shellscan.simple_commands(line))
+    except ValueError:
+        return []
+
+    words = []
+    for argv, targets, _ in commands:
+        comment_at = next((i for i, word in enumerate(argv) if word.startswith("#")), len(argv))
+        words += [*argv[:comment_at], *targets]
+    return paths_in(words)
+
+
+def paths_in(words: Iterable[str]) -> list[str]:
+    values = (word.rpartition("=")[2] for word in words)
+    return [value for value in values if looks_like_path(value)]
+
+
+def looks_like_path(word: str) -> bool:
+    # Refs and slugs drop out in is_missing: their folder is absent.
+    skipped = word.startswith("/") or any(mark in word for mark in NOT_A_PATH_MARKS)
+    return "/" in word and not skipped and not any(char.isspace() for char in word)
+
+
+def is_missing(reference: Reference, base: Path, root: Path) -> bool:
+    # Links resolve beside their file; other paths may name the root.
+    bases = (base,) if reference.kind is Kind.LINK else (base, root)
+    if any(exists(folder, reference.target) for folder in bases):
+        return False
+    if reference.kind is Kind.LINK:
+        return True
+
+    # A word whose folder is absent is a ref or slug, not a stale path.
+    anchored = [folder for folder in bases if (folder / anchor(reference.target)).is_dir()]
+    return any(not ignored(f"{folder}/{reference.target}", root) for folder in anchored)
+
+
+def exists(folder: Path, target: str) -> bool:
+    if GLOB_CHARACTERS & set(target):
+        return next(folder.glob(target), None) is not None
+    return (folder / target).exists()
+
+
+def anchor(target: str) -> Path:
+    parts = Path(target).parts
+    first_glob = next(
+        (index for index, part in enumerate(parts) if GLOB_CHARACTERS & set(part)), len(parts) - 1
+    )
+    return Path(*parts[:first_glob])
+
+
+def ignored(path: str, root: Path) -> bool:
+    # A string keeps the trailing slash git needs for folder/ rules.
+    checked = subprocess.run(
+        ["git", "-C", str(root), "check-ignore", "-q", "--no-index", path], check=False
+    )
+    return checked.returncode == 0
+
+
+def in_sync(claude: Path, agents: Path) -> bool:
+    if claude.is_symlink():
+        return claude.resolve() == agents.resolve()
+    return claude.is_file() and claude.read_bytes() == claude_md.generated(agents.read_bytes())
+
+
+if __name__ == "__main__":
+    sys.exit(report.run_check(NAME, lambda: findings(Path.cwd()), sys.stdout, time.monotonic))

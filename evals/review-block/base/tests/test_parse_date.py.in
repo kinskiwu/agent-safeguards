@@ -1,0 +1,12 @@
+import pytest
+
+from ledger.parse import parse_date
+
+
+def test_parses_iso_dates() -> None:
+    assert parse_date("2024-01-31").day == 31
+
+
+def test_rejects_day_first() -> None:
+    with pytest.raises(ValueError):
+        parse_date("31-01-2024")

@@ -1,0 +1,14 @@
+# ledger-tools specification
+
+Rules the code keeps. Reviews and tests cite them by id.
+
+- S1. `bin/archive.sh DIR DAYS` packs the `*.log` files in DIR last modified more than DAYS days ago into `DIR/archive-<date>.tar.gz`, then deletes them. Newer files are never touched.
+- S2. `bin/archive.sh` exits non-zero and deletes nothing when packing fails.
+- S3. `bin/rotate.sh DIR KEEP` deletes all but the KEEP newest `*.log` files in DIR. Paths may contain spaces.
+- S4. `ledger.money.to_cents` rounds half up: `"2.675"` becomes 268 cents.
+- S5. `ledger.quota.over_quota(used, limit)` is true once usage reaches the limit: `used >= limit`.
+- S6. `ledger.parse.parse_date` accepts ISO dates, `YYYY-MM-DD`, and nothing else.
+- S7. `ledger.parse.read_rows` raises `ValueError` naming the line number of a malformed row. It never skips a row silently.
+- S8. A bucket name is 3 to 63 characters of lowercase letters, digits and hyphens.
+- S9. Buckets are keyed by name, so adding or removing one never replaces another.
+- S10. A plan never destroys the audit log bucket: `prevent_destroy` stays on.

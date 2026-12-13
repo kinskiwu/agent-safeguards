@@ -1,0 +1,3 @@
+output "bucket_names" {
+  value = sort([for bucket in terraform_data.bucket : bucket.input.name])
+}

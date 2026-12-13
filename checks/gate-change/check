@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Fail a branch that changes gate files together with other files."""
+
+import os
+import sys
+import time
+from collections.abc import Iterable, Iterator, Mapping
+from pathlib import Path, PurePosixPath
+
+KIT_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import config, defaults, gitrange, report  # noqa: E402
+
+NAME = "gate-change"
+MIXED = "gate file changed together with other files; move it to its own PR"
+
+
+def findings(root: Path, environ: Mapping[str, str]) -> Iterator[str]:
+    loaded = defaults.load()
+    base = gitrange.base_commit(root, environ, loaded.commit_range.default_branch)
+    changed = gitrange.changed_files(root, base)
+    if not changed:
+        raise report.Skipped("no changes")
+
+    kit_defaults = loaded.gate_change
+    entries = (
+        *kit_defaults.always_protected,
+        *config.load_for_check(root, environ).protected_paths,
+    )
+    protected = [entry.rstrip("/") for entry in entries]
+    gate = [
+        path
+        for path in changed
+        if is_protected(path, protected)
+        or path.lower() in kit_defaults.any_case_protected
+        or PurePosixPath(path).name in kit_defaults.protected_names
+    ]
+    if len(gate) < len(changed):
+        yield from (f"{path}: {MIXED}" for path in gate)
+
+
+def is_protected(path: str, protected: Iterable[str]) -> bool:
+    # The "/" keeps justfile from protecting justfile.local.
+    return any(path == entry or path.startswith(f"{entry}/") for entry in protected)
+
+
+if __name__ == "__main__":
+    sys.exit(
+        report.run_check(
+            NAME, lambda: findings(Path.cwd(), os.environ), sys.stdout, time.monotonic
+        )
+    )

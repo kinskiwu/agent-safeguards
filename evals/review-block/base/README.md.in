@@ -1,0 +1,9 @@
+# ledger-tools
+
+Shell, Terraform and Python helpers for a small ledger. The rules the code keeps are in [docs/spec.md](docs/spec.md).
+
+```bash
+bin/archive.sh /var/log/ledger 30   # pack logs older than 30 days
+bin/rotate.sh /var/log/ledger 5     # keep the 5 newest logs
+bash tests/run.sh                   # run every test
+```

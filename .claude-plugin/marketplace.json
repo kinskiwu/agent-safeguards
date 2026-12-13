@@ -1,0 +1,13 @@
+{
+  "name": "agent-safeguards",
+  "description": "Safeguards for AI coding agents: checks and guards that judge what agents produce, and skills that guide how they write code, tests and PRs.",
+  "owner": {
+    "name": "Kinski Wu"
+  },
+  "plugins": [
+    {
+      "name": "agent-safeguards",
+      "source": "./"
+    }
+  ]
+}
