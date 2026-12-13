@@ -71,8 +71,8 @@ jobs:
           setup: |
             mise="$RUNNER_TEMP/mise"
             curl --fail --silent --show-error --location --retry 3 --output "$mise" \
-              https://github.com/jdx/mise/releases/download/v2026.9.15/mise-v2026.9.15-linux-x64
-            echo "09ea631d6f3e7031d63606a0892dc4c796f9fb57f493bc45937f9f7113c88216  $mise" |
+              https://github.com/jdx/mise/releases/download/v2026.11.15/mise-v2026.11.15-linux-x64
+            echo "e73c31d180fce11e0852f354f112b1b0d7412f666d725fe3fbb39d1dfb147676  $mise" |
               sha256sum --check --strict
             chmod +x "$mise"
             "$mise" install
