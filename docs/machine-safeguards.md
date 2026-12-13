@@ -25,7 +25,7 @@ Codex calls each guard through `guards/run`. A call passes only when the kit's w
 
 It records each running harness version only when every check passes, both harnesses included. `--skip-tests` runs the other checks and records nothing.
 
-The session-start hook warns when the running harness has no recorded version, or runs a version other than the recorded one.
+The session-start hook warns when the running harness has no recorded version, or runs a different one.
 
 ## What each guard sees
 
