@@ -6,14 +6,15 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 
 ### Adopting the kit
 
-1. [README](../README.md): what the kit provides and the adoption steps.
-2. [Work types](work-types.md): choose work types and write the `fast` and `full` lists for `.agent-safeguards.toml`.
-3. [`templates/repo/`](../templates/repo/): the files a repo copies, including the `AGENTS.kit.md` rules for its `AGENTS.md`.
-4. [Change classes](change-classes.md): how deeply to review each agent PR.
-5. [Promotion](promotion.md): when agents may work unattended.
-6. [README: Install the machine safeguards](../README.md#install-the-machine-safeguards): the per-machine guards and `doctor`.
+1. [README](../README.md): what the kit provides and the short adoption path.
+2. [Repository adoption](adoption.md): the full file, pull request and repository setup.
+3. [Work types](work-types.md): choose work types and write the `fast` and `full` lists for `.agent-safeguards.toml`.
+4. [`templates/repo/`](../templates/repo/): the files a repo copies, including the `AGENTS.kit.md` rules for its `AGENTS.md`.
+5. [Change classes](change-classes.md): how deeply to review each agent PR.
+6. [Promotion](promotion.md): when agents may work unattended.
+7. [README: Install the machine safeguards](../README.md#install-the-machine-safeguards): the per-machine guards and `doctor`.
    [Machine safeguards](machine-safeguards.md) covers what the installers change and what each guard sees.
-7. [`gh` cheatsheet](gh-cheatsheet.md): the `gh` commands that set up a repo and run the PR flow.
+8. [`gh` cheatsheet](gh-cheatsheet.md): the `gh` commands that set up a repo and run the PR flow.
 
 ### Maintaining the kit
 
@@ -27,7 +28,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 
 | Term | Meaning | Source |
 |---|---|---|
-| adopter, downstream repo | A repository that uses the kit. It owns a `.agent-safeguards.toml`, pins the kit in four files and copies the rest of `templates/repo/` once. | [README](../README.md#adopt-the-kit-in-a-repository) |
+| adopter, downstream repo | A repository that uses the kit. It owns a `.agent-safeguards.toml`, pins the kit in four files and copies the rest of `templates/repo/` once. | [repository adoption](adoption.md) |
 | `always_protected` | The kit's default gate files, as root-relative paths. Every repo gets them whatever its config says. | [`defaults.toml`](../lib/agentic/defaults.toml), [work types](work-types.md#gate-files) |
 | base-branch config | The CI gate runs the `full` list with the `.agent-safeguards.toml` from the PR's base branch, so a PR that edits its own checks is judged by the list it started from. When the base has no config yet, the gate warns and uses the PR's own. | [work types](work-types.md#how-the-lists-run), [`ci/gate`](../ci/gate) |
 | change class | One of three review depths for an agent PR: light, full or owner only, set by what the change does. The kit defines the classes and assigns none. | [change classes](change-classes.md) |
@@ -100,4 +101,5 @@ flowchart TB
     guardrun --> guards
 ```
 
-TL;DR: read the README and work types to adopt the kit, or CONTRIBUTING and AGENTS.md to maintain it. The glossary above defines each kit term.
+TL;DR: read the README, repository adoption and work types to adopt the kit, or CONTRIBUTING and
+AGENTS.md to maintain it. The glossary above defines each kit term.

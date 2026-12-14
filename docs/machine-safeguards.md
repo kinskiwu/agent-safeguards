@@ -53,4 +53,22 @@ A guard that runs past its 10-second timeout blocks the call in Claude Code. The
 
 The user-scope plugin stays on the tag installed on the machine. Renovate updates only repository pins.
 
-To move the plugin to a new tag, follow the [README's update steps](../README.md#update-the-machine-safeguards). They remove the marketplace first, because adding it again fails while user settings still declare the old tag. The remove also uninstalls the plugin, and the install step restores it. Mixing kit versions at machine and repository scope is untested. Each Claude Code session in a repository that pins the kit warns when the running plugin's version differs from that pin.
+Mixing kit versions at machine and repository scope is untested. Each Claude Code session in a
+repository that pins the kit warns when the running plugin's version differs from that pin.
+
+### Update the machine safeguards
+
+`claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to
+a new tag, remove the marketplace and add it again. Run these commands in the kit clone at the
+new release tag. Do not run them in a repository that pins the kit: its `.claude/settings.json`
+also declares the marketplace. Replace `OWNER` and `<tag>` with the kit owner and new tag.
+
+```bash
+claude plugin marketplace remove agent-safeguards --scope user
+claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
+claude plugin install agent-safeguards@agent-safeguards --scope user
+python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+```
+
+Removing the marketplace also uninstalls the plugin; the install step restores it.
