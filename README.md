@@ -110,3 +110,8 @@ python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME
 ## License
 
 MIT. Adopted skills retain the licences in their own folders.
+
+## History
+
+Public history begins at v0.14.0 from a privacy-preserving snapshot; earlier releases are
+listed in [CHANGELOG.md](CHANGELOG.md).
