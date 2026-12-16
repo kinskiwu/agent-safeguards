@@ -19,6 +19,11 @@ MANAGER_RUN = "exec"
 # A command word the shell builds may be any tool; judge as terraform.
 BUILT_TOOL = "terraform"
 BUILT_MARKERS = ("$", "`")
+# `sudo $TF apply` runs the word after these and their options.
+COMMAND_RUNNERS = frozenset({"sudo", "doas", "env", "nohup", "exec", "command", "nice"})
+# xargs puts its input where this string is; without one it appends.
+DEFAULT_REPLACE = "{"
+REPLACE_OPTIONS = ("-I", "-J", "-i", "--replace")
 # An image such as hashicorp/terraform:light runs the tool it names.
 IMAGE_TAG = ":"
 ALIAS_BUILTIN = "alias"
@@ -64,7 +69,8 @@ def invocation_reason(argv: tuple[str, ...], rules: NoIacMutationDefaults) -> st
 
         args = argv[found.args_at :]
         if found.literal:
-            refuse_hidden_subcommand(found.tool, args, start == xargs_at)
+            hole = replace_string(argv[run_at + 1 : start]) if start == xargs_at else None
+            refuse_hidden_subcommand(found.tool, args, hole, rules)
         reason = mutation(found.tool, args, rules)
         if reason is not None:
             return reason
@@ -80,18 +86,54 @@ def invocation(argv: tuple[str, ...], start: int, run_at: int | None) -> Invocat
         return Invocation(name, start + 1, literal=True)
     if name in VERSION_MANAGERS and argv[start + 1 : start + 2] == (MANAGER_RUN,):
         return Invocation(VERSION_MANAGERS[name], start + 2, literal=True)
-    if start == run_at and shell_builds(word):
+    if start == runs_word(argv, run_at) and shell_builds(word.rpartition("/")[2]):
         return Invocation(BUILT_TOOL, start + 1, literal=False)
     return None
 
 
-def refuse_hidden_subcommand(tool: str, args: tuple[str, ...], run_by_xargs: bool) -> None:
+def runs_word(argv: tuple[str, ...], run_at: int | None) -> int | None:
+    """Return the index of the command word, past `sudo` or `env`."""
+    if run_at is None or shellscan.command_name(argv[run_at]) not in COMMAND_RUNNERS:
+        return run_at
+    after = run_at + 1
+    while after < len(argv) and (
+        argv[after].startswith("-") or shellscan.ASSIGNMENT.fullmatch(argv[after])
+    ):
+        after += 1
+    return after
+
+
+def replace_string(xargs_options: tuple[str, ...]) -> str:
+    """Return the string xargs replaces with its input."""
+    for at, option in enumerate(xargs_options):
+        if option in ("-I", "-J"):
+            return xargs_options[at + 1] if at + 1 < len(xargs_options) else DEFAULT_REPLACE
+        if option.startswith(REPLACE_OPTIONS):
+            _, equals, value = option.partition("=")
+            attached = value if equals or option.startswith("--") else option[2:]
+            return attached or DEFAULT_REPLACE
+    return DEFAULT_REPLACE
+
+
+def refuse_hidden_subcommand(
+    tool: str, args: tuple[str, ...], xargs_hole: str | None, rules: NoIacMutationDefaults
+) -> None:
     words = [arg for arg in args if not arg.startswith("-")]
-    if words and shell_builds(words[0]):
+    pair_starts = {pair.split()[0] for pair in rules.blocked_pairs}
+    named = words[:2] if words[:1] and words[0] in pair_starts else words[:1]
+    if any(map(shell_builds, named)):
         raise shellscan.UnreadableCommandError(UNREAD_SUBCOMMAND)
-    # xargs adds words at the end, or in place of a replace string such
-    # as `{}`; terragrunt reads its subcommand anywhere.
-    if run_by_xargs and (tool == TERRAGRUNT or not words or "{" in words[0]):
+    if xargs_hole is None:
+        return
+    # xargs adds words at the end, or in place of its replace string;
+    # terragrunt reads its subcommand anywhere.
+    appends_to_pair = len(words) == 1 and words[0] in pair_starts
+    if (
+        tool == TERRAGRUNT
+        or not words
+        or appends_to_pair
+        or any(xargs_hole in word for word in named)
+    ):
         raise shellscan.UnreadableCommandError(UNREAD_XARGS)
 
 
