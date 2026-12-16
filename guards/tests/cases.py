@@ -334,6 +334,12 @@ BUILT_IAC_MUTATIONS = (
     "gtimeout 600 $TF apply",
     "stdbuf -oL $TF apply",
     "setsid $TF apply",
+    "gtimeout 600 `echo terraform` apply",
+    "doas -u root $(echo terraform) apply",
+    "setsid $(which terraform) apply",
+    "stdbuf -oL `echo terraform` apply",
+    "env -P /usr/bin $TF apply",
+    "env -a tf $TF apply",
 )
 BUILT_IAC_READS = (
     "$(which python) x.py",
@@ -415,6 +421,8 @@ ENVIRONMENT_DUMPS = (
     "sudo -Eu root env",
     "stdbuf -oL env",
     "gtimeout 5 env",
+    "env -P /usr/bin",
+    "sudo env -a x",
     "dotenv run -- env",
     "env FOO=1 printenv",
     "set",
