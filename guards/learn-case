@@ -6,12 +6,16 @@ import importlib.util
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 GUARDS_DIR = Path(__file__).resolve().parent
 CASES_FILE = GUARDS_DIR / "tests/cases.py"
 INSERT_MARKER = "    # learn-case adds new cases above this line\n"
 BLOCKED_EXIT = 2
+PYPROJECT = GUARDS_DIR.parent / "pyproject.toml"
+CASE_INDENT = " " * 8
+LONG_LINE_WAIVER = "  # noqa: E501"
 
 
 def guard_names() -> list[str]:
@@ -50,9 +54,18 @@ def ascii_only(char: str) -> str:
 
 def case_source(guard: str, command: str, blocks: bool) -> str:
     return (
-        f"    bash(\n        {literal(guard)},\n        {literal(command)},\n"
-        f"        blocks={blocks},\n    ),\n"
+        f"    bash(\n{case_line(guard)}{case_line(command)}{CASE_INDENT}blocks={blocks},\n    ),\n"
     )
+
+
+def case_line(text: str) -> str:
+    # ruff format does not split strings, so an escaped command may pass the line length.
+    line = f"{CASE_INDENT}{literal(text)},"
+    return f"{line}{LONG_LINE_WAIVER if len(line) > line_length() else ''}\n"
+
+
+def line_length() -> int:
+    return tomllib.loads(PYPROJECT.read_text())["tool"]["ruff"]["line-length"]
 
 
 def main() -> int:
