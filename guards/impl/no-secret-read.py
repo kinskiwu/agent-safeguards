@@ -59,7 +59,6 @@ RUN_SEPARATOR = "--"
 PATH_SEPARATOR_COMMANDS = frozenset(
     {"git", "pytest", "ls", "cat", "rm", "cp", "mv", "grep", "rg", "touch", "mkdir", "diff"}
 )
-ENV_VALUE_OPTIONS = frozenset({"-u", "--unset", "-C", "--chdir"})
 ENV_SPLIT_OPTIONS = frozenset({"-S", "--split-string"})
 USAGE_OPTIONS = frozenset({"--help", "--version"})
 # `declare -f` lists shell functions; zsh reads `-F` as float variables.
@@ -159,7 +158,7 @@ def env_dumps(args: tuple[str, ...]) -> bool:
         if word == RUN_SEPARATOR:
             at += 1
             break
-        if word in ENV_VALUE_OPTIONS:
+        if word in shellscan.RUNNERS["env"][0]:
             at += 2
         elif word.startswith("-") or shellscan.ASSIGNMENT.fullmatch(word):
             at += 1

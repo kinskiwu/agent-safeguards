@@ -44,8 +44,6 @@ XARGS_ATTACHED_VALUE = frozenset("eil")
 SHELLS = frozenset({"bash", "sh", "zsh"})
 # Builtins that run the builtin after them, as in `command eval`.
 EVAL_PREFIXES = frozenset({"builtin", "command"})
-# Commands that run the command a later word names.
-WRAPPERS = frozenset({"env", "exec", "nice", "nohup", "sudo", "timeout", "xargs"})
 # Commands that run the command after them, as `sudo env` does: the
 # options that take the next word as their value, and how many plain
 # words come before the command (`timeout 5 env`).
@@ -57,7 +55,11 @@ RUNNERS: dict[str, tuple[frozenset[str], int]] = {
         0,
     ),
     "doas": (frozenset({"-u", "-C", "-a"}), 0),
-    "env": (frozenset({"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}), 0),
+    "env": (
+        frozenset({"-u", "--unset", "-C", "--chdir", "-S", "--split-string", "-P", "-a"})
+        | {"--argv0"},
+        0,
+    ),
     "exec": (frozenset({"-a"}), 0),
     "nohup": (frozenset(), 0),
     "nice": (frozenset({"-n", "--adjustment"}), 0),
@@ -68,6 +70,8 @@ RUNNERS: dict[str, tuple[frozenset[str], int]] = {
     "command": (frozenset(), 0),
     "builtin": (frozenset(), 0),
 }
+# Commands that run the command a later word names.
+WRAPPERS = frozenset({*RUNNERS, "xargs"})
 SCRIPT_BUILTINS = frozenset({"eval", "trap"})
 # Commands that may read their input as a script, and every command
 # whose script a substitution may write.
