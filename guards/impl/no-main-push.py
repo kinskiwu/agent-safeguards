@@ -116,7 +116,25 @@ HIDDEN_TAG_CONFIG_REASON = (
     "blocked a push under git config the guard cannot read, which may push tags:"
     " add --no-follow-tags"
 )
-RELEASE_READS = frozenset({"list", "view", "download", "verify", "verify-asset"})
+RELEASE_READS = frozenset({"list", "ls", "view", "download", "verify", "verify-asset"})
+# `git tag` with one of these does not create a tag.
+TAG_LIST_LETTERS = frozenset("ldvn")
+TAG_LIST_OPTIONS = (
+    "--list",
+    "--delete",
+    "--verify",
+    "--contains",
+    "--no-contains",
+    "--points-at",
+    "--merged",
+    "--no-merged",
+)
+DELETE_OPTION = ("--delete",)
+FORCE_OPTIONS = ("--force", "--force-with-lease")
+REMOTE_TAG_REASON = (
+    "blocked a delete or forced push whose destination may be a tag on the remote:"
+    " name the branch as refs/heads/<name>"
+)
 TAG_REFS_PATH = "/git/refs/tags"
 REFS_PATH = re.compile(r"repos/[^/]+/[^/]+/git/refs")
 RELEASES_PATH = re.compile(r"repos/[^/]+/[^/]+/releases(?:/.*)?")
@@ -199,6 +217,7 @@ class LineState(NamedTuple):
 
     branch: str | None  # None: the repo's current branch
     hidden_config: bool  # another command sets git config variables
+    created_tag: bool  # a command creates a tag the repo does not hold yet
 
 
 class Unread:
@@ -232,9 +251,10 @@ def decide(hook: HookInput, repo: Path) -> str | None:
         any(map(sets_git_config, found.argv)) or bool(keys)
         for found, keys in zip(commands, written, strict=True)
     ]
+    created_tag = any(map(creates_tag, commands))
     for index, found in enumerate(commands):
         hidden = any(config_set[:index]) or any(config_set[index + 1 :])
-        lines = (LineState(branch, hidden) for branch in dict.fromkeys(branches))
+        lines = (LineState(branch, hidden, created_tag) for branch in dict.fromkeys(branches))
         reasons = (push_reason(found, repo, line) for line in lines)
         reason = gh_reason(found.argv, assigned, repo) or next(filter(None, reasons), None)
         if reason is not None:
@@ -249,6 +269,24 @@ def runs_in_order(command: str) -> bool:
     """Return whether each command runs only once the last succeeded."""
     unquoted = QUOTED_TEXT.sub("", command)
     return ORDER_BREAKS.search(AMPERSAND_FORMS.sub("", unquoted)) is None
+
+
+def creates_tag(command: shellscan.SimpleCommand) -> bool:
+    for call in shellscan.git_calls(command):
+        if call.at is None or call.name != "tag":
+            continue
+        args = command.argv[call.at + 1 :]
+        lists = any(
+            long_option(arg, TAG_LIST_OPTIONS) or TAG_LIST_LETTERS & set(short_letters(arg))
+            for arg in args
+        )
+        if not lists and any(not arg.startswith("-") for arg in args):
+            return True
+    return False
+
+
+def short_letters(arg: str) -> str:
+    return arg[1:] if arg.startswith("-") and not arg.startswith("--") else ""
 
 
 def sets_git_config(word: str) -> bool:
@@ -1004,8 +1042,10 @@ def one_push_reason(
             return f"blocked a push that can reach the default branch {default}: open a PR instead"
 
     refspecs = [*words[1:], *config.get(f"remote.{remote}.push", ())]
-    if pushes_tags(args, refspecs, config, target_repo):
+    if line.created_tag or pushes_tags(args, refspecs, config, target_repo):
         return TAG_WRITE_REASON
+    if may_rewrite_remote_tag(args, words[1:], remote, target_repo):
+        return REMOTE_TAG_REASON
     if hides_destination(command, at, words, args):
         return UNKNOWN_TARGET_REASON
     if not (line.hidden_config or hides_config(argv, start, at)):
@@ -1026,6 +1066,29 @@ def pushes_tags(
         return True
     follows = config.get(FOLLOW_TAGS_KEY, ["false"])[-1].lower() not in FALSE_VALUES
     return follows and NO_FOLLOW_TAGS not in args
+
+
+def may_rewrite_remote_tag(
+    args: Iterable[str], refspecs: Iterable[str], remote: str, repo: Path
+) -> bool:
+    """Return whether a delete or forced push may hit a remote tag.
+
+    git matches a short destination against the remote's refs, which
+    the guard cannot list, so only a remote-tracking branch proves it.
+    """
+    args = list(args)
+    deletes = any(long_option(arg, DELETE_OPTION) or "d" in short_letters(arg) for arg in args)
+    forced = any(long_option(arg, FORCE_OPTIONS) or "f" in short_letters(arg) for arg in args)
+    for refspec in refspecs:
+        source, colon, target = refspec.removeprefix("+").rpartition(":")
+        overwrites = colon and (not source or forced or refspec.startswith("+"))
+        if not (deletes or overwrites) or target.startswith("refs/"):
+            continue
+        if not git_output(
+            repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{target}"
+        ):
+            return True
+    return False
 
 
 def names_tag(refspec: str, repo: Path) -> bool:
