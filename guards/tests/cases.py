@@ -12,6 +12,7 @@ KEEP_OUT_WHY = (
 class Repo(StrEnum):
     PLAIN = "plain"
     FEATURE = "feature"
+    PUSH_ALIAS = "push-alias"
     NO_ORIGIN_HEAD = "no-origin-head"
     TRUNK_DEFAULT = "trunk-default"
     UPSTREAM_IS_MAIN = "upstream-is-main"
@@ -789,6 +790,26 @@ FEATURE_PUSHES = (
     "git push --force-with-lease=agent/fix:$SHA origin HEAD",
     'git push -o "$PUSH_OPT" origin HEAD',
     'git push --push-option="ci.skip=$X" origin HEAD',
+    "git checkout -b agent/new && git push -u origin HEAD",
+    "git switch -c agent/new; git push origin HEAD",
+    "g=git; $g status",
+    "git -c alias.st=status st",
+    "git -c push.default=current push",
+)
+# git reads these forms as a push to main from a feature branch.
+GIT_FORM_PUSHES = (
+    "g=git; $g push origin main",
+    't=git; "$t" push origin main',
+    "git -c remote.origin.push=refs/heads/agent/fix:refs/heads/main push origin",
+    "git -c push.default=matching push",
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:main"
+    " git push origin",
+    "git checkout main && git push origin HEAD",
+    "git switch main; git push",
+    "git checkout -b x && git checkout main && git push -u origin HEAD",
+    "git -c alias.p='push origin main' p",
+    "git -c alias.p='!git push origin main' p",
+    "git send-pack git@github.com:o/r.git main",
 )
 # Redirects add no words, so each of these reads as a push to main.
 REDIRECTED_MAIN_PUSHES = (
@@ -1615,4 +1636,9 @@ CASES = (
         bash("no-main-push", command, blocks=False, repo=Repo.FEATURE)
         for command in FEATURE_PUSHES
     ),
+    *(
+        bash("no-main-push", command, blocks=True, repo=Repo.FEATURE, reason=MAIN_PUSH_REASON)
+        for command in GIT_FORM_PUSHES
+    ),
+    bash("no-main-push", "git p", blocks=True, repo=Repo.PUSH_ALIAS, reason=MAIN_PUSH_REASON),
 )
