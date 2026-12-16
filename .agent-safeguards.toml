@@ -8,11 +8,13 @@ protected_paths = [
 fast = ["lint", "tests-fast"]
 full = [
     "lint", "tests-fast", "tests", "skills-lint",
-    "instructions-lint", "gate-change", "pr-evidence", "zizmor",
+    "instructions-lint", "gate-change", "pr-evidence", "zizmor", "private-data",
 ]
 
 [commands]
 lint = "uv run --locked ruff check && uv run --locked ruff format --check && git ls-files -z '*.sh' guards/tests/fixture/hooks/fixture-guard ci/gate | xargs -0 -r uv run --locked shellcheck"
 tests-fast = "uv run --locked pytest -n auto -m 'not timing'"
 tests = "uv run --locked pytest -m timing"
+# CI's check job has no denylist; the private-data-scan job holds it and scans there.
+private-data = 'if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "skipped: the private-data-scan job scans in CI"; else uv run --locked python checks/private-data-scan/check; fi'
 zizmor = "uv run --locked zizmor --offline --persona auditor .github action.yml"
