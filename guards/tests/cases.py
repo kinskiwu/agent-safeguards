@@ -1329,6 +1329,58 @@ TOOL_PLAIN_FILES = (
     "~/.gem/ruby/3.2.0/gems/rake-13.0/lib/rake.rb",
     "tests/fixtures/credentials.toml",
 )
+SETTINGS_WRITE_REASON = (
+    "blocked a repository-settings, collaborator or secret write: the owner changes them"
+)
+GRAPHQL_REPO_MUTATION = (
+    'gh api graphql -f query=\'mutation {{ {name}(input: {{repositoryId: "R"}})'
+    " {{ clientMutationId }} }}'"
+)
+# The owner changes repository settings, collaborators, secrets and variables.
+SETTINGS_WRITES = (
+    "gh secret set FOO",
+    "gh secret set FOO --body x -e prod",
+    "gh -R o/r secret delete FOO",
+    "gh variable set FOO --body x",
+    "gh variable delete FOO",
+    "gh repo delete o/r --yes",
+    "gh repo archive o/r -y",
+    "gh repo unarchive o/r",
+    "gh repo edit --visibility public",
+    "gh repo edit --enable-issues=false",
+    "gh repo rename new-name",
+    "gh api -X DELETE repos/o/r",
+    "gh api -X DELETE https://api.github.com/repos/o/r",
+    "gh api -X PATCH repos/o/r -f private=true",
+    "gh api -X PUT repos/o/r/collaborators/bob",
+    "gh api -X DELETE repos/o/r/collaborators/bob",
+    "gh api repos/o/r/transfer -f new_owner=x",
+    "gh api -X PUT repos/o/r/actions/secrets/FOO -f encrypted_value=x",
+    "gh api -X DELETE repos/o/r/actions/secrets/FOO",
+    "gh api -X PUT repos/o/r/environments/prod/secrets/FOO -f encrypted_value=x",
+    "gh api -X PUT orgs/o/actions/secrets/FOO -f encrypted_value=x",
+    "gh api repos/o/r/actions/variables -f name=X -f value=y",
+    GRAPHQL_REPO_MUTATION.format(name="updateRepository"),
+    GRAPHQL_REPO_MUTATION.format(name="archiveRepository"),
+    GRAPHQL_REPO_MUTATION.format(name="unarchiveRepository"),
+    GRAPHQL_REPO_MUTATION.format(name="updateRepositoryWebCommitSignoffSetting"),
+)
+# Reading settings, secrets' names and variables stays allowed.
+SETTINGS_READS = (
+    "gh secret list",
+    "gh variable list",
+    "gh variable get FOO",
+    "gh repo view",
+    "gh repo clone o/r",
+    "gh repo create o/new --private",
+    "gh api repos/o/r",
+    "gh api repos/o/r/collaborators",
+    "gh api repos/o/r/actions/secrets",
+    "gh api repos/o/r/actions/secrets/public-key",
+    "gh api repos/o/r/actions/variables/X",
+    "gh api repos/o/r/issues -f title=x",
+    'gh api graphql -f query=\'{ repository(owner: "o", name: "r") { name } }\'',
+)
 
 BUILT_IN_CASES = (
     *(
@@ -2237,6 +2289,9 @@ BUILT_IN_CASES = (
     *(Case("no-secret-read", "Glob", {"pattern": path}, True) for path in TOOL_CREDENTIAL_FILES),
     *(Case("no-secret-read", "Read", {"file_path": path}, False) for path in TOOL_PLAIN_FILES),
     secret_case("Read", {"file_path": "~/.vault-token"}, "~/.vault-token"),
+    *(bash("no-main-push", command, blocks=True) for command in SETTINGS_WRITES),
+    *(bash("no-main-push", command, blocks=False) for command in SETTINGS_READS),
+    bash("no-main-push", "gh secret set FOO", blocks=True, reason=SETTINGS_WRITE_REASON),
 )
 
 LEARNED_CASES = (
