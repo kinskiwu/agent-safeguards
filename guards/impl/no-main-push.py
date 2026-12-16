@@ -58,6 +58,16 @@ ENV_CONFIG_VARIABLE = re.compile(r"GIT_CONFIG_(?:COUNT|KEY_[0-9]+|VALUE_[0-9]+)"
 PUSH_CONFIG_SECTIONS = ("remote.", "push.", "branch.")
 # An included file can set any key.
 INCLUDE_SECTIONS = ("include.", "includeif.")
+# A `git config` write to these keys changes what a later push reads.
+PUSH_READ_SECTIONS = (*PUSH_CONFIG_SECTIONS, f"{ALIAS_SECTION}.", *INCLUDE_SECTIONS)
+CONFIG_READ_SUBCOMMANDS = (["get"], ["list"])
+CONFIG_READ_OPTIONS = frozenset(
+    {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "-l", "--list"}
+)
+CONFIG_EDIT_OPTIONS = frozenset({"-e", "--edit"})
+CONFIG_OPTIONS_WITH_VALUE = frozenset(
+    {"-f", "--file", "--blob", "--type", "--default", "--comment", "--value"}
+)
 MAX_ENV_CONFIG = 100
 MCP_BLOCKED_MARKERS = ("branch_protection", "ruleset")
 MCP_BRANCH_TOOLS = frozenset({"push_files", "create_or_update_file", "delete_file"})
@@ -178,7 +188,9 @@ def decide(hook: HookInput, repo: Path) -> str | None:
     branches: list[str | None] = [None]
     if not in_order:
         branches += [target for found in commands for target, _ in switches(found, repo)]
-    config_set = [any(map(sets_git_config, found.argv)) for found in commands]
+    config_set = [
+        any(map(sets_git_config, found.argv)) or writes_push_config(found) for found in commands
+    ]
     for index, found in enumerate(commands):
         hidden = any(config_set[:index]) or any(config_set[index + 1 :])
         lines = (LineState(branch, hidden) for branch in dict.fromkeys(branches))
@@ -201,6 +213,29 @@ def runs_in_order(command: str) -> bool:
 def sets_git_config(word: str) -> bool:
     # `export NAME` and `${NAME:=value}` set it with no `NAME=` word.
     return CONFIG_VARIABLE_PREFIX in word
+
+
+def writes_push_config(command: shellscan.SimpleCommand) -> bool:
+    """Return whether `command` writes git config a push may read."""
+    for call in shellscan.git_calls(command):
+        if call.at is None or call.name != "config":
+            continue
+
+        args = command.argv[call.at + 1 :]
+        words = positional(args, CONFIG_OPTIONS_WITH_VALUE)
+        if words[:1] == ["edit"] or CONFIG_EDIT_OPTIONS.intersection(args):
+            return True
+        # `git config <key>` with one word and no option reads the key.
+        reads = (
+            words[:1] in CONFIG_READ_SUBCOMMANDS
+            or CONFIG_READ_OPTIONS.intersection(args)
+            or (len(words) == 1 and not any(arg.startswith("-") for arg in args))
+        )
+        if not reads and any(
+            shell_builds(word) or word.lower().startswith(PUSH_READ_SECTIONS) for word in words
+        ):
+            return True
+    return False
 
 
 def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> str | None:
@@ -635,9 +670,20 @@ def call_reason(
     if call.name in PUSH_COMMANDS:
         return one_push_reason(command, call.start, call.at, repo, line)
 
+    reasons = (
+        push_reason(found, repo, line, depth - 1)
+        for found in alias_commands(command, call, repo, depth)
+    )
+    return next(filter(None, reasons), None)
+
+
+def alias_commands(
+    command: shellscan.SimpleCommand, call: Subcommand, repo: Path, depth: int
+) -> list[shellscan.SimpleCommand]:
+    """Return the commands a git alias call runs, if it is one."""
     alias = git_alias(command, call, repo)
     if alias is None:
-        return None
+        return []
     if depth == 0:
         raise shellscan.UnreadableCommandError(UNREAD_ALIAS)
     argv = command.argv
@@ -645,18 +691,13 @@ def call_reason(
         if ALIAS_ARGUMENTS.search(alias):
             raise shellscan.UnreadableCommandError(UNREAD_ALIAS)
         script = f"{alias.removeprefix(SHELL_ALIAS_MARK)} {shlex.join(argv[call.at + 1 :])}"
-        found_commands = shellscan.simple_commands(script)
-        reasons = (
-            push_reason(found, repo, line, depth - 1) for found in found_commands if found.argv
-        )
-        return next(filter(None, reasons), None)
+        return [found for found in shellscan.simple_commands(script) if found.argv]
 
     try:
         words = shlex.split(alias)
     except ValueError as error:
         raise shellscan.UnreadableCommandError(UNREAD_ALIAS) from error
-    expanded = command._replace(argv=(*argv[: call.at], *words, *argv[call.at + 1 :]))
-    return push_reason(expanded, repo, line, depth - 1)
+    return [command._replace(argv=(*argv[: call.at], *words, *argv[call.at + 1 :]))]
 
 
 def git_alias(command: shellscan.SimpleCommand, call: Subcommand, repo: Path) -> str | None:
@@ -666,13 +707,20 @@ def git_alias(command: shellscan.SimpleCommand, call: Subcommand, repo: Path) ->
     return values[-1] if values else None
 
 
-def switches(command: shellscan.SimpleCommand, repo: Path) -> Iterator[tuple[str, bool]]:
+def switches(
+    command: shellscan.SimpleCommand, repo: Path, depth: int = ALIAS_DEPTH
+) -> Iterator[tuple[str, bool]]:
     """Yield each branch `command` checks out, and if surely in `repo`.
 
     The branch is "" when the guard cannot tell which it is.
     """
     for call in shellscan.git_calls(command):
-        if call.at is None or call.name not in SWITCH_COMMANDS:
+        if call.at is None or call.name is None:
+            continue
+        if call.name not in SWITCH_COMMANDS:
+            subcommand = Subcommand(call.start, call.at, call.name)
+            for found in alias_commands(command, subcommand, repo, depth):
+                yield from switches(found, repo, depth - 1)
             continue
         target = switch_target(call.name, command.argv[call.at + 1 :], repo)
         if target is not None:
