@@ -1336,7 +1336,7 @@ GRAPHQL_REPO_MUTATION = (
     'gh api graphql -f query=\'mutation {{ {name}(input: {{repositoryId: "R"}})'
     " {{ clientMutationId }} }}'"
 )
-# The owner changes repository settings, collaborators, secrets and variables.
+# The owner changes repo settings, collaborators, secrets and variables.
 SETTINGS_WRITES = (
     "gh secret set FOO",
     "gh secret set FOO --body x -e prod",
@@ -1659,7 +1659,7 @@ BUILT_IN_CASES = (
         blocks=False,
     ),
     bash("no-main-push", "gh api repos/o/r/contents/a.txt", blocks=False),
-    bash("no-main-push", "gh api -X PATCH repos/o/r -f description=x", blocks=False),
+    bash("no-main-push", "gh api -X PATCH repos/o/r -f description=x", blocks=True),
     # origin is o/r with default main, so master is a feature branch.
     *(
         bash("no-main-push", f"gh api {command}", blocks=False)

@@ -12,7 +12,7 @@
 
 Hooks stop these actions before they run. Treat a block as final and take the next step its bullet gives; the block message names what it matched.
 
-- `no-main-push` blocks pushes to the default branch, admin merges, tag pushes, releases, and changes to branch protection, rulesets or the default branch. Push a feature branch and open a PR; the owner tags and releases.
+- `no-main-push` blocks pushes to the default branch, admin merges, tag pushes, releases, and changes to branch protection, rulesets, the default branch, repository settings, collaborators, secrets or variables. Push a feature branch and open a PR; the owner tags and releases; ask the owner for a settings change.
 - `no-secret-read` blocks file, search and shell tools from reading secret files such as `.env`, keys and credential folders. Ask the owner for a value you need.
 - `no-iac-mutation` blocks OpenTofu, Terraform and Terragrunt commands that change state. Run `plan`, `validate` and `fmt`; leave applying, and any `test` without mocked providers, to the owner.
 

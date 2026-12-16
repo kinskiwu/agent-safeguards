@@ -132,6 +132,15 @@ REFS_PATH = re.compile(r"repos/[^/]+/[^/]+/git/refs")
 RELEASES_PATH = re.compile(r"repos/[^/]+/[^/]+/releases(?:/.*)?")
 # generate-notes is a POST that only reads.
 RELEASE_NOTES_SUFFIX = "/generate-notes"
+GRAPHQL_REPO_SETTINGS = ("archiverepository", "unarchiverepository", "updaterepository")
+SETTINGS_WRITE_REASON = (
+    "blocked a repository-settings, collaborator or secret write: the owner changes them"
+)
+# gh subcommands that only read; every other one writes.
+GH_SETTING_READS = {"secret": frozenset({"list"}), "variable": frozenset({"list", "get"})}
+GH_REPO_SETTING_WRITES = frozenset({"delete", "archive", "unarchive", "edit", "rename"})
+# Path segments whose writes change access, secrets or the owner.
+SETTINGS_SEGMENTS = frozenset({"collaborators", "secrets", "variables", "transfer"})
 GRAPHQL_ENDPOINT = "graphql"  # gh moves fields into variables for this exact path
 GHES_GRAPHQL_PATH = f"api/{GRAPHQL_ENDPOINT}"
 GRAPHQL_TOP_LEVEL = frozenset({"query", "operationName"})
@@ -413,6 +422,12 @@ def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path)
             return APPROVAL_REASON
         case ["release", subcommand] if subcommand not in RELEASE_READS:
             return TAG_WRITE_REASON
+        case ["secret" | "variable" as group, subcommand] if (
+            subcommand not in GH_SETTING_READS[group]
+        ):
+            return SETTINGS_WRITE_REASON
+        case ["repo", subcommand] if subcommand in GH_REPO_SETTING_WRITES:
+            return SETTINGS_WRITE_REASON
         case ["alias", "set" | "import"]:
             return "blocked a gh alias, which can hide a command this guard blocks"
         case ["repo", "edit"] if any(option_names(arg) == ["--default-branch"] for arg in args):
@@ -478,6 +493,8 @@ def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str |
         call.reads_input and is_repo_root(path)
     ):
         return "blocked a possible default-branch change: the owner sets it"
+    if is_repo_root(path) or SETTINGS_SEGMENTS & set(path.split("/")):
+        return SETTINGS_WRITE_REASON
     if writes_default_branch(path, call, repo, reaches_origin_host(endpoint, hosts, repo)):
         return "blocked a write to the default branch through the API: open a PR instead"
     return None
@@ -642,6 +659,8 @@ def mutation_reason(
         ref_input = resolve(field.arguments.get("input"), variables)
         name = ref_input.get("name") if isinstance(ref_input, dict) else None
         return TAG_WRITE_REASON if names_tag_ref(name) else None
+    if name.startswith(GRAPHQL_REPO_SETTINGS):
+        return SETTINGS_WRITE_REASON
     if field.name == GRAPHQL_COMMIT:
         commit_input = resolve(field.arguments.get("input"), variables)
         return commit_reason(commit_input, origin_host, repo)
