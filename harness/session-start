@@ -19,14 +19,30 @@ PIN_SETTINGS = Path(".claude/settings.json")
 # the agent's context, so only a bounded release tag is printed.
 RELEASE_TAG = re.compile(r"v?[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
 NOT_A_TAG = f"the repository's {MARKETPLACE} pin is not a release tag"
-UPDATE_ADVICE = (
-    "update the user-scope plugin as README.md's 'Update the machine safeguards' shows."
-)
+UPDATE_DOCS = "docs/machine-safeguards.md#update-the-machine-safeguards"
+# Like the ref, the repo comes from the repository, so only a bounded
+# owner/name is printed.
+MARKETPLACE_REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
+CLAUDE_CONFIG_DIR = '"${CLAUDE_CONFIG_DIR:-$HOME/.claude}"'
 
 
 def advice(harness: str) -> str:
     doctor = f"harness/doctor --harness {harness}" if harness in Harness else "harness/doctor"
+    if harness == Harness.CLAUDE:
+        doctor += f" --config-dir {CLAUDE_CONFIG_DIR}"
     return f"run {doctor} before relying on the guards."
+
+
+def update_advice(repo: object, tag: str) -> str:
+    if not isinstance(repo, str) or not MARKETPLACE_REPO.fullmatch(repo):
+        return f"update the user-scope plugin as {UPDATE_DOCS} shows."
+
+    plugin = f"{MARKETPLACE}@{MARKETPLACE}"
+    return (
+        f"in the kit clone at {tag}, run: claude plugin marketplace remove {MARKETPLACE}"
+        f" --scope user && claude plugin marketplace add '{repo}#{tag}'"
+        f" && claude plugin install {plugin} --scope user; then follow {UPDATE_DOCS}."
+    )
 
 
 def warning(harness: str) -> str | None:
@@ -56,7 +72,7 @@ def dropped_entries(harness: str) -> str | None:
     return f"{hooks} has entries for guards this kit no longer has: {', '.join(dropped)}"
 
 
-def pinned_ref(project: Path) -> object:
+def pinned_source(project: Path) -> dict[str, object] | None:
     settings = project / PIN_SETTINGS
     if not settings.is_file():
         return None
@@ -65,7 +81,7 @@ def pinned_ref(project: Path) -> object:
     if MARKETPLACE not in marketplaces:
         return None
 
-    return marketplaces[MARKETPLACE].get("source", {}).get("ref")
+    return marketplaces[MARKETPLACE].get("source", {})
 
 
 def pin_skew(harness: str, project: Path) -> str | None:
@@ -73,7 +89,11 @@ def pin_skew(harness: str, project: Path) -> str | None:
     if harness != Harness.CLAUDE:
         return None
 
-    pinned = pinned_ref(project)
+    source = pinned_source(project)
+    if source is None:
+        return None
+
+    pinned = source.get("ref")
     if pinned is None:
         return None
     if not isinstance(pinned, str) or not RELEASE_TAG.fullmatch(pinned):
@@ -83,7 +103,7 @@ def pin_skew(harness: str, project: Path) -> str | None:
     if pinned.removeprefix("v") == running.removeprefix("v"):
         return None
     skew = f"this repository pins the kit at {pinned}, but the plugin is {running}"
-    return f"{skew}; {UPDATE_ADVICE}"
+    return f"{skew}; {update_advice(source.get('repo'), pinned)}"
 
 
 def main() -> int:

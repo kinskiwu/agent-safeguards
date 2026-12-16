@@ -19,6 +19,13 @@ CLAUDE_COMMAND = (
 )
 
 
+DOCTOR_ADVICE = {
+    "claude": 'harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"',
+    "codex": "harness/doctor --harness codex",
+    "gemini": "harness/doctor",
+}
+
+
 def prints(version: str) -> str:
     return f"echo '{version}'\necho 'second line'\n"
 
@@ -185,7 +192,7 @@ def test_untested_versions_warn(
 
     assert result.returncode == 0
     assert result.stdout.startswith(f"agent-safeguards: {warning}")
-    advice = f"harness/doctor --harness {harness}" if harness != "gemini" else "harness/doctor"
+    advice = DOCTOR_ADVICE[harness]
     assert result.stdout.rstrip().endswith(f"run {advice} before relying on the guards.")
 
 
@@ -217,14 +224,24 @@ def still_running(pid: int) -> bool:
 
 
 KIT_VERSION = (KIT_ROOT / "VERSION").read_text().strip()
-UPDATE_ADVICE = (
-    "update the user-scope plugin as README.md's 'Update the machine safeguards' shows."
-)
+DOCS = "docs/machine-safeguards.md#update-the-machine-safeguards"
+NO_REPO_ADVICE = f"update the user-scope plugin as {DOCS} shows."
+
+
+def update_advice(repo: str, tag: str) -> str:
+    return (
+        f"in the kit clone at {tag}, run: claude plugin marketplace remove agent-safeguards"
+        f" --scope user && claude plugin marketplace add '{repo}#{tag}'"
+        " && claude plugin install agent-safeguards@agent-safeguards --scope user;"
+        f" then follow {DOCS}."
+    )
+
+
 NOT_A_TAG = "agent-safeguards: the repository's agent-safeguards pin is not a release tag\n"
 
 
-def pin_settings(ref: object) -> str:
-    source = {"source": "github", "repo": "OWNER/agent-safeguards", "ref": ref}
+def pin_settings(ref: object, repo: object = "OWNER/agent-safeguards") -> str:
+    source = {"source": "github", "repo": repo, "ref": ref}
     return json.dumps({"extraKnownMarketplaces": {"agent-safeguards": {"source": source}}})
 
 
@@ -245,8 +262,18 @@ def test_a_plugin_off_the_repo_pin_warns(tmp_path: Path) -> None:
     assert (result.returncode, result.stdout, result.stderr) == (
         0,
         f"agent-safeguards: this repository pins the kit at v99.0.0, but the plugin"
-        f" is {KIT_VERSION}; {UPDATE_ADVICE}\n",
+        f" is {KIT_VERSION}; {update_advice('OWNER/agent-safeguards', 'v99.0.0')}\n",
         "",
+    )
+
+
+@pytest.mark.parametrize("repo", [None, 7, "not a repo", "o/n'; touch x; '", "a/b/c", "x" * 500])
+def test_a_pin_without_a_usable_repo_points_at_the_docs(tmp_path: Path, repo: object) -> None:
+    result = start_in_repo(tmp_path, "claude", pin_settings("v99.0.0", repo))
+
+    assert result.stdout == (
+        f"agent-safeguards: this repository pins the kit at v99.0.0, but the plugin"
+        f" is {KIT_VERSION}; {NO_REPO_ADVICE}\n"
     )
 
 
