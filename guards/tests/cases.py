@@ -1204,29 +1204,29 @@ SECRET_FOLDER_NEIGHBOURS = (
 )
 TAG_WRITE_REASON = "blocked a tag or release write: the owner tags and releases"
 CREATE_REF = (
-    "gh api graphql -f query='mutation {{ createRef(input: {{repositoryId: \"R\","
-    " name: {name}, oid: \"a\"}}) {{ clientMutationId }} }}'{fields}"
+    'gh api graphql -f query=\'mutation {{ createRef(input: {{repositoryId: "R",'
+    ' name: {name}, oid: "a"}}) {{ clientMutationId }} }}\'{fields}'
 )
 # The owner tags and releases; each of these writes a tag or a release.
 TAG_WRITES = (
-    ("git push --tags", Repo.PLAIN),
-    ("git push origin --tags", Repo.PLAIN),
-    ("git push --ta origin", Repo.PLAIN),
-    ("git push --follow-tags", Repo.PLAIN),
-    ("git push origin agent/fix --follow-tags", Repo.PLAIN),
+    ("git push --tags", Repo.FEATURE),
+    ("git push origin --tags", Repo.FEATURE),
+    ("git push --ta origin", Repo.FEATURE),
+    ("git push --follow-tags", Repo.FEATURE),
+    ("git push origin agent/fix --follow-tags", Repo.FEATURE),
     ("git push origin v1", Repo.TAGGED),
     ("git push origin HEAD:v1", Repo.TAGGED),
     ("git push origin --delete v1", Repo.TAGGED),
-    ("git push origin refs/tags/v1", Repo.PLAIN),
-    ("git push origin HEAD:refs/tags/v1", Repo.PLAIN),
-    ("git push origin +HEAD:refs/tags/v1", Repo.PLAIN),
-    ("git push origin :refs/tags/v1", Repo.PLAIN),
-    ("git push origin tags/v1", Repo.PLAIN),
-    ("git push origin tag v1", Repo.PLAIN),
-    ("git -c push.followTags=true push origin agent/fix", Repo.PLAIN),
-    ("git -c push.followTags push origin HEAD:agent/fix", Repo.PLAIN),
-    ("export GIT_CONFIG_COUNT=1; git push origin HEAD:agent/fix", Repo.PLAIN),
-    ("git send-pack git@github.com:o/r.git refs/tags/v1", Repo.PLAIN),
+    ("git push origin refs/tags/v1", Repo.FEATURE),
+    ("git push origin HEAD:refs/tags/v1", Repo.FEATURE),
+    ("git push origin +HEAD:refs/tags/v1", Repo.FEATURE),
+    ("git push origin :refs/tags/v1", Repo.FEATURE),
+    ("git push origin tags/v1", Repo.FEATURE),
+    ("git push origin tag v1", Repo.FEATURE),
+    ("git -c push.followTags=true push origin agent/fix", Repo.FEATURE),
+    ("git -c push.followTags push origin HEAD:agent/fix", Repo.FEATURE),
+    ("export GIT_CONFIG_COUNT=1; git push origin HEAD:agent/fix", Repo.FEATURE),
+    ("git send-pack git@github.com:o/r.git refs/tags/v1", Repo.FEATURE),
     ("gh release create v1", Repo.PLAIN),
     ("gh -R o/r release create v1 --draft", Repo.PLAIN),
     ("gh release edit v1 --draft=false", Repo.PLAIN),
@@ -1259,11 +1259,11 @@ TAG_READS = (
     ("git fetch origin tag v1", Repo.PLAIN),
     ("git tag -l", Repo.PLAIN),
     ("git push origin agent/fix", Repo.TAGGED),
-    ("git push origin v1", Repo.PLAIN),
-    ("git push --no-follow-tags origin HEAD:agent/fix", Repo.PLAIN),
-    ("git -c push.followTags=false push origin agent/fix", Repo.PLAIN),
-    ("git -c push.followTags=true push --no-follow-tags origin agent/fix", Repo.PLAIN),
-    ("git push origin agent/tags/x", Repo.PLAIN),
+    ("git push origin v1", Repo.FEATURE),
+    ("git push --no-follow-tags origin HEAD:agent/fix", Repo.FEATURE),
+    ("git -c push.followTags=false push origin agent/fix", Repo.FEATURE),
+    ("git -c push.followTags=true push --no-follow-tags origin agent/fix", Repo.FEATURE),
+    ("git push origin agent/tags/x", Repo.FEATURE),
     ("gh release list", Repo.PLAIN),
     ("gh release view v1", Repo.PLAIN),
     ("gh release download v1", Repo.PLAIN),
@@ -2156,7 +2156,9 @@ BUILT_IN_CASES = (
     ),
     *(bash("no-main-push", command, blocks=True, repo=repo) for command, repo in TAG_WRITES),
     *(bash("no-main-push", command, blocks=False, repo=repo) for command, repo in TAG_READS),
-    bash("no-main-push", "git push --tags", blocks=True, reason=TAG_WRITE_REASON),
+    bash(
+        "no-main-push", "git push --tags", blocks=True, repo=Repo.FEATURE, reason=TAG_WRITE_REASON
+    ),
 )
 
 LEARNED_CASES = (

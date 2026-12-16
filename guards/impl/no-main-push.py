@@ -104,6 +104,24 @@ AUTO_MERGE_REASON = (
     "blocked arming auto-merge: an agent does not use --auto;"
     " it merges with plain gh pr merge --rebase once the checks pass"
 )
+GRAPHQL_CREATE_REF = "createRef"
+TAG_WRITE_REASON = "blocked a tag or release write: the owner tags and releases"
+TAG_PUSH_OPTIONS = ("--tags", "--follow-tags")
+NO_FOLLOW_TAGS = "--no-follow-tags"
+FOLLOW_TAGS_KEY = "push.followtags"
+# git reads `tags/v1` as refs/tags/v1, and `tag v1` as that refspec.
+TAG_REF_PREFIXES = ("refs/tags/", "tags/")
+TAG_KEYWORD = "tag"
+HIDDEN_TAG_CONFIG_REASON = (
+    "blocked a push under git config the guard cannot read, which may push tags:"
+    " add --no-follow-tags"
+)
+RELEASE_READS = frozenset({"list", "view", "download", "verify", "verify-asset"})
+TAG_REFS_PATH = "/git/refs/tags"
+REFS_PATH = re.compile(r"repos/[^/]+/[^/]+/git/refs")
+RELEASES_PATH = re.compile(r"repos/[^/]+/[^/]+/releases(?:/.*)?")
+# generate-notes is a POST that only reads.
+RELEASE_NOTES_SUFFIX = "/generate-notes"
 GRAPHQL_ENDPOINT = "graphql"  # gh moves fields into variables for this exact path
 GHES_GRAPHQL_PATH = f"api/{GRAPHQL_ENDPOINT}"
 GRAPHQL_TOP_LEVEL = frozenset({"query", "operationName"})
@@ -341,6 +359,8 @@ def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path)
             return AUTO_MERGE_REASON
         case ["pr", "review"] if any(APPROVE_OPTIONS & set(option_names(arg)) for arg in args):
             return APPROVAL_REASON
+        case ["release", subcommand] if subcommand not in RELEASE_READS:
+            return TAG_WRITE_REASON
         case ["alias", "set" | "import"]:
             return "blocked a gh alias, which can hide a command this guard blocks"
         case ["repo", "edit"] if any(option_names(arg) == ["--default-branch"] for arg in args):
@@ -400,6 +420,8 @@ def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str |
         return APPROVAL_REASON
     if any(marker in path for marker in REST_BLOCKED):
         return "blocked a branch-protection or ruleset write: the owner sets them"
+    if writes_tag(path, call):
+        return TAG_WRITE_REASON
     if any(field.key == "default_branch" for field in call.fields) or (
         call.reads_input and is_repo_root(path)
     ):
@@ -485,6 +507,28 @@ def is_repo_root(path: str) -> bool:
     return len(parts) == 3 and parts[0] == "repos"
 
 
+def writes_tag(path: str, call: ApiCall) -> bool:
+    if TAG_REFS_PATH in path:
+        return True
+    if RELEASES_PATH.fullmatch(path):
+        return not path.endswith(RELEASE_NOTES_SUFFIX)
+    if not REFS_PATH.fullmatch(path):
+        return False
+
+    refs = [field_value(field) for field in call.fields if field.key == "ref"]
+    # With --input, gh sends fields as query parameters, not the body.
+    if call.reads_input or not refs:
+        return True
+    return names_tag_ref(refs[-1])
+
+
+def names_tag_ref(ref: object) -> bool:
+    """Return whether `ref` names a tag, or the guard cannot read it."""
+    return (
+        not isinstance(ref, str) or shell_builds(ref) or ref.lower().startswith(TAG_REF_PREFIXES)
+    )
+
+
 def writes_default_branch(path: str, call: ApiCall, repo: Path, origin_host: bool) -> bool:
     parts = path.split("/")
     # On another host, owner/repo names another repo.
@@ -542,6 +586,10 @@ def mutation_reason(
         resolve(field.arguments.get("input"), variables)
     ):
         return APPROVAL_REASON
+    if field.name == GRAPHQL_CREATE_REF:
+        ref_input = resolve(field.arguments.get("input"), variables)
+        name = ref_input.get("name") if isinstance(ref_input, dict) else None
+        return TAG_WRITE_REASON if names_tag_ref(name) else None
     if field.name == GRAPHQL_COMMIT:
         commit_input = resolve(field.arguments.get("input"), variables)
         return commit_reason(commit_input, origin_host, repo)
@@ -955,13 +1003,42 @@ def one_push_reason(
             default = target if target in protected else protected[0]
             return f"blocked a push that can reach the default branch {default}: open a PR instead"
 
+    refspecs = [*words[1:], *config.get(f"remote.{remote}.push", ())]
+    if pushes_tags(args, refspecs, config, target_repo):
+        return TAG_WRITE_REASON
     if hides_destination(command, at, words, args):
         return UNKNOWN_TARGET_REASON
+    if not (line.hidden_config or hides_config(argv, start, at)):
+        return None
     # remote.<name>.push maps a push with no destination.
-    maps_through_config = not words[1:] or any(":" not in refspec for refspec in words[1:])
-    if maps_through_config and (line.hidden_config or hides_config(argv, start, at)):
+    if not words[1:] or any(":" not in refspec for refspec in words[1:]):
         return UNKNOWN_TARGET_REASON
-    return None
+    # push.followTags adds tags to any push.
+    return None if NO_FOLLOW_TAGS in args else HIDDEN_TAG_CONFIG_REASON
+
+
+def pushes_tags(
+    args: Iterable[str], refspecs: Iterable[str], config: Mapping[str, list[str]], repo: Path
+) -> bool:
+    if any(long_option(arg, TAG_PUSH_OPTIONS) for arg in args):
+        return True
+    if any(refspec == TAG_KEYWORD or names_tag(refspec, repo) for refspec in refspecs):
+        return True
+    follows = config.get(FOLLOW_TAGS_KEY, ["false"])[-1].lower() not in FALSE_VALUES
+    return follows and NO_FOLLOW_TAGS not in args
+
+
+def names_tag(refspec: str, repo: Path) -> bool:
+    """Return whether either side of `refspec` names a tag."""
+    sides = [side for side in refspec.lstrip("+").split(":") if side]
+    if any(side.lower().startswith(TAG_REF_PREFIXES) for side in sides):
+        return True
+    # git resolves a short name to a tag before a branch.
+    return any(
+        git_output(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{side}")
+        for side in sides
+        if side not in ("HEAD", "@")
+    )
 
 
 def hides_destination(
