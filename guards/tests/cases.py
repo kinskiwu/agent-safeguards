@@ -1179,14 +1179,14 @@ SECRET_FOLDER_DETOURS = (
     "builtin cd ~/.config && cat gcloud/credentials.db",
     "command cd ~/.config && cat gcloud/credentials.db",
     "env -C ~/.config cat gcloud/credentials.db",
-    "env --chdir=/Users/a/.config cat gcloud/credentials.db",
+    "env --chdir=/opt/a/.config cat gcloud/credentials.db",
     "sudo -D ~/.config cat gcloud/credentials.db",
-    "env -C/Users/a/.config cat gcloud/credentials.db",
-    "env -iC /Users/a/.config cat gcloud/credentials.db",
-    "env --ch=/Users/a/.config cat gcloud/credentials.db",
-    "env --c /Users/a/.config cat gcloud/credentials.db",
-    "sudo -D/Users/a/.config cat gcloud/credentials.db",
-    "sudo -nD /Users/a/.config cat gcloud/credentials.db",
+    "env -C/opt/a/.config cat gcloud/credentials.db",
+    "env -iC /opt/a/.config cat gcloud/credentials.db",
+    "env --ch=/opt/a/.config cat gcloud/credentials.db",
+    "env --c /opt/a/.config cat gcloud/credentials.db",
+    "sudo -D/opt/a/.config cat gcloud/credentials.db",
+    "sudo -nD /opt/a/.config cat gcloud/credentials.db",
     "CDPATH=~/.config cd gcloud && cat credentials.db",
     "export CDPATH=/tmp:~/.config; cd gcloud; cat credentials.db",
     # Past the cap on folder changes the guard cannot judge in time.
@@ -2077,8 +2077,8 @@ BUILT_IN_CASES = (
     *(bash("no-secret-read", command, blocks=False) for command in SECRET_FOLDER_NEIGHBOURS),
     secret_case(
         "Read",
-        {"file_path": "/Users/a/.config/x/../gcloud/credentials.db"},
-        "/Users/a/.config/gcloud/credentials.db",
+        {"file_path": "/opt/a/.config/x/../gcloud/credentials.db"},
+        "/opt/a/.config/gcloud/credentials.db",
     ),
 )
 
