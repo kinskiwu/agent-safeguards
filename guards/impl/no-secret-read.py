@@ -73,6 +73,8 @@ INTERPRETER = re.compile(r"(?:python|node|ruby|perl|php|deno|bun)[0-9.]*")
 # perl opens `<.env` to read `.env`.
 OPEN_MODES = "<>+|& "
 DIRECTORY_CHANGERS = frozenset({"cd", "pushd"})
+LONG_CHDIR = "--chdir"
+CHDIR_OPTIONS = {"env": ("-C", LONG_CHDIR), "sudo": ("-D", LONG_CHDIR)}
 HOME = "~"
 PREVIOUS_DIRECTORY = "-"
 # Listing more names than this to expand one glob costs too much time.
@@ -100,24 +102,46 @@ def decide(hook: HookInput, repo: Path) -> str | None:
 
 def cd_prefixes(command: str) -> list[str]:
     """Return each folder a cd may move to, as the command names it."""
+    current: str | None = None
     prefixes: list[str] = []
     for argv in shellscan.shell_commands(command):
-        at = shellscan.command_index(argv)
-        if at is None or shellscan.command_name(argv[at]) not in DIRECTORY_CHANGERS:
-            continue
+        for target in directory_changes(argv):
+            if shell_builds(target):
+                continue
+            # shortcut: every cd is taken to carry over, so a cd run
+            # only in a subshell can hide a later relative cd; track
+            # subshells if a miss shows one.
+            rooted = current is None or is_rooted(target)
+            current = posixpath.normpath(target if rooted else posixpath.join(current, target))
+            prefixes += [current, posixpath.normpath(target)]
+    return list(dict.fromkeys(prefixes))
 
-        targets = [arg for arg in argv[at + 1 :] if not arg.startswith("-")]
-        target = targets[0] if targets else HOME
-        # shortcut: a cd to a folder the shell builds is skipped, until
-        # a miss shows an agent reaching a secret folder that way.
-        if shell_builds(target):
-            continue
-        # A subshell's cd may not carry over, so keep the bare target.
-        joined = (
-            [] if is_rooted(target) else [posixpath.join(prefix, target) for prefix in prefixes]
-        )
-        prefixes += [posixpath.normpath(path) for path in (*joined, target)]
-    return prefixes
+
+def directory_changes(argv: tuple[str, ...]) -> list[str]:
+    """Return the folders `argv` moves to, as in `builtin cd x`."""
+    targets: list[str] = []
+    while (at := shellscan.command_index(argv)) is not None:
+        name, rest = shellscan.command_name(argv[at]), argv[at + 1 :]
+        if name in DIRECTORY_CHANGERS:
+            words = [arg for arg in rest if not arg.startswith("-")]
+            return [*targets, words[0] if words else HOME]
+        if name not in shellscan.RUNNERS:
+            break
+
+        argv = shellscan.wrapped_command(name, rest)
+        targets += chdir_values(rest[: len(rest) - len(argv)], CHDIR_OPTIONS.get(name, ()))
+    return targets
+
+
+def chdir_values(options: tuple[str, ...], names: tuple[str, ...]) -> list[str]:
+    """Return the folders options such as `env -C x` move to."""
+    values = []
+    for at, option in enumerate(options):
+        if option in names and at + 1 < len(options):
+            values.append(options[at + 1])
+        elif option.startswith(f"{LONG_CHDIR}="):
+            values.append(option.partition("=")[2])
+    return values
 
 
 def judged_paths(name: str, prefixes: list[str]) -> list[str]:
