@@ -111,5 +111,5 @@ allowed_names = [".env*.example", ".env*.sample", ".env*.template"]
 # A path such as `.chef/credentials` names one file inside a folder.
 secret_folders = [
     ".aws", ".gnupg", ".config/gcloud", ".kube", ".docker",
-    ".config/git/credentials", ".chef/credentials",
+    "git/credentials", ".chef/credentials",
 ]
