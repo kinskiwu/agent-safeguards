@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check that a pull request fills in the kit's PR template."""
 
+import argparse
 import json
 import os
 import sys
@@ -40,7 +41,19 @@ def findings(event_path: str | None) -> Iterator[str]:
     if issue is None:
         yield "the title does not end in (#<issue>)"
 
-    lines = pull.body.splitlines()
+    yield from body_findings(pull.body, issue)
+
+    if pull.assignees != (pull.author,):
+        yield "the assignees are not exactly the author"
+
+
+def body_file_findings(body_file: Path) -> Iterator[str]:
+    # A body file has no title to match its Closes line against.
+    yield from body_findings(body_file.read_text(), issue=None)
+
+
+def body_findings(body: str, issue: str | None) -> Iterator[str]:
+    lines = body.splitlines()
     for label in LABELS:
         words = labelled_words(lines, f"**{label}:**")
         if not 1 <= len(words) <= WORD_LIMIT:
@@ -54,9 +67,6 @@ def findings(event_path: str | None) -> Iterator[str]:
     last = boxes[-1].partition("] ")[2].strip() if boxes else ""
     if issue is not None and last != f"Closes #{issue}":
         yield f"the last checkbox is not Closes #{issue}"
-
-    if pull.assignees != (pull.author,):
-        yield "the assignees are not exactly the author"
 
 
 def labelled_words(lines: list[str], marker: str) -> list[str]:
@@ -87,9 +97,20 @@ def pull_request(event_path: str | None) -> PullRequest:
     )
 
 
-if __name__ == "__main__":
-    sys.exit(
-        report.run_check(
-            NAME, lambda: findings(os.environ.get(EVENT_VARIABLE)), sys.stdout, time.monotonic
-        )
+def main(argv: list[str], event_path: str | None) -> int:
+    parser = argparse.ArgumentParser(prog=NAME)
+    parser.add_argument(
+        "--body-file", type=Path, help="judge this PR body file instead of the PR event"
     )
+    body_file = parser.parse_args(argv).body_file
+
+    def find() -> Iterator[str]:
+        if body_file is None:
+            return findings(event_path)
+        return body_file_findings(body_file)
+
+    return report.run_check(NAME, find, sys.stdout, time.monotonic)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], os.environ.get(EVENT_VARIABLE)))
