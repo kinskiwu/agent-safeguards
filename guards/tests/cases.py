@@ -1070,6 +1070,9 @@ GIT_FORM_PUSHES = (
     "git -c alias.co='!git checkout' co main && git push origin HEAD",
     "git -c alias.co=checkout -c alias.c2=co c2 main && git push origin HEAD",
     "git -c alias.sw='switch -c' sw main; git push origin HEAD",
+)
+# A git config write in the same line may map a push to main.
+CONFIG_WRITE_PUSHES = (
     "git config remote.origin.push HEAD:refs/heads/main && git push origin",
     "git config set remote.origin.push HEAD:refs/heads/main && git push origin",
     "git config --add Remote.origin.push HEAD:main; git push origin",
@@ -1934,6 +1937,10 @@ BUILT_IN_CASES = (
     *(
         bash("no-main-push", command, blocks=True, repo=Repo.FEATURE, reason=MAIN_PUSH_REASON)
         for command in GIT_FORM_PUSHES
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, repo=Repo.FEATURE)
+        for command in CONFIG_WRITE_PUSHES
     ),
     bash("no-main-push", "git p", blocks=True, repo=Repo.PUSH_ALIAS, reason=MAIN_PUSH_REASON),
     *(
