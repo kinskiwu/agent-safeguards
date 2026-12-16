@@ -1382,6 +1382,11 @@ SETTINGS_WRITES = (
     GRAPHQL_REPO_MUTATION.format(name="archiveRepository"),
     GRAPHQL_REPO_MUTATION.format(name="unarchiveRepository"),
     GRAPHQL_REPO_MUTATION.format(name="updateRepositoryWebCommitSignoffSetting"),
+    "gh api -X PATCH repos/$R -f a=b",
+    "R=o/r; gh api -X DELETE repos/$R",
+    "gh api -X DELETE repos/o/$(echo r)",
+    "gh api -X DELETE repos/o/r/$P",
+    "gh api -X PUT repositories/$ID/collaborators/bob",
 )
 # Reading settings, secrets' names and variables stays allowed.
 SETTINGS_READS = (
@@ -1399,6 +1404,8 @@ SETTINGS_READS = (
     "gh api repos/o/r/actions/secrets/public-key",
     "gh api repos/o/r/actions/variables/X",
     "gh api repos/o/r/issues -f title=x",
+    "gh api repos/$R",
+    "gh api repos/o/r/issues -f title=$T",
     "gh api -X PUT repos/o/r/contents/docs/secrets/a.md -f branch=agent/fix -f content=eA==",
     "gh api -X DELETE repos/o/r/git/refs/heads/transfer",
     'gh api graphql -f query=\'{ repository(owner: "o", name: "r") { name } }\'',
