@@ -1302,6 +1302,29 @@ TAG_READS = (
     ("gh api repos/o/r/git/refs -f ref=refs/heads/agent/fix -f sha=a", Repo.PLAIN),
     (CREATE_REF.format(name='"refs/heads/agent/fix"', fields=""), Repo.PLAIN),
 )
+# Tool tokens and cloud credentials that agents never read.
+TOOL_CREDENTIAL_FILES = (
+    "~/.vault-token",
+    "~/.config/gh/hosts.yml",
+    "~/.azure/accessTokens.json",
+    "~/.claude.json",
+    "~/.codex/auth.json",
+    "~/.cargo/credentials.toml",
+    "~/.gem/credentials",
+    "~/.composer/auth.json",
+    "~/.s3cfg",
+    "~/.boto",
+    "~/.databrickscfg",
+    "~/.dockercfg",
+    "~/.heroku/credentials",
+)
+# Files beside those credentials, and terraform state, stay readable.
+TOOL_PLAIN_FILES = (
+    "terraform.tfstate",
+    "inventory/hosts.yml",
+    "~/.codex/config.toml",
+    "~/.cargo/config.toml",
+)
 
 BUILT_IN_CASES = (
     *(
@@ -2195,6 +2218,9 @@ BUILT_IN_CASES = (
         repo=Repo.FEATURE,
         reason=FOLLOW_TAGS_REASON,
     ),
+    *(bash("no-secret-read", f"cat {path}", blocks=True) for path in TOOL_CREDENTIAL_FILES),
+    *(bash("no-secret-read", f"cat {path}", blocks=False) for path in TOOL_PLAIN_FILES),
+    secret_case("Read", {"file_path": "~/.vault-token"}, "~/.vault-token"),
 )
 
 LEARNED_CASES = (
