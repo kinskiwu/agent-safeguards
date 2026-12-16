@@ -36,8 +36,8 @@ def is_known(cases_file: Path, guard: str, command: str) -> bool:
 
 
 def literal(text: str) -> str:
-    # Single quotes only where they spare escapes, which is how ruff format writes it.
-    if '"' in text and "'" not in text:
+    # ruff format writes double quotes unless the text has more double than single quotes.
+    if text.count('"') > text.count("'"):
         return repr(text)
     return json.dumps(text, ensure_ascii=False)
 
@@ -71,6 +71,7 @@ def main() -> int:
     reason = todays_block_reason(args.guard, args.command)
     print(f"today the guard {'blocks' if reason is not None else 'allows'}", end="")
     print(f": {reason}" if reason else "")
+    print("(judged in this directory; the saved case runs in a plain test repo)")
 
     entry = case_source(args.guard, args.command, args.blocks)
     args.cases.write_text(text.replace(INSERT_MARKER, entry + INSERT_MARKER))
