@@ -80,6 +80,43 @@ def test_skips_events_it_does_not_judge(
     assert result.stdout.rstrip().endswith(f"skipped: {reason}")
 
 
+@pytest.mark.parametrize(
+    ("body", "verdict", "detail", "expected"),
+    [
+        pytest.param(BODY, "PASS", "", [], id="filled"),
+        pytest.param(
+            BODY.replace("**What:** ", f"**What:** {'word ' * 20}"),
+            "FAIL",
+            "1 finding",
+            ["**What:** must be 1-20 words, not 27"],
+            id="long-what",
+        ),
+        pytest.param(None, "FAIL", "error: FileNotFoundError", [], id="missing-file"),
+    ],
+)
+def test_body_file(
+    tmp_path: Path, body: str | None, verdict: str, detail: str, expected: list[str]
+) -> None:
+    body_file = tmp_path / "body.md"
+    if body is not None:
+        body_file.write_text(body)
+    # The flag judges the file, never the event's own body.
+    event = event_file(tmp_path, {"pull_request": pull_request(body="")})
+
+    result = run_script(
+        CHECK,
+        "--body-file",
+        str(body_file),
+        cwd=tmp_path,
+        env={"PATH": os.environ["PATH"], "GITHUB_EVENT_PATH": str(event)},
+    )
+
+    first, *rest = result.stdout.splitlines()
+    assert (result.returncode, first.split()[1]) == (verdict == "FAIL", verdict), result.stdout
+    assert detail in first
+    assert [line.strip() for line in rest] == expected
+
+
 def findings(tmp_path: Path, pull: dict[str, object]) -> list[str]:
     event = event_file(tmp_path, {"pull_request": pull})
     return list(load_script(CHECK).findings(str(event)))
