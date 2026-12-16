@@ -137,7 +137,10 @@ SETTINGS_WRITE_REASON = (
     "blocked a repository-settings, collaborator or secret write: the owner changes them"
 )
 # gh subcommands that only read; every other one writes.
-GH_SETTING_READS = {"secret": frozenset({"list"}), "variable": frozenset({"list", "get"})}
+GH_SETTING_READS = {
+    "secret": frozenset({"list", "ls"}),
+    "variable": frozenset({"list", "ls", "get"}),
+}
 GH_REPO_SETTING_WRITES = frozenset({"delete", "archive", "unarchive", "edit", "rename"})
 # Path segments whose writes change access, secrets or the owner.
 SETTINGS_SEGMENTS = frozenset({"collaborators", "secrets", "variables", "transfer"})

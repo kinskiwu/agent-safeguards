@@ -1341,6 +1341,8 @@ SETTINGS_WRITES = (
     "gh secret set FOO",
     "gh secret set FOO --body x -e prod",
     "gh -R o/r secret delete FOO",
+    "gh secret remove FOO",
+    "gh variable remove FOO",
     "gh variable set FOO --body x",
     "gh variable delete FOO",
     "gh repo delete o/r --yes",
@@ -1369,6 +1371,8 @@ SETTINGS_WRITES = (
 SETTINGS_READS = (
     "gh secret list",
     "gh variable list",
+    "gh secret ls",
+    "gh variable ls",
     "gh variable get FOO",
     "gh repo view",
     "gh repo clone o/r",
