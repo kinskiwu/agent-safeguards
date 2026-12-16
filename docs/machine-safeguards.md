@@ -54,7 +54,7 @@ guards/learn-case <guard> '<command text>' --blocks   # a miss: the guard should
 guards/learn-case <guard> '<command text>' --allows   # a false block: the guard should allow it
 ```
 
-The command runs the guard on the text and prints today's decision. It then appends a `bash(...)` case to `LEARNED_CASES` in [`guards/tests/cases.py`](../guards/tests/cases.py). It refuses an unknown guard and a guard and command that already have a case.
+The command runs the guard on the text in the current directory and prints today's decision. The saved case runs in a plain test repo, so a `no-main-push` decision that depends on your repo's config can differ. It then appends a `bash(...)` case to `LEARNED_CASES` in [`guards/tests/cases.py`](../guards/tests/cases.py). It refuses an unknown guard and a guard and command that already have a case.
 
 `just test` now fails on that case until the guard decides the other way. Commit the failing case first, then the fix. A guard fix goes in a pull request of its own. Keep the case afterwards, because a known-bad case is never deleted.
 
