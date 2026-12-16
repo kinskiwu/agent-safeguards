@@ -53,23 +53,35 @@ BRACE_GROUP = re.compile(r"\{([^{}]*,[^{}]*)\}")
 GLOB_CHARACTERS = frozenset("*?[")
 MAX_NAMES = 1000
 INTERPRETER = re.compile(r"(?:python|node|ruby|perl|php|deno|bun)[0-9.]*")
-# The option after which each interpreter takes code: python -c, node -e
-# and --eval, ruby and perl -e and -E, php -r.
-CODE_OPTIONS = frozenset({"-c", "-e", "-E", "--eval", "-r"})
+# perl opens `<.env` to read `.env`.
+OPEN_MODES = "<>+|& "
+DIRECTORY_CHANGERS = frozenset({"cd", "pushd"})
 STRING_LITERAL = re.compile(r"""(['"])(.*?)\1""")
 
 
 def decide(hook: HookInput, repo: Path) -> str | None:
     rules = defaults.load().no_secret_read
 
+    # After a `cd` the guard cannot tell which folder a glob lists.
+    glob_root = None if changes_directory(hook.command) else repo
     for candidate in candidates(hook):
-        for name in expanded_names(candidate, repo):
+        for name in expanded_names(candidate, glob_root, rules):
             if is_secret(name, rules):
                 return f"blocked {shown_name(name, rules)}: {WHY}"
     return None
 
 
-def expanded_names(candidate: str, repo: Path) -> list[str]:
+def changes_directory(command: str) -> bool:
+    return any(
+        shellscan.command_name(argv[at]) in DIRECTORY_CHANGERS
+        for argv in shellscan.shell_commands(command)
+        if (at := shellscan.command_index(argv)) is not None
+    )
+
+
+def expanded_names(
+    candidate: str, glob_root: Path | None, rules: NoSecretReadDefaults
+) -> list[str]:
     """Return `candidate` and the names the shell or a tool reads."""
     # curl and gh read the file named after `@`, as in `-d@.env`.
     names = (
@@ -78,7 +90,8 @@ def expanded_names(candidate: str, repo: Path) -> list[str]:
         else [candidate]
     )
     variants = [variant for name in names for variant in brace_variants(name)]
-    return [*variants, *(found for variant in variants for found in glob_matches(variant, repo))]
+    globbed = (found for variant in variants for found in glob_matches(variant, glob_root, rules))
+    return [*variants, *globbed]
 
 
 def brace_variants(word: str) -> list[str]:
@@ -91,11 +104,33 @@ def brace_variants(word: str) -> list[str]:
     return list(islice(chain.from_iterable(variants), MAX_NAMES))
 
 
-def glob_matches(pattern: str, repo: Path) -> list[str]:
+def glob_matches(pattern: str, glob_root: Path | None, rules: NoSecretReadDefaults) -> list[str]:
     # The shell passes a glob that matches nothing on unchanged.
     if not GLOB_CHARACTERS & set(pattern):
         return []
-    return list(islice(glob.iglob(os.path.expanduser(pattern), root_dir=repo), MAX_NAMES))
+    # Listing one known folder is cheap; walking globbed folders or the
+    # whole disk is not, so those are judged by name alone.
+    folder, _, name = pattern.rpartition("/")
+    if (
+        glob_root is None
+        or os.path.isabs(os.path.expanduser(pattern))
+        or GLOB_CHARACTERS & set(folder)
+    ):
+        return secrets_named_by(name, rules)
+    return list(islice(glob.iglob(pattern, root_dir=glob_root), MAX_NAMES))
+
+
+def secrets_named_by(name_glob: str, rules: NoSecretReadDefaults) -> list[str]:
+    """Return the secret names a file-name glob could match."""
+    pattern = name_glob.lower()
+    # A rule such as `.env*` stands for `.env` too, and the shell's `*`
+    # and `?` do not match a leading dot.
+    return [
+        secret
+        for secret in rules.secret_names
+        if (fnmatchcase(secret, pattern) or fnmatchcase(secret.replace("*", ""), pattern))
+        and (pattern.startswith(".") or not secret.startswith("."))
+    ]
 
 
 def shown_name(name: str, rules: NoSecretReadDefaults) -> str:
@@ -126,9 +161,9 @@ def interpreter_literals(command: str) -> list[str]:
     """Return string literals in code that `python -c` and kin run."""
     literals = []
     for argv in shellscan.shell_commands(command):
-        for at, word in enumerate(argv[:-1]):
-            if word in CODE_OPTIONS and any(map(is_interpreter, argv[:at])):
-                literals += [found[2] for found in STRING_LITERAL.finditer(argv[at + 1])]
+        at = next((at for at, word in enumerate(argv) if is_interpreter(word)), None)
+        for word in argv[at + 1 :] if at is not None else ():
+            literals += [found[2].lstrip(OPEN_MODES) for found in STRING_LITERAL.finditer(word)]
     return literals
 
 
