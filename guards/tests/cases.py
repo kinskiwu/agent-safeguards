@@ -296,6 +296,34 @@ BUILT_PLAIN_READS = (
     "cd docs && cat *.md",
     "python -Sc \"print('hello')\"",
 )
+# The shell, xargs, an alias or a wrapper builds each IaC command.
+BUILT_IAC_MUTATIONS = (
+    "x=terraform; $x apply",
+    't=terraform; "$t" apply',
+    "$(echo terraform) apply",
+    "`echo terraform` apply",
+    "terraform $SUB",
+    'terraform "$SUB"',
+    "terraform $(echo apply)",
+    "terraform ${CMD:-apply}",
+    "echo apply | xargs terraform",
+    "xargs -I{} terraform {} <<< apply",
+    "echo apply | xargs terragrunt",
+    "docker run --rm hashicorp/terraform:light apply",
+    "tfenv exec apply",
+    "tofuenv exec destroy",
+    "alias tf=terraform; tf apply",
+    "alias tf='terraform apply'; tf",
+)
+BUILT_IAC_READS = (
+    "$(which python) x.py",
+    "x=terraform; $x plan",
+    "ls *.tf | xargs terraform fmt",
+    "tfenv exec plan",
+    "docker run --rm hashicorp/terraform:light plan",
+    "alias tf=terraform; tf plan",
+    "terraform -chdir=$DIR plan",
+)
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
     "git status # don't push yet",
@@ -1755,4 +1783,6 @@ CASES = (
         blocks=True,
         reason=f"blocked ~/.aws/credentials: {KEEP_OUT_WHY}",
     ),
+    *(bash("no-iac-mutation", command, blocks=True) for command in BUILT_IAC_MUTATIONS),
+    *(bash("no-iac-mutation", command, blocks=False) for command in BUILT_IAC_READS),
 )
