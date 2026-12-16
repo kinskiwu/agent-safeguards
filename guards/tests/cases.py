@@ -11,6 +11,7 @@ KEEP_OUT_WHY = (
 
 class Repo(StrEnum):
     PLAIN = "plain"
+    FEATURE = "feature"
     NO_ORIGIN_HEAD = "no-origin-head"
     TRUNK_DEFAULT = "trunk-default"
     UPSTREAM_IS_MAIN = "upstream-is-main"
@@ -757,6 +758,32 @@ BACKTICK_ARGUMENTS = (
         "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=`git rev-parse HEAD`",
         API_WRITE_REASON,
     ),
+)
+UNKNOWN_PUSH_TARGET_REASON = (
+    "blocked a push whose destination the shell builds: name the branch, or push HEAD"
+)
+# The shell builds each destination, so it may be main.
+UNKNOWN_PUSH_TARGETS = (
+    "git push origin $(echo main)",
+    "git push origin `echo main`",
+    'git push origin "$(echo main)"',
+    "git push origin ${B:-main}",
+    'git push origin "$BRANCH"',
+    "X=main; git push origin $X",
+    "git push $(git remote get-url origin) main",
+    "git push origin {main,x}",
+    "git push origin mai{n,}",
+    'git push origin HEAD:"$BRANCH"',
+    'git push origin "$(git branch --show-current)"',
+)
+# git matches a short destination to the remote's refs/heads/main.
+SHORT_REF_PUSHES = ("git push origin HEAD:heads/main", "git push origin heads/main")
+FEATURE_PUSHES = (
+    "git push origin HEAD",
+    "git push -u origin HEAD",
+    'git push "$REMOTE" HEAD',
+    "git push origin agent/fix",
+    "git push origin HEAD@{0}:agent/fix",
 )
 # Redirects add no words, so each of these reads as a push to main.
 REDIRECTED_MAIN_PUSHES = (
@@ -1564,5 +1591,23 @@ CASES = (
     *(
         bash("no-secret-read", command, blocks=True, reason=reason)
         for command, reason in SECRET_READS
+    ),
+    *(
+        bash(
+            "no-main-push",
+            command,
+            blocks=True,
+            repo=Repo.FEATURE,
+            reason=UNKNOWN_PUSH_TARGET_REASON,
+        )
+        for command in UNKNOWN_PUSH_TARGETS
+    ),
+    *(
+        bash("no-main-push", command, blocks=True, repo=Repo.FEATURE, reason=MAIN_PUSH_REASON)
+        for command in SHORT_REF_PUSHES
+    ),
+    *(
+        bash("no-main-push", command, blocks=False, repo=Repo.FEATURE)
+        for command in FEATURE_PUSHES
     ),
 )

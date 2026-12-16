@@ -34,6 +34,7 @@ TRACKS_MAIN = {
 TRACKS_OWN_NAME = {**TRACKS_MAIN, f"branch.{FEATURE_BRANCH}.merge": f"refs/heads/{FEATURE_BRANCH}"}
 # Each state checks out FEATURE_BRANCH and sets this git config.
 BRANCH_CONFIG: dict[Repo, dict[str, str]] = {
+    Repo.FEATURE: {},
     Repo.UPSTREAM_IS_MAIN: {"push.default": "upstream", **TRACKS_MAIN},
     Repo.TRACKING_IS_MAIN: {"push.default": "tracking", **TRACKS_MAIN},
     Repo.PUSH_CONFIG_TO_MAIN: {
