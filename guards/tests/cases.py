@@ -379,6 +379,37 @@ AGENT_REVIEW_STEPS = (
     APPROVE_MUTATION.format(name="addPullRequestReview", event="COMMENT"),
     "gh api repos/o/reviews/issues -f title=x --input b.json",
 )
+ENVIRONMENT_DUMP_REASON = (
+    "blocked an environment dump, which prints every variable and token:"
+    " print one named variable you need instead"
+)
+ENVIRONMENT_DUMPS = (
+    "env",
+    "env -i",
+    "env | grep KEY",
+    "printenv",
+    "printenv -0",
+    "sudo env",
+    "sudo -E printenv",
+    "dotenv run -- env",
+    "env FOO=1 printenv",
+    "set",
+    "export",
+    "export -p",
+    "declare -p",
+    "declare -x",
+    "typeset -x",
+)
+ENVIRONMENT_READS = (
+    "env FOO=1 make test",
+    "printenv HOME",
+    "python -m venv env",
+    "source env/bin/activate",
+    "set -euo pipefail",
+    "export FOO=1",
+    "declare -a items",
+    "echo $HOME",
+)
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
     "git status # don't push yet",
@@ -1860,6 +1891,13 @@ BUILT_IN_CASES = (
         {**SESSION_REPO, "pullNumber": 5, "event": " APPROVE "},
         blocks=True,
     ),
+    *(
+        bash("no-secret-read", command, blocks=True, reason=ENVIRONMENT_DUMP_REASON)
+        for command in ENVIRONMENT_DUMPS
+    ),
+    *(bash("no-secret-read", command, blocks=False) for command in ENVIRONMENT_READS),
+    Case("no-secret-read", "Read", {"file_path": "/proc/self/environ"}, blocks=True),
+    bash("no-secret-read", "cat /proc/1/environ", blocks=True),
 )
 
 LEARNED_CASES = (
