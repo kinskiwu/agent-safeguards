@@ -34,8 +34,8 @@
   "Read(//**/.kube/**)",
   "Read(//**/.docker)",
   "Read(//**/.docker/**)",
-  "Read(//**/.config/git/credentials)",
-  "Read(//**/.config/git/credentials/**)",
+  "Read(//**/git/credentials)",
+  "Read(//**/git/credentials/**)",
   "Read(//**/.chef/credentials)",
   "Read(//**/.chef/credentials/**)"
 ]
