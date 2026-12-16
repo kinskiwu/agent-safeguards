@@ -25,8 +25,12 @@ TESTS = ("guards/tests", "harness/tests/test_parity.py")
 CLAUDE_MINIMUM = (2, 1, 295)
 
 
+def command(*words: object) -> str:
+    return shlex.join(map(str, words))
+
+
 def run_fix(*words: object) -> str:
-    return f"; run: {shlex.join(map(str, words))}"
+    return f"; run: {command(*words)}"
 
 
 def loaded(path: Path, parse: Callable[[str], object], kind: str) -> dict[str, Any] | str:
@@ -47,9 +51,14 @@ def claude_problems(config_dir: Path) -> Iterator[str]:
         return
 
     if settings.get("enabledPlugins", {}).get(PLUGIN) is not True:
-        select = f"CLAUDE_CONFIG_DIR={config_dir}"
-        install = run_fix("env", select, "claude", "plugin", "install", PLUGIN, "--scope", "user")
-        yield f"{settings_file}: does not enable {PLUGIN}{install}"
+        select = ("env", f"CLAUDE_CONFIG_DIR={config_dir}", "claude", "plugin")
+        tag = (KIT_DIR / "VERSION").read_text().strip()
+        install = run_fix(*select, "install", PLUGIN, "--scope", "user")
+        marketplace = command(*select, "marketplace", "add", f"OWNER/agent-safeguards#{tag}")
+        yield (
+            f"{settings_file}: does not enable {PLUGIN}{install}"
+            f"; if the marketplace is missing, run first: {marketplace}"
+        )
     if settings.get("env", {}).get("DISABLE_AUTOUPDATER") != "1":
         installer = run_fix(
             "python3", KIT_DIR / "harness/claude/install", "--config-dir", config_dir
