@@ -786,6 +786,9 @@ FEATURE_PUSHES = (
     "git push -u origin HEAD",
     "git push origin agent/fix",
     "git push origin HEAD@{0}:agent/fix",
+    "git push --force-with-lease=agent/fix:$SHA origin HEAD",
+    'git push -o "$PUSH_OPT" origin HEAD',
+    'git push --push-option="ci.skip=$X" origin HEAD',
 )
 # Redirects add no words, so each of these reads as a push to main.
 REDIRECTED_MAIN_PUSHES = (
