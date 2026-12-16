@@ -128,7 +128,7 @@ def is_tenant_host(word: str, rules: PrivateDataScanDefaults) -> bool:
 
 def is_hostname(domain: str) -> bool:
     labels = domain.split(".")
-    valid = all(char.isalnum() or char == "-" for label in labels for char in label)
+    valid = all(label and all(char.isalnum() or char == "-" for char in label) for label in labels)
     return len(labels) > 1 and valid and labels[-1].isalpha()
 
 
