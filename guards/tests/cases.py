@@ -1035,6 +1035,12 @@ FEATURE_PUSHES = (
     "git -c push.default=current push",
     "git checkout README.md && git push origin HEAD",
     "git checkout -- . && git push origin HEAD",
+    "git -c alias.co=checkout co README.md && git push origin HEAD",
+    "git config user.name agent && git push origin HEAD",
+    "git config --get remote.origin.url && git push origin HEAD",
+    "git config remote.origin.url && git push origin HEAD",
+    "git config get remote.origin.url && git push origin HEAD",
+    "git config --list && git push origin HEAD",
 )
 # git reads these forms as a push to main from a feature branch.
 GIT_FORM_PUSHES = (
@@ -1060,6 +1066,19 @@ GIT_FORM_PUSHES = (
     "GIT_CONFIG_COUNT=' 1' GIT_CONFIG_KEY_0=remote.origin.push"
     " GIT_CONFIG_VALUE_0=HEAD:refs/heads/main git push origin",
     "git checkout main && git checkout -p agent/fix && git push origin HEAD",
+    "git -c alias.co=checkout co main && git push origin HEAD",
+    "git -c alias.co='!git checkout' co main && git push origin HEAD",
+    "git -c alias.co=checkout -c alias.c2=co c2 main && git push origin HEAD",
+    "git -c alias.sw='switch -c' sw main; git push origin HEAD",
+    "git config remote.origin.push HEAD:refs/heads/main && git push origin",
+    "git config set remote.origin.push HEAD:refs/heads/main && git push origin",
+    "git config --add Remote.origin.push HEAD:main; git push origin",
+    "git config push.default matching && git push",
+    "git config alias.co checkout && git co main && git push origin HEAD",
+    "git config include.path ../x && git push origin",
+    'git config "$K" HEAD:main && git push origin',
+    "git config --edit && git push origin",
+    "git push origin; git config remote.origin.push HEAD:main",
 )
 # On main, a checkout that keeps main or may not run pushes main.
 MAIN_CHECKOUT_PUSHES = (
