@@ -49,6 +49,10 @@ MODE_CHANGER = "chmod"
 # Words the shell turns into a folder the guard knows.
 PWD_WORDS = ("$PWD", "${PWD}", "$(pwd)")
 HOME_WORDS = ("$HOME", "${HOME}")
+# A command that sets these changes what the words above name.
+FOLDER_NAMES_SET = re.compile(r"\b(?:HOME|PWD)\s*=|\bpwd\s*(?:\(|=)|\bfunction\s+pwd\b")
+# Make expands these in a recipe to a value the guard does not know.
+MAKE_VALUE = "${MAKE_VALUE}"
 HOME = "~"
 PREVIOUS_DIRECTORY = "-"
 SHELL_SUFFIXES = (".sh", ".bash", ".zsh", ".ksh")
@@ -98,7 +102,7 @@ JUST_SET = "--set"
 # just picks a recipe at run time, so the goal is unknown.
 JUST_CHOOSE = "--choose"
 JUST_WORKING_DIRECTORY = re.compile(
-    r"""(?:set\s+working-directory\s*:=|working-directory\s*[:(])\s*(['"])(.*?)\1"""
+    r"""(?:set\s+working-directory\s*:=|working-directory\s*[:(])\s*(['"])([^'"]*)\1\s*(?:[\])]|$)"""
 )
 JUST_NO_CD = "no-cd"
 # These list or show recipes and run none.
@@ -161,8 +165,8 @@ class Changes(NamedTuple):
     """What a command does to files before a script in it runs."""
 
     written: set[str]
-    mode_changed: bool
     inputs: set[str]
+    folder_names_set: bool
 
 
 class Rule(NamedTuple):
@@ -182,9 +186,11 @@ class Recipes(NamedTuple):
     folders: tuple[str, ...] = ()
     # A recipe runs in the folder just was called from.
     no_cd: bool = False
+    # Makefiles make remakes before any goal.
+    remade: tuple[str, ...] = ()
 
     def text(self, goals: list[str]) -> str:
-        reached = self.reached(goals or ([self.default] if self.default else []))
+        reached = self.reached(goals or ([self.default] if self.default else []), self.remade)
         if reached is None and self.unread:
             raise UnreadableCommandError(UNREAD_MODULE)
 
@@ -193,23 +199,27 @@ class Recipes(NamedTuple):
         recipes = {id(recipe): recipe for rule in rules for recipe in rule.recipes}
         return "\n".join([*(line for recipe in recipes.values() for line in recipe), *self.always])
 
-    def reached(self, goals: list[str]) -> list[str] | None:
+    def reached(self, goals: list[str], remade: tuple[str, ...] = ()) -> list[str] | None:
         """Return the targets `goals` run, or None if one is unknown."""
         reached: list[str] = []
-        pending = list(reversed(goals))
+        pending = [*remade, *reversed(goals)]
+        patterns_added = False
         while pending:
             target = pending.pop()
             if target in reached:
                 continue
-            if target not in self.rules:
-                if target in goals or BUILT & set(target):
-                    return None
+            if target in self.rules:
+                reached.append(target)
+                pending.extend(reversed(self.rules[target].dependencies))
+            elif target in goals or BUILT & set(target):
+                return None
+            elif target in remade:
+                pending.extend(t for t in self.rules if builds(t, target))
+            elif not patterns_added:
                 # A pattern or suffix rule may build a dependency with
                 # no rule of its own.
-                pending.extend(t for t in self.rules if is_pattern(t) and t not in reached)
-                continue
-            reached.append(target)
-            pending.extend(reversed(self.rules[target].dependencies))
+                patterns_added = True
+                pending.extend(t for t in self.rules if is_pattern(t))
         return reached
 
 
@@ -227,6 +237,7 @@ class ScriptReader:
     def __init__(self) -> None:
         self.budget = MAX_BYTES
         self.judged = MAX_JUDGED_BYTES
+        self.mode_changed = False
         self.seen: set[Path] = set()
         self.texts: dict[Path, str] = {}
         self.recipes: dict[tuple[object, ...], Recipes] = {}
@@ -252,8 +263,11 @@ class ScriptReader:
         for command in commands:
             everywhere = after_cd(command, everywhere, script_folder)
         changes = Changes(
-            written_paths(text, commands, everywhere.known), changes_mode(commands), inputs
+            written_paths(text, commands, everywhere.known),
+            inputs,
+            bool(FOLDER_NAMES_SET.search(text)),
         )
+        self.mode_changed = self.mode_changed or changes_mode(commands)
 
         folders = Folders(start)
         for command in commands:
@@ -317,7 +331,8 @@ class ScriptReader:
         *,
         any_text: bool,
     ) -> Iterator[Found]:
-        for known in known_words(word, folders, script_folder):
+        names = folders if not changes.folder_names_set else Folders((), unknown=True)
+        for known in known_words(word, names, script_folder, home=not changes.folder_names_set):
             yield from self.script_file(known, folders, changes, depth, any_text=any_text)
 
     def script_file(
@@ -336,7 +351,7 @@ class ScriptReader:
             raise UnreadableCommandError(UNKNOWN_FOLDER)
 
         # The command may have changed folder, so judge each match.
-        executable = any_text or changes.mode_changed
+        executable = any_text or self.mode_changed
         for folder in folders.known:
             path = folder / Path(word).expanduser()
             text = self.read(
@@ -359,7 +374,9 @@ class ScriptReader:
             if texts:
                 key = ("make", folder, *names)
                 if key not in self.recipes:
-                    self.recipes[key] = self.makefile_recipes("\n".join(texts), folder, depth)
+                    parsed = self.makefile_recipes("\n".join(texts), folder, depth)
+                    remade = (*names, *parsed.remade)
+                    self.recipes[key] = parsed._replace(remade=remade)
                 yield Found(Script(names[0], self.recipes[key].text(goals)), (folder,))
 
     def just(
@@ -482,11 +499,11 @@ class ScriptReader:
                 skip_define(lines)
             elif words[0] in MAKE_INCLUDES:
                 for name in words[1:]:
-                    included_names.append(name)
                     included = self.make_include(name, folder, depth)
                     inner = self.makefile_recipes(included, folder, depth + 1)
                     rules.update(inner.rules)
                     default = default or inner.default
+                    included_names.extend((os.path.normpath(name), *inner.remade))
             elif goal:
                 default = goal.group(1) or None
             elif rule:
@@ -498,10 +515,7 @@ class ScriptReader:
                     found.recipes.append(recipe)
                 default = default or next((t for t in targets if is_goal(t)), None)
 
-        # Make first remakes each included file that has a rule.
-        remakes = [rules[name] for name in included_names if name in rules]
-        always = tuple(line for rule in remakes for body in rule.recipes for line in body)
-        return Recipes(rules, default, always=always)
+        return Recipes(rules, default, remade=tuple(included_names))
 
     def make_include(self, name: str, folder: Path, depth: int) -> str:
         if BUILT & set(name) or "(" in name:
@@ -539,8 +553,10 @@ class ScriptReader:
             value = JUST_TEXT.fullmatch(line)
             imported = JUST_IMPORT.match(line)
             recipe = JUST_RECIPE.match(line)
-            working = JUST_WORKING_DIRECTORY.search(line)
-            if working:
+            if "working-directory" in line:
+                working = JUST_WORKING_DIRECTORY.search(line)
+                if working is None:
+                    raise UnreadableCommandError(UNKNOWN_FOLDER)
                 folders.append(working.group(2))
             no_cd = no_cd or (line.startswith("[") and JUST_NO_CD in line)
             if line.startswith("["):
@@ -637,11 +653,13 @@ def after_cd(
     return Folders(known, unknown=len(known) > MAX_FOLDERS)
 
 
-def known_words(word: str, folders: Folders, script_folder: Path | None) -> list[str]:
+def known_words(
+    word: str, folders: Folders, script_folder: Path | None, *, home: bool = True
+) -> list[str]:
     """Return the paths `word` names when a known folder starts it."""
     for prefixes, bases in (
         (PWD_WORDS, () if folders.unknown else folders.known),
-        (HOME_WORDS, (Path.home(),)),
+        (HOME_WORDS, (Path.home(),) if home else ()),
     ):
         for prefix in prefixes:
             rest = word.removeprefix(prefix)
@@ -835,6 +853,22 @@ def is_pattern(target: str) -> bool:
     )
 
 
+def builds(target: str, name: str) -> bool:
+    """Say whether pattern or suffix rule `target` may build `name`."""
+    if MAKE_PATTERN in target:
+        prefix, suffix = target.split(MAKE_PATTERN, 1)
+        return (
+            len(name) > len(prefix) + len(suffix) - 1
+            and name.startswith(prefix)
+            and name.endswith(suffix)
+        )
+    if SUFFIX_RULE.fullmatch(target):
+        return name.endswith(target[target.rindex(".") :])
+    # shortcut: a built target such as `$(BIN):` is taken not to remake
+    # a makefile; match it too if one is found hiding a command so.
+    return False
+
+
 def is_goal(target: str) -> bool:
     return not target.startswith(".") and MAKE_PATTERN not in target
 
@@ -844,6 +878,8 @@ def recipe_line(line: str) -> str:
     escaped = line.replace("$$", ESCAPED_DOLLAR)
     for variable in MAKE_SELF:
         escaped = escaped.replace(variable, "make")
+    for word in (*PWD_WORDS, *HOME_WORDS):
+        escaped = escaped.replace(word, MAKE_VALUE)
     return escaped.replace(ESCAPED_DOLLAR, "$")
 
 
