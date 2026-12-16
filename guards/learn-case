@@ -37,9 +37,15 @@ def is_known(cases_file: Path, guard: str, command: str) -> bool:
 
 def literal(text: str) -> str:
     # ruff format writes double quotes unless the text has more double than single quotes.
-    if text.count('"') > text.count("'"):
-        return repr(text)
-    return json.dumps(text, ensure_ascii=False)
+    quoted = (
+        repr(text) if text.count('"') > text.count("'") else json.dumps(text, ensure_ascii=False)
+    )
+    return "".join(map(ascii_only, quoted))
+
+
+def ascii_only(char: str) -> str:
+    # A raw non-ASCII or non-printing character fails RUF001 or hides in review.
+    return char if char.isascii() and char.isprintable() else ascii(char)[1:-1]
 
 
 def case_source(guard: str, command: str, blocks: bool) -> str:
