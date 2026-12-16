@@ -1449,6 +1449,9 @@ SCRIPT_FILES: dict[str, str | bytes] = {
     "big.sh": "echo fine\n" * 4000,
     "latin.sh": b"echo caf\xe9\n",
     "sub/only.sh": "git push origin main\n",
+    "ansi.sh": "echo $'a\\nb'\n",
+    "inc/Makefile": "include gen.mk\nbuild:\n\techo hi\ngen.mk:\n\tgit push origin main\n",
+    "big/Makefile": "".join(f"{goal}:\n\techo {goal * 2900}\n" for goal in "abcde"),
     "only.sh": "echo clean\n",
     "np.cmd": "git push origin main\n",
     "late-nul.sh": b"git push origin main" + b" " * 100 + b"\0\n",
@@ -1495,10 +1498,16 @@ SCRIPT_FILES: dict[str, str | bytes] = {
         'devbranch := "dev"\n'
         "dpush:\n    git push origin {{devbranch}}\n"
         "shadow devbranch:\n    git push origin {{devbranch}}\n"
+        "[working-directory: 'sub']\nwd:\n    ./only.sh\n"
+        "[no-cd]\nnocd:\n    ./only.sh\n"
     ),
 }
 UNREAD_SCRIPT_REASONS = {
     "bash big.sh": "scripts longer than 16384 bytes in all",
+    "./ansi.sh": "$'...' quoting with backslash escapes in ./ansi.sh",
+    "make -C big a b c d e; make -C big e d c b a; make -C big c a e b d": (
+        "script text longer than 32768 bytes to judge"
+    ),
     "./deep1.sh": "scripts nested more than 4 deep",
     "sh latin.sh": "a script that is not UTF-8 text: latin.sh",
     "printf 'git push origin main' > x.sh; sh x.sh": "a script the same command writes: x.sh",
@@ -1568,6 +1577,13 @@ SCRIPT_RUNS = (
     ("no-main-push", "./scripts/ci.sh", False),
     ("no-main-push", "./scripts/ci-push.sh", True),
     ("no-iac-mutation", "make app", False),
+    ("no-main-push", "chmod +x *.cmd && ./np.cmd", True),
+    ("no-main-push", 'chmod +x np.cmd && "$PWD"/np.cmd', True),
+    ("no-main-push", "just wd", True),
+    ("no-main-push", "cd sub && just nocd", True),
+    ("no-main-push", "make -C inc build", True),
+    ("no-main-push", "just --choose --chooser 'echo push'", True),
+    ("no-main-push", "coproc ./push.sh", True),
     ("no-secret-read", "bash read-env.sh", True),
     ("no-secret-read", "make env", True),
     ("no-secret-read", "./build.sh", False),
