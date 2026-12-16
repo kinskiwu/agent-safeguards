@@ -1,5 +1,7 @@
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,10 +29,20 @@ def cases_copy(tmp_path: Path) -> Path:
     return copy
 
 
+@pytest.mark.parametrize(
+    "command",
+    (
+        pytest.param(ENV_FILE_READ, id="plain"),
+        pytest.param(f'{ENV_FILE_READ} "a"', id="double-quotes"),
+        pytest.param(f"{ENV_FILE_READ} 'a'", id="single-quotes"),
+        pytest.param(f'{ENV_FILE_READ} "a" "b" \'c\'', id="mostly-double-quotes"),
+        pytest.param(f"{ENV_FILE_READ} \"a\" 'b' 'c'", id="mostly-single-quotes"),
+    ),
+)
 def test_learned_case_joins_cases_and_shows_todays_decision(
-    cases_copy: Path, tmp_path: Path
+    command: str, cases_copy: Path, tmp_path: Path
 ) -> None:
-    status, output = learn(cases_copy, "no-secret-read", ENV_FILE_READ, "--allows", cwd=tmp_path)
+    status, output = learn(cases_copy, "no-secret-read", command, "--allows", cwd=tmp_path)
 
     assert status == 0
     assert "today the guard blocks" in output
@@ -38,10 +50,17 @@ def test_learned_case_joins_cases_and_shows_todays_decision(
     (learned,) = module.LEARNED_CASES
     assert (learned.guard, learned.tool_input, learned.blocks) == (
         "no-secret-read",
-        {"command": ENV_FILE_READ},
+        {"command": command},
         False,
     )
     assert learned in module.CASES
+    formatted = subprocess.run(
+        [sys.executable, "-m", "ruff", "format", "--check", str(cases_copy)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert formatted.returncode == 0, formatted.stdout
 
 
 @pytest.mark.parametrize("args", MISSING_FLAG_OR_GUARD)
