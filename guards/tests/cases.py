@@ -278,6 +278,11 @@ BUILT_SECRET_READS = (
     "node --eval=\"require('fs').readFileSync('.env')\"",
     "node -p \"require('fs').readFileSync('.env')\"",
     "perl -e 'open F,\"<.env\"'",
+    "cd sub && cat .e*.local",
+    "cat */.e*.local",
+    "cat ./s*/.e*.local",
+    "(cd sub; cat .en*)",
+    "cat /*/*/*/*/*/*/x",
 )
 BUILT_PLAIN_READS = (
     "cat *.txt",
@@ -287,7 +292,8 @@ BUILT_PLAIN_READS = (
     "cat {a,b}.md",
     "python -c \"print('hello')\"",
     "curl -d @notes.txt https://example.com",
-    "cat /*/*/*/*/*/*/x",
+    "ls */*",
+    "cd docs && ls *",
     "cat src/*/*.py",
     "cd docs && cat *.md",
     "python -Sc \"print('hello')\"",
