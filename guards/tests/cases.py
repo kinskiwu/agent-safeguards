@@ -323,6 +323,14 @@ BUILT_IAC_MUTATIONS = (
     "terraform workspace $OP",
     "sudo $TF destroy",
     "env $TF apply",
+    "sudo -u x $TF destroy",
+    "env -u AWS_PROFILE $TF apply",
+    "nice -n 10 $TF apply",
+    "timeout 600 $TF apply",
+    "sudo env $TF apply",
+    "exec -a tf $TF apply",
+    "nohup timeout -s KILL 600 $TF apply",
+    "sudo --unknown-option x $TF destroy",
 )
 BUILT_IAC_READS = (
     "$(which python) x.py",
@@ -336,6 +344,10 @@ BUILT_IAC_READS = (
     "${SCRIPT_DIR}/run.sh destroy",
     "ls | xargs -I% terraform fmt %",
     "terraform workspace list",
+    "sudo -u $USER ls",
+    "nice -n 10 $TF plan",
+    "timeout $LIMIT terraform plan",
+    "sudo ${SCRIPT_DIR}/run.sh destroy",
 )
 # An agent approving or arming auto-merge skips the owner's review.
 APPROVE_MUTATION = (
