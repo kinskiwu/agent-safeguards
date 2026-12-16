@@ -15,6 +15,14 @@ from agentic import defaults, graphqlscan, guard, shellscan
 from agentic.hookinput import HookInput, Kind
 
 HEADS_PREFIX = "refs/heads/"
+# git matches the destination heads/main to refs/heads/main.
+SHORT_HEADS_PREFIX = "heads/"
+# Unquoted braces with a comma or `..` expand to several words.
+BRACE_EXPANSION = re.compile(r"\{[^{}]*(?:,|\.\.)[^{}]*\}")
+SHELL_BUILT_MARKERS = ("$", "`")
+UNKNOWN_TARGET_REASON = (
+    "blocked a push whose destination the shell builds: name the branch, or push HEAD"
+)
 MCP_BLOCKED_MARKERS = ("branch_protection", "ruleset")
 MCP_BRANCH_TOOLS = frozenset({"push_files", "create_or_update_file", "delete_file"})
 GRAPHQL_PROTECTION = ("branchprotection", "ruleset")
@@ -476,13 +484,16 @@ def option_names(arg: str) -> list[str]:
 def push_reason(command: shellscan.SimpleCommand, repo: Path) -> str | None:
     for call in shellscan.git_calls(command):
         if call.at is not None and call.name == "push":
-            reason = one_push_reason(command.argv, call.start, call.at, repo)
+            reason = one_push_reason(command, call.start, call.at, repo)
             if reason:
                 return reason
     return None
 
 
-def one_push_reason(argv: tuple[str, ...], start: int, at: int, repo: Path) -> str | None:
+def one_push_reason(
+    command: shellscan.SimpleCommand, start: int, at: int, repo: Path
+) -> str | None:
+    argv = command.argv
     target_repo = repo_of(argv[start:], repo)
     args = argv[at + 1 :]
     words = positional(args, PUSH_OPTIONS_WITH_VALUE)
@@ -499,7 +510,23 @@ def one_push_reason(argv: tuple[str, ...], start: int, at: int, repo: Path) -> s
         if target in ("", *protected) or "*" in target:
             default = target if target in protected else protected[0]
             return f"blocked a push that can reach the default branch {default}: open a PR instead"
+
+    if hides_destination(command, at, words[1:]):
+        return UNKNOWN_TARGET_REASON
     return None
+
+
+def hides_destination(command: shellscan.SimpleCommand, at: int, refspecs: list[str]) -> bool:
+    # A substitution that cuts the command off may hold the refspecs.
+    if (command.cut is not None and command.cut > at) or command.argv[-1].endswith("$"):
+        return True
+    return any(map(shell_builds, refspecs))
+
+
+def shell_builds(word: str) -> bool:
+    if any(marker in word for marker in SHELL_BUILT_MARKERS):
+        return True
+    return BRACE_EXPANSION.search(word) is not None
 
 
 def pushes_every_branch(arg: str) -> bool:
@@ -614,6 +641,7 @@ def push_mode(config: Mapping[str, list[str]]) -> str:
 
 def destination(refspec: str, repo: Path) -> str:
     target = refspec.rpartition(":")[2].lstrip("+").removeprefix(HEADS_PREFIX)
+    target = target.removeprefix(SHORT_HEADS_PREFIX)
     return current_branch(repo) if target in ("HEAD", "@") else target
 
 
