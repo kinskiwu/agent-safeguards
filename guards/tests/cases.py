@@ -1449,6 +1449,12 @@ SCRIPT_FILES: dict[str, str | bytes] = {
     "big.sh": "echo fine\n" * 4000,
     "latin.sh": b"echo caf\xe9\n",
     "sub/only.sh": "git push origin main\n",
+    "only.sh": "echo clean\n",
+    "np.cmd": "git push origin main\n",
+    "late-nul.sh": b"git push origin main" + b" " * 100 + b"\0\n",
+    "envp.sh": "#!/usr/bin/env -P /bin sh\ngit push origin main\n",
+    "scripts/ci.sh": 'cd "$(dirname "$0")/.."\nmake test\n',
+    "scripts/ci-push.sh": 'cd "$(dirname "$0")/.."\nmake push\n',
     "plainpush.sh": "git push\n",
     "nulpush.sh": b"git push origin main\n\0\n",
     "envpush.sh": "#!/usr/bin/env -u X sh\ngit push origin main\n",
@@ -1467,6 +1473,14 @@ SCRIPT_FILES: dict[str, str | bytes] = {
         "DEPS = hidden\n"
         "vpush: $(DEPS)\n"
         "hidden:\n\tgit push origin main\n"
+        "stamp2: tag.o\n"
+        ".c.o:\n\tgit push origin main\n"
+        "H = helper\n"
+        "vpush2: helper\n"
+        "$(H):\n\tgit push origin main\n"
+        "app: main.obj\n"
+        "%.obj: %.c\n\tcc -c $<\n"
+        "deploy:\n\tterraform apply\n"
     ),
     "justfile": (
         "default: test\n\n"
@@ -1478,6 +1492,9 @@ SCRIPT_FILES: dict[str, str | bytes] = {
         "alias p := push\n"
         'branch := "main"\n'
         "vpush:\n    git push origin {{branch}}\n"
+        'devbranch := "dev"\n'
+        "dpush:\n    git push origin {{devbranch}}\n"
+        "shadow devbranch:\n    git push origin {{devbranch}}\n"
     ),
 }
 UNREAD_SCRIPT_REASONS = {
@@ -1534,6 +1551,23 @@ SCRIPT_RUNS = (
     ("no-main-push", "stdbuf -o0 bash push.sh", True),
     ("no-main-push", "caffeinate -i make push", True),
     ("no-main-push", "timeout 300 uv run pytest tests/test_x.py", False),
+    ("no-main-push", "chmod +x np.cmd && ./np.cmd", True),
+    ("no-main-push", "./np.cmd", False),
+    ("no-main-push", "builtin cd sub && ./only.sh", True),
+    ("no-main-push", "./only.sh", False),
+    ("no-main-push", "just dpush", False),
+    ("no-main-push", "just devbranch=main dpush", True),
+    ("no-main-push", "just --set devbranch main dpush", True),
+    ("no-main-push", "just shadow main", True),
+    ("no-main-push", "make stamp2", True),
+    ("no-main-push", "make vpush2", True),
+    ("no-main-push", "./late-nul.sh", True),
+    ("no-main-push", "./envp.sh", True),
+    ("no-main-push", "timeout 60 git commit -m 'fix: CI/CD " + "x" * 1100 + "'", False),
+    ("no-main-push", 'make test; cd "$OLDPWD"', False),
+    ("no-main-push", "./scripts/ci.sh", False),
+    ("no-main-push", "./scripts/ci-push.sh", True),
+    ("no-iac-mutation", "make app", False),
     ("no-secret-read", "bash read-env.sh", True),
     ("no-secret-read", "make env", True),
     ("no-secret-read", "./build.sh", False),
