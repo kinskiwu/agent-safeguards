@@ -4,7 +4,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -27,14 +27,31 @@ UNKNOWN_TARGET_REASON = (
 )
 PUSH_COMMANDS = frozenset({"push", "send-pack"})
 SWITCH_COMMANDS = frozenset({"checkout", "switch"})
-BRANCH_CREATE_OPTIONS = frozenset({"-b", "-B", "-c", "-C", "--orphan"})
-PREVIOUS_BRANCH = "-"
+# -b and -B for checkout, -c and -C for switch.
+CREATE_LETTERS = frozenset("bBcC")
+CREATE_OPTIONS = ("--orphan", "--create", "--force-create")
+# A commit or a remote branch: the guard reads no local name.
+UNNAMED_TARGET_LETTERS = frozenset("dt")
+UNNAMED_TARGET_OPTIONS = ("--detach", "--track")
+SWITCH_OPTIONS_WITH_VALUE = ("--conflict", "--pathspec-from-file")
+OTHER_REPO_OPTIONS = ("--git-dir", "--work-tree", "GIT_DIR=", "GIT_WORK_TREE=")
+# Only `&&` runs a command once the one before it succeeded.
+ORDER_BREAKS = re.compile(r"[;|&()`!\n]")
+# Redirects such as `2>&1` and `&>file`, which do not break the order.
+AMPERSAND_FORMS = re.compile(r"&&|[<>]&|&>")
 ALIAS_SECTION = "alias"
 # git runs an alias that starts with `!` as a shell command.
 SHELL_ALIAS_MARK = "!"
 ALIAS_DEPTH = 10
 UNREAD_ALIAS = "a git alias that nests too deep or does not parse"
+# git appends a call's arguments to a `!` alias, which may read them.
+ALIAS_ARGUMENTS = re.compile(r"\$\{?[@*0-9]")
 CONFIG_COUNT_VARIABLE = "GIT_CONFIG_COUNT"
+CONFIG_VARIABLE_PREFIX = "GIT_CONFIG"
+ENV_CONFIG_VARIABLE = re.compile(r"GIT_CONFIG_(?:COUNT|KEY_[0-9]+|VALUE_[0-9]+)")
+PUSH_CONFIG_SECTIONS = ("remote.", "push.", "branch.")
+# An included file can set any key.
+INCLUDE_SECTIONS = ("include.", "includeif.")
 MAX_ENV_CONFIG = 100
 MCP_BLOCKED_MARKERS = ("branch_protection", "ruleset")
 MCP_BRANCH_TOOLS = frozenset({"push_files", "create_or_update_file", "delete_file"})
@@ -112,6 +129,13 @@ class ApiCall:
     hostname: str  # the --hostname value, else ""
 
 
+class LineState(NamedTuple):
+    """What earlier commands in the line leave for a push."""
+
+    branch: str | None  # None: the repo's current branch
+    hidden_config: bool  # another command sets git config variables
+
+
 class Unread:
     """A request value the guard cannot read, such as a file."""
 
@@ -126,14 +150,33 @@ def decide(hook: HookInput, repo: Path) -> str | None:
     commands = [found for found in shellscan.simple_commands(hook.command) if found.argv]
     # A GH_HOST set in one command may reach gh in another.
     assigned = [value for found in commands for value in gh_host_values(found.argv)]
-    # A checkout earlier in the line sets the branch a later push reads.
-    branch: str | None = None
-    for found in commands:
-        reason = gh_reason(found.argv, assigned, repo) or push_reason(found, repo, branch)
+    in_order = runs_in_order(hook.command)
+    # A checkout that may not run before a push leaves either branch.
+    branches: list[str | None] = [None]
+    if not in_order:
+        branches += [target for found in commands for target, _ in switches(found, repo)]
+    config_set = [any(map(sets_git_config, found.argv)) for found in commands]
+    for index, found in enumerate(commands):
+        hidden = any(config_set[:index]) or any(config_set[index + 1 :])
+        lines = (LineState(branch, hidden) for branch in dict.fromkeys(branches))
+        reasons = (push_reason(found, repo, line) for line in lines)
+        reason = gh_reason(found.argv, assigned, repo) or next(filter(None, reasons), None)
         if reason is not None:
             return reason
-        branch = switched_branch(found, branch)
+        if in_order:
+            for target, in_repo in switches(found, repo):
+                branches = [target] if in_repo else [*branches, target]
     return None
+
+
+def runs_in_order(command: str) -> bool:
+    """Return whether each command runs only once the last succeeded."""
+    return ORDER_BREAKS.search(AMPERSAND_FORMS.sub("", command)) is None
+
+
+def sets_git_config(word: str) -> bool:
+    match = shellscan.ASSIGNMENT.fullmatch(word)
+    return match is not None and match.group(1).startswith(CONFIG_VARIABLE_PREFIX)
 
 
 def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> str | None:
@@ -498,12 +541,12 @@ def option_names(arg: str) -> list[str]:
 
 
 def push_reason(
-    command: shellscan.SimpleCommand, repo: Path, branch: str | None, depth: int = ALIAS_DEPTH
+    command: shellscan.SimpleCommand, repo: Path, line: LineState, depth: int = ALIAS_DEPTH
 ) -> str | None:
     for call in shellscan.git_calls(command):
         if call.at is not None and call.name is not None:
             reason = call_reason(
-                command, Subcommand(call.start, call.at, call.name), repo, branch, depth
+                command, Subcommand(call.start, call.at, call.name), repo, line, depth
             )
             if reason:
                 return reason
@@ -522,29 +565,34 @@ def call_reason(
     command: shellscan.SimpleCommand,
     call: Subcommand,
     repo: Path,
-    branch: str | None,
+    line: LineState,
     depth: int,
 ) -> str | None:
     if call.name in PUSH_COMMANDS:
-        return one_push_reason(command, call.start, call.at, repo, branch)
+        return one_push_reason(command, call.start, call.at, repo, line)
 
     alias = git_alias(command, call, repo)
     if alias is None:
         return None
     if depth == 0:
         raise shellscan.UnreadableCommandError(UNREAD_ALIAS)
+    argv = command.argv
     if alias.startswith(SHELL_ALIAS_MARK):
-        script = shellscan.simple_commands(alias.removeprefix(SHELL_ALIAS_MARK))
-        reasons = (push_reason(found, repo, branch, depth - 1) for found in script if found.argv)
+        if ALIAS_ARGUMENTS.search(alias):
+            raise shellscan.UnreadableCommandError(UNREAD_ALIAS)
+        script = f"{alias.removeprefix(SHELL_ALIAS_MARK)} {shlex.join(argv[call.at + 1 :])}"
+        found_commands = shellscan.simple_commands(script)
+        reasons = (
+            push_reason(found, repo, line, depth - 1) for found in found_commands if found.argv
+        )
         return next(filter(None, reasons), None)
 
     try:
         words = shlex.split(alias)
     except ValueError as error:
         raise shellscan.UnreadableCommandError(UNREAD_ALIAS) from error
-    argv = command.argv
     expanded = command._replace(argv=(*argv[: call.at], *words, *argv[call.at + 1 :]))
-    return push_reason(expanded, repo, branch, depth - 1)
+    return push_reason(expanded, repo, line, depth - 1)
 
 
 def git_alias(command: shellscan.SimpleCommand, call: Subcommand, repo: Path) -> str | None:
@@ -554,26 +602,64 @@ def git_alias(command: shellscan.SimpleCommand, call: Subcommand, repo: Path) ->
     return values[-1] if values else None
 
 
-def switched_branch(command: shellscan.SimpleCommand, branch: str | None) -> str | None:
-    """Return the branch `command` checks out; "" when unknown."""
+def switches(command: shellscan.SimpleCommand, repo: Path) -> Iterator[tuple[str, bool]]:
+    """Yield each branch `command` checks out, and if surely in `repo`.
+
+    The branch is "" when the guard cannot tell which it is.
+    """
     for call in shellscan.git_calls(command):
-        if call.at is not None and call.name in SWITCH_COMMANDS:
-            branch = switch_target(command.argv[call.at + 1 :], branch)
-    return branch
+        if call.at is None or call.name not in SWITCH_COMMANDS:
+            continue
+        target = switch_target(call.name, command.argv[call.at + 1 :], repo)
+        if target is not None:
+            before = command.argv[: call.at]
+            yield target, not any(w == "-C" or w.startswith(OTHER_REPO_OPTIONS) for w in before)
 
 
-def switch_target(args: Iterable[str], branch: str | None) -> str | None:
+def switch_target(name: str, args: Iterable[str], repo: Path) -> str | None:
+    """Return the branch a checkout or switch moves to, else None."""
+    words: list[str] = []
+    unnamed = False
     remaining = iter(args)
     for arg in remaining:
-        if arg == PREVIOUS_BRANCH:
-            return ""
-        if arg == "--":
-            return branch
-        if arg in BRANCH_CREATE_OPTIONS:
-            return next(remaining, "")
-        if not arg.startswith("-"):
-            return "" if shell_builds(arg) else arg
-    return branch
+        if arg == "-" or not arg.startswith("-"):
+            words.append(arg)
+        elif arg == "--":
+            # After `--`, checkout reads paths; switch reads its branch.
+            if name == "checkout" and next(remaining, None) is not None:
+                return None
+        elif arg.startswith("--"):
+            option, equals, value = arg.partition("=")
+            if long_option(option, CREATE_OPTIONS):
+                return branch_name(value if equals else next(remaining, ""))
+            if long_option(option, SWITCH_OPTIONS_WITH_VALUE) and not equals:
+                next(remaining, None)
+            unnamed = unnamed or long_option(option, UNNAMED_TARGET_OPTIONS)
+        else:
+            for index, letter in enumerate(arg[1:], start=2):
+                if letter in CREATE_LETTERS:
+                    return branch_name(arg[index:] or next(remaining, ""))
+                unnamed = unnamed or letter in UNNAMED_TARGET_LETTERS
+
+    if unnamed:
+        return ""
+    if name == "switch":
+        return branch_name(words[0]) if words else None
+    # checkout restores paths, from a commit when it names one first.
+    if len(words) != 1:
+        return None
+    if git_output(repo, "rev-parse", "--verify", "--quiet", f"{HEADS_PREFIX}{words[0]}"):
+        return words[0]
+    return None if (repo / words[0]).exists() else ""
+
+
+def branch_name(word: str) -> str:
+    return "" if shell_builds(word) else word
+
+
+def long_option(arg: str, names: Iterable[str]) -> bool:
+    # git accepts any unambiguous prefix of a long option.
+    return len(arg) > 2 and arg.startswith("--") and any(name.startswith(arg) for name in names)
 
 
 def effective_config(
@@ -614,6 +700,10 @@ def option_config(words: Iterable[str]) -> list[tuple[str, str]]:
             key, equals, value = next(remaining, "").partition("=")
             # git reads `-c name` with no value as true.
             pairs.append((key, value if equals else "true"))
+        elif word == "--config-env" or word.startswith("--config-env="):
+            spec = next(remaining, "") if word == "--config-env" else word.partition("=")[2]
+            key, _, variable = spec.rpartition("=")
+            pairs.append((key, f"${variable}"))
         elif word in shellscan.GIT_OPTIONS_WITH_VALUE:
             next(remaining, None)
     return pairs
@@ -626,15 +716,33 @@ def config_key(key: str) -> str:
     return f"{section.lower()}.{subsection}{dot}{name.lower()}" if rest else key.lower()
 
 
+def hides_config(argv: tuple[str, ...], start: int, at: int) -> bool:
+    """Return whether the push reads config the guard cannot read."""
+    prefix = argv[:start]
+    variables = [match.group(1) for match in map(shellscan.ASSIGNMENT.fullmatch, prefix) if match]
+    if any(
+        name.startswith(CONFIG_VARIABLE_PREFIX) and not ENV_CONFIG_VARIABLE.fullmatch(name)
+        for name in variables
+    ):
+        return True
+
+    overrides = [*env_config(prefix), *option_config(argv[start + 1 : at])]
+    return any(
+        config_key(key).startswith(INCLUDE_SECTIONS)
+        or (config_key(key).startswith(PUSH_CONFIG_SECTIONS) and shell_builds(value))
+        for key, value in overrides
+    )
+
+
 def one_push_reason(
-    command: shellscan.SimpleCommand, start: int, at: int, repo: Path, branch: str | None
+    command: shellscan.SimpleCommand, start: int, at: int, repo: Path, line: LineState
 ) -> str | None:
     argv = command.argv
     target_repo = repo_of(argv[start:], repo)
     args = argv[at + 1 :]
     words = positional(args, PUSH_OPTIONS_WITH_VALUE)
     config = effective_config(argv, start, at, target_repo)
-    current = current_branch(target_repo) if branch is None else branch
+    current = current_branch(target_repo) if line.branch is None else line.branch
     remote = push_remote(words[:1] or repo_options(args), config, current)
     mirrors = config.get(f"remote.{remote}.mirror", ["false"])[-1].lower() not in FALSE_VALUES
     if mirrors or any(pushes_every_branch(arg) for arg in args):
@@ -649,6 +757,10 @@ def one_push_reason(
             return f"blocked a push that can reach the default branch {default}: open a PR instead"
 
     if hides_destination(command, at, words, args):
+        return UNKNOWN_TARGET_REASON
+    # remote.<name>.push maps a push with no destination.
+    maps_through_config = not words[1:] or any(":" not in refspec for refspec in words[1:])
+    if maps_through_config and (line.hidden_config or hides_config(argv, start, at)):
         return UNKNOWN_TARGET_REASON
     return None
 
@@ -671,10 +783,7 @@ def shell_builds(word: str) -> bool:
 
 
 def pushes_every_branch(arg: str) -> bool:
-    # git accepts any unambiguous prefix of a long option.
-    return (
-        len(arg) > 2 and arg.startswith("--") and any(o.startswith(arg) for o in PUSH_EVERYTHING)
-    )
+    return long_option(arg, PUSH_EVERYTHING)
 
 
 def repo_of(argv: tuple[str, ...], repo: Path) -> Path:
