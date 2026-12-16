@@ -1167,6 +1167,23 @@ CREDENTIAL_STORES = (
     "~/.chef/credentials",
 )
 CREDENTIAL_STORE_NEIGHBOURS = ("~/.config/git/ignore", "~/.chef/config.rb")
+# A nested secret folder reached through a cd or `..`.
+SECRET_FOLDER_DETOURS = (
+    "cd ~/.config && cat gcloud/credentials.db",
+    "cd ~/.config; cat gcloud/credentials.db",
+    "cd ~ && cd .config && cat gcloud/credentials.db",
+    "pushd ~/.config && cat gcloud/credentials.db",
+    "cd ~/.config && cd x && cat ../gcloud/credentials.db",
+    "cat ~/.config/x/../gcloud/credentials.db",
+    "cat ~/.config/./gcloud/credentials.db",
+)
+# Other folders under the same parent stay readable after a cd.
+SECRET_FOLDER_NEIGHBOURS = (
+    "cd ~/.config && cat git/ignore",
+    "cd docs && cat gcloud/notes.md",
+    "cd ~/.config && cd x && cat ../git/ignore",
+    "cd /tmp && cat credentials.db",
+)
 
 BUILT_IN_CASES = (
     *(
@@ -2039,6 +2056,13 @@ BUILT_IN_CASES = (
         for path in CREDENTIAL_STORES
     ),
     *(Case("no-secret-read", "Glob", {"pattern": path}, True) for path in CREDENTIAL_STORES),
+    *(bash("no-secret-read", command, blocks=True) for command in SECRET_FOLDER_DETOURS),
+    *(bash("no-secret-read", command, blocks=False) for command in SECRET_FOLDER_NEIGHBOURS),
+    secret_case(
+        "Read",
+        {"file_path": "/Users/a/.config/x/../gcloud/credentials.db"},
+        "/Users/a/.config/gcloud/credentials.db",
+    ),
 )
 
 LEARNED_CASES = (
