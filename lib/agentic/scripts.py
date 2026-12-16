@@ -20,7 +20,7 @@ MAX_FOLDERS = 16
 HEAD_BYTES = 1024
 SHEBANG = b"#!"
 # A missing file runs nothing; any other stat error is unknown.
-MISSING = frozenset({errno.ENOENT, errno.ENOTDIR})
+MISSING = frozenset({errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG})
 
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 SOURCES = frozenset({"source", "."})
@@ -33,6 +33,17 @@ RUNNERS = frozenset(
     | {"nocorrect", "noglob", "unbuffer"}
 )
 DIRECTORY_CHANGERS = frozenset({"cd", "pushd"})
+BUILTIN_PREFIXES = frozenset({"builtin", "command"})
+# Words a script uses for its own folder.
+SCRIPT_FOLDER_WORDS = (
+    '$(dirname "$0")',
+    "$(dirname $0)",
+    '$(dirname "${BASH_SOURCE[0]}")',
+    "$(dirname ${BASH_SOURCE[0]})",
+    '$(dirname "$BASH_SOURCE")',
+    "${0%/*}",
+)
+MODE_CHANGER = "chmod"
 HOME = "~"
 PREVIOUS_DIRECTORY = "-"
 SHELL_SUFFIXES = (".sh", ".bash", ".zsh", ".ksh")
@@ -46,7 +57,10 @@ SHELL_OPTIONS_WITH_VALUE = frozenset({"--rcfile", "--init-file"})
 SHELL_STRING = "c"
 SHELL_STDIN = "s"
 SHELL_OPTION_VALUE_LETTERS = ("o", "O")
-ENV_OPTIONS_WITH_VALUE = frozenset({"-u", "--unset", "-C", "--chdir"})
+ENV_OPTIONS_WITH_VALUE = frozenset({"-u", "--unset", "-C", "--chdir", "-P"})
+# bash reads a file with no `#!` as binary when a NUL comes before the
+# first newline in its first 80 bytes.
+BINARY_SAMPLE_BYTES = 80
 
 MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 MAKE_FILE_OPTIONS = frozenset({"-f", "--file", "--makefile"})
@@ -62,6 +76,8 @@ MAKE_CONDITIONALS = frozenset({"ifeq", "ifneq", "ifdef", "ifndef", "else", "endi
 MAKE_DEFINE = re.compile(r"(?:(?:override|export|private)\s+)*define\b")
 MAKE_DEFAULT_GOAL = re.compile(r"\.DEFAULT_GOAL\s*:?:?=\s*(\S*)")
 MAKE_PATTERN = "%"
+# An old-style suffix rule such as `.c.o:` builds any matching file.
+SUFFIX_RULE = re.compile(r"\.[a-z0-9_]+(?:\.[a-z0-9_]+)?")
 RECIPE_PREFIX = "\t"
 RECIPE_MARKS = "@-+ \t"
 ESCAPED_DOLLAR = "\0"
@@ -80,7 +96,8 @@ JUST_NO_RUN = frozenset(
     | {"-h", "--help", "-V", "--version", "--variables", "--groups", "--init"}
     | {"-e", "--edit", "--completions", "--changelog"}
 )
-JUST_RECIPE = re.compile(r"""@?([A-Za-z_][\w-]*)(?:'[^']*'|"[^"]*"|[^:'"])*:(?!=)(.*)""")
+JUST_RECIPE = re.compile(r"""@?([A-Za-z_][\w-]*)((?:'[^']*'|"[^"]*"|[^:'"])*):(?!=)(.*)""")
+JUST_QUOTED = re.compile(r"""'[^']*'|"[^"]*\"""")
 JUST_ALIAS = re.compile(r"alias\s+([A-Za-z_][\w-]*)\s*:=\s*([A-Za-z_][\w-]*)")
 JUST_TEXT = re.compile(
     r"""(?:export\s+)?([A-Za-z_][\w-]*)\s*:=\s*(?:'([^'{]*)'|"([^"\\{]*)")\s*"""
@@ -116,6 +133,8 @@ class Found(NamedTuple):
     script: Script
     # The folders a relative script path inside it may start from.
     folders: tuple[Path, ...]
+    # The folder of a shell script, for `$(dirname "$0")`.
+    script_folder: Path | None = None
 
 
 class Folders(NamedTuple):
@@ -124,6 +143,14 @@ class Folders(NamedTuple):
     known: tuple[Path, ...]
     # A cd to a folder the shell builds makes any relative path unknown.
     unknown: bool = False
+
+
+class Changes(NamedTuple):
+    """What a command does to files before a script in it runs."""
+
+    written: set[str]
+    mode_changed: set[str]
+    inputs: set[str]
 
 
 class Rule(NamedTuple):
@@ -137,8 +164,6 @@ class Recipes(NamedTuple):
     default: str | None
     # A goal the file does not name may come from a module not read.
     unread: bool = False
-    # A dependency with no rule may come from a pattern rule.
-    patterned: bool = False
     # Lines every goal judges.
     always: tuple[str, ...] = ()
 
@@ -161,8 +186,11 @@ class Recipes(NamedTuple):
             if target in reached:
                 continue
             if target not in self.rules:
-                if target in goals or self.patterned or BUILT & set(target):
+                if target in goals or BUILT & set(target):
                     return None
+                # A pattern or suffix rule may build a dependency with
+                # no rule of its own.
+                pending.extend(t for t in self.rules if is_pattern(t) and t not in reached)
                 continue
             reached.append(target)
             pending.extend(reversed(self.rules[target].dependencies))
@@ -183,23 +211,35 @@ class ScriptReader:
     def __init__(self) -> None:
         self.budget = MAX_BYTES
         self.seen: set[Path] = set()
+        self.texts: dict[Path, str] = {}
 
-    def scripts(self, text: str, start: tuple[Path, ...], depth: int) -> Iterator[Found]:
+    def scripts(
+        self, text: str, start: tuple[Path, ...], depth: int, script_folder: Path | None = None
+    ) -> Iterator[Found]:
         commands = list(shellscan.simple_commands(text))
-        folders = folders_after_cd(commands, start)
-        written = written_paths(text, commands, folders.known)
-        inputs = input_paths(text)
+        everywhere = Folders(start)
         for command in commands:
-            for found in self.command_scripts(command, folders, written, inputs, depth):
+            everywhere = after_cd(command, everywhere, script_folder)
+        changes = Changes(
+            written_paths(text, commands, everywhere.known),
+            mode_changed_paths(commands, everywhere.known),
+            input_paths(text),
+        )
+
+        folders = Folders(start)
+        for command in commands:
+            folders = after_cd(command, folders, script_folder)
+            for found in self.command_scripts(command, folders, changes, depth):
                 yield found
-                yield from self.scripts(found.script.text, found.folders, depth + 1)
+                yield from self.scripts(
+                    found.script.text, found.folders, depth + 1, found.script_folder
+                )
 
     def command_scripts(
         self,
         command: shellscan.SimpleCommand,
         folders: Folders,
-        written: set[str],
-        inputs: set[str],
+        changes: Changes,
         depth: int,
     ) -> Iterator[Found]:
         argv = command.argv
@@ -207,23 +247,23 @@ class ScriptReader:
             name = shellscan.command_name(argv[at])
             args = argv[at + 1 :]
             if name in SHELLS:
-                for word in shell_operands(args, command.targets, inputs):
-                    yield from self.shell_file(word, folders, written, depth, any_text=True)
+                for word in shell_operands(args, command.targets, changes.inputs):
+                    yield from self.shell_file(word, folders, changes, depth, any_text=True)
             elif name in SOURCES:
                 for word in args[args[:1] == ("--",) :][:1]:
-                    yield from self.shell_file(word, folders, written, depth, any_text=True)
+                    yield from self.shell_file(word, folders, changes, depth, any_text=True)
             elif name in MAKES:
                 yield from self.make(args, known_folders(folders), depth)
             elif name == JUST:
                 yield from self.just(args, known_folders(folders), depth)
             elif "/" in argv[at]:
-                yield from self.shell_file(argv[at], folders, written, depth, any_text=False)
+                yield from self.shell_file(argv[at], folders, changes, depth, any_text=False)
 
     def shell_file(
         self,
         word: str,
         folders: Folders,
-        written: set[str],
+        changes: Changes,
         depth: int,
         *,
         any_text: bool,
@@ -232,20 +272,24 @@ class ScriptReader:
             if any_text or word.endswith(SHELL_SUFFIXES):
                 raise UnreadableCommandError(f"{BUILT_PATH}: {word}")
             return
-        if written & {path_key(folder, word) for folder in folders.known}:
+        keys = {path_key(folder, word) for folder in folders.known}
+        if changes.written & keys:
             raise UnreadableCommandError(f"{WRITTEN}: {word}")
         if not is_absolute(word) and folders.unknown:
             raise UnreadableCommandError(UNKNOWN_FOLDER)
 
+        # The command may have changed folder, so judge each match.
+        executable = any_text or bool(changes.mode_changed & keys)
         for folder in folders.known:
             path = folder / Path(word).expanduser()
-            text = self.read(path, word, depth, any_text=any_text, once=True)
+            text = self.read(
+                path, word, depth, any_text=any_text, executable=executable, once=True
+            )
             if text is not None:
                 # A script runs in its caller's folder, and often names
                 # a file beside itself.
                 inner = tuple(dict.fromkeys((folders.known[0], path.parent)))
-                yield Found(Script(word, text), inner)
-                return
+                yield Found(Script(word, text), inner, path.parent)
 
     def make(
         self, args: tuple[str, ...], folders: tuple[Path, ...], depth: int
@@ -266,7 +310,7 @@ class ScriptReader:
         if arguments is None:
             return
 
-        file, directory, words = arguments
+        file, directory, words, overrides = arguments
         for start in folders:
             folder = start / named(directory) if directory else start
             path = folder / named(file) if file else find_justfile(folder)
@@ -274,18 +318,25 @@ class ScriptReader:
             if path is None or text is None:
                 continue
 
-            recipes = self.justfile_recipes(text, path.parent, depth)
+            recipes = self.justfile_recipes(text, path.parent, depth, overrides)
             known = [word for word in words if word in recipes.rules]
             goals = words[:1] if words and words[0] not in recipes.rules else known
             yield Found(Script(file or path.name, recipes.text(goals)), (path.parent,))
 
     def read(
-        self, path: Path, word: str, depth: int, *, any_text: bool = True, once: bool = False
+        self,
+        path: Path,
+        word: str,
+        depth: int,
+        *,
+        any_text: bool = True,
+        executable: bool = True,
+        once: bool = False,
     ) -> str | None:
         """Return the file's text if it runs as shell, else None.
 
         With `once`, a file read before returns None, so a script that
-        runs itself ends.
+        runs itself ends. Without it, a file read before costs nothing.
         """
         try:
             mode = path.stat().st_mode
@@ -298,11 +349,15 @@ class ScriptReader:
         if not stat.S_ISREG(mode):
             raise UnreadableCommandError(f"{NOT_OPENED}: {word}")
         # The kernel runs only a file it may execute.
-        if not any_text and not os.access(path, os.X_OK):
+        if not executable and not os.access(path, os.X_OK):
             return None
 
         resolved = path.resolve()
-        if once and resolved in self.seen:
+        if not once and resolved in self.texts:
+            if depth > MAX_DEPTH:
+                raise UnreadableCommandError(TOO_DEEP)
+            return self.texts[resolved]
+        if resolved in self.seen:
             return None
         try:
             with path.open("rb") as file:
@@ -320,14 +375,16 @@ class ScriptReader:
             raise UnreadableCommandError(TOO_LONG)
         self.seen.add(resolved)
         try:
-            return data.decode()
+            text = data.decode()
         except UnicodeDecodeError as error:
             raise UnreadableCommandError(f"{NOT_TEXT}: {word}") from error
+        if not once:
+            self.texts[resolved] = text
+        return text
 
     def makefile_recipes(self, text: str, folder: Path, depth: int) -> Recipes:
         rules: dict[str, Rule] = {}
         default: str | None = None
-        patterned = False
         recipe: list[str] | None = None
         lines = iter(text.split("\n"))
         for raw in lines:
@@ -361,7 +418,6 @@ class ScriptReader:
                     inner = self.makefile_recipes(included, folder, depth + 1)
                     rules.update(inner.rules)
                     default = default or inner.default
-                    patterned = patterned or inner.patterned
             elif goal:
                 default = goal.group(1) or None
             elif rule:
@@ -371,17 +427,19 @@ class ScriptReader:
                     found = rules.setdefault(target, Rule([], []))
                     found.dependencies.extend(dependencies)
                     found.recipes.append(recipe)
-                patterned = patterned or any(MAKE_PATTERN in target for target in targets)
                 default = default or next((t for t in targets if is_goal(t)), None)
-        return Recipes(rules, default, patterned=patterned)
+        return Recipes(rules, default)
 
     def make_include(self, name: str, folder: Path, depth: int) -> str:
         if BUILT & set(name) or "(" in name:
             raise UnreadableCommandError(f"{BUILT_INCLUDE}: {name}")
         return self.read(folder / name, name, depth + 1) or ""
 
-    def justfile_recipes(self, text: str, folder: Path, depth: int) -> Recipes:
+    def justfile_recipes(
+        self, text: str, folder: Path, depth: int, overrides: frozenset[str] = frozenset()
+    ) -> Recipes:
         rules: dict[str, Rule] = {}
+        parameters: dict[str, set[str]] = {}
         aliases: dict[str, str] = {}
         values: dict[str, str] = {}
         default: str | None = None
@@ -415,7 +473,7 @@ class ScriptReader:
             elif imported:
                 path = folder / named(imported.group(2))
                 included = self.read(path, imported.group(2), depth + 1) or ""
-                inner = self.justfile_recipes(included, path.parent, depth + 1)
+                inner = self.justfile_recipes(included, path.parent, depth + 1, overrides)
                 rules.update(inner.rules)
                 unattached.extend(inner.always)
                 modules = modules or inner.unread
@@ -423,7 +481,8 @@ class ScriptReader:
                 modules = True
             elif recipe:
                 name = recipe.group(1)
-                dependencies = JUST_NAME.findall(recipe.group(2).split("#", 1)[0])
+                dependencies = JUST_NAME.findall(recipe.group(3).split("#", 1)[0])
+                parameters[name] = set(JUST_NAME.findall(JUST_QUOTED.sub(" ", recipe.group(2))))
                 current = []
                 rules[name] = Rule(dependencies, [current])
                 first = first or name
@@ -433,10 +492,13 @@ class ScriptReader:
         for alias, target in aliases.items():
             if target in rules:
                 rules.setdefault(alias, Rule([target], []))
-        for rule in rules.values():
+        # A value the command line sets or a parameter names is unknown.
+        fixed = {name: value for name, value in values.items() if name not in overrides}
+        for name, rule in rules.items():
+            known = {k: v for k, v in fixed.items() if k not in parameters.get(name, set())}
             for body in rule.recipes:
-                body[:] = [expanded(line, values) for line in shell_body(body)]
-        always = tuple(expanded(line, values) for line in unattached)
+                body[:] = [expanded(line, known) for line in shell_body(body)]
+        always = tuple(expanded(line, fixed) for line in unattached)
         return Recipes(rules, default or first, unread=modules, always=always)
 
 
@@ -461,23 +523,35 @@ def known_folders(folders: Folders) -> tuple[Path, ...]:
     return folders.known
 
 
-def folders_after_cd(commands: list[shellscan.SimpleCommand], start: tuple[Path, ...]) -> Folders:
-    """Return each folder a relative path may start from after a cd."""
-    known = list(start)
-    for command in commands:
-        at = shellscan.command_index(command.argv)
-        if at is None or shellscan.command_name(command.argv[at]) not in DIRECTORY_CHANGERS:
-            continue
+def after_cd(
+    command: shellscan.SimpleCommand, folders: Folders, script_folder: Path | None
+) -> Folders:
+    """Return where a relative path may start from after `command`."""
+    argv = command.argv
+    at = shellscan.command_index(argv)
+    while at is not None and at + 1 < len(argv) and argv[at] in BUILTIN_PREFIXES:
+        at += 1
+    if at is None or shellscan.command_name(argv[at]) not in DIRECTORY_CHANGERS:
+        return folders
+    if folders.unknown:
+        return folders
 
-        operands = [arg for arg in command.argv[at + 1 :] if not arg.startswith("-") or arg == "-"]
-        target = operands[0] if operands else HOME
-        if target == PREVIOUS_DIRECTORY or BUILT & set(target.removeprefix("~/")):
-            return Folders(tuple(known), unknown=True)
-        known.extend(folder / Path(target).expanduser() for folder in list(known))
-        known = list(dict.fromkeys(known))
-        if len(known) > MAX_FOLDERS:
-            return Folders(tuple(known), unknown=True)
-    return Folders(tuple(known))
+    operands = [arg for arg in argv[at + 1 :] if not arg.startswith("-") or arg == "-"]
+    target = in_script_folder(operands[0], script_folder) if operands else HOME
+    if target == PREVIOUS_DIRECTORY or BUILT & set(target.removeprefix("~/")):
+        return Folders(folders.known, unknown=True)
+
+    # A cd in a subshell leaves its caller where it was: keep both.
+    moved = (Path(os.path.normpath(f / Path(target).expanduser())) for f in folders.known)
+    known = tuple(dict.fromkeys((*folders.known, *moved)))
+    return Folders(known, unknown=len(known) > MAX_FOLDERS)
+
+
+def in_script_folder(word: str, script_folder: Path | None) -> str:
+    for prefix in SCRIPT_FOLDER_WORDS:
+        if script_folder is not None and word.startswith(prefix):
+            return str(script_folder) + word.removeprefix(prefix)
+    return word
 
 
 def command_words(argv: tuple[str, ...]) -> range:
@@ -539,12 +613,24 @@ def written_paths(
     return {path_key(folder, word) for folder in folders for word in words}
 
 
+def mode_changed_paths(
+    commands: Iterable[shellscan.SimpleCommand], folders: tuple[Path, ...]
+) -> set[str]:
+    """Return the keys of the paths a `chmod` in the command names."""
+    words: set[str] = set()
+    for command in commands:
+        at = shellscan.command_index(command.argv)
+        if at is not None and shellscan.command_name(command.argv[at]) == MODE_CHANGER:
+            words.update(command.argv[at + 1 :])
+    return {path_key(folder, word) for folder in folders for word in words}
+
+
 def runs_as_shell(head: bytes) -> bool:
     """Say whether a file the kernel executes runs as a shell script."""
     if not head.startswith(SHEBANG):
-        # A shell runs a file with no `#!` itself, unless a NUL comes
-        # before its first newline.
-        return b"\0" not in head.split(b"\n", 1)[0]
+        # A shell runs a file with no `#!` itself, unless it reads as
+        # binary.
+        return b"\0" not in head[:BINARY_SAMPLE_BYTES].split(b"\n", 1)[0]
 
     words = head[2:].split(b"\n", 1)[0].decode(errors="replace").split()
     if words and PurePath(words[0]).name == "env":
@@ -592,11 +678,14 @@ def makefile_names(folder: Path) -> list[str]:
     return [name for name in MAKEFILES if name in names][:1]
 
 
-def just_arguments(args: tuple[str, ...]) -> tuple[str | None, str | None, list[str]] | None:
-    """Return a just call's file, folder and words, if it runs any."""
+def just_arguments(
+    args: tuple[str, ...],
+) -> tuple[str | None, str | None, list[str], frozenset[str]] | None:
+    """Return a just call's file, folder, words and set variables."""
     file: str | None = None
     directory: str | None = None
     words: list[str] = []
+    overrides: set[str] = set()
     items = iter(args)
     for arg in items:
         option, equals, value = arg.partition("=")
@@ -607,13 +696,15 @@ def just_arguments(args: tuple[str, ...]) -> tuple[str | None, str | None, list[
         elif option in JUST_DIRECTORY_OPTIONS:
             directory = value if equals else next(items, "")
         elif arg == JUST_SET:
-            next(items, None)
+            overrides.add(next(items, ""))
             next(items, None)
         elif arg in JUST_OPTIONS_WITH_VALUE:
             next(items, None)
-        elif not arg.startswith("-") and "=" not in arg:
+        elif not arg.startswith("-") and "=" in arg:
+            overrides.add(option)
+        elif not arg.startswith("-"):
             words.append(arg)
-    return file, directory, words
+    return file, directory, words, frozenset(overrides)
 
 
 def find_justfile(folder: Path) -> Path | None:
@@ -634,6 +725,12 @@ def make_rule(line: str) -> tuple[list[str], list[str], str] | None:
 
     dependencies, _, inline = after.partition(";")
     return before.split(), dependencies.split(), inline.strip()
+
+
+def is_pattern(target: str) -> bool:
+    return (
+        MAKE_PATTERN in target or bool(BUILT & set(target)) or bool(SUFFIX_RULE.fullmatch(target))
+    )
 
 
 def is_goal(target: str) -> bool:
