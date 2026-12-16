@@ -7,7 +7,7 @@ from support import KIT_ROOT, load_script, run_script
 
 LEARN_CASE = KIT_ROOT / "guards/learn-case"
 KIT_CASES = KIT_ROOT / "guards/tests/cases.py"
-ENV_FILE_READ = "cat .env"
+ENV_FILE_READ = "cat .env.learned"
 MISSING_FLAG_OR_GUARD = (
     pytest.param(("no-such-guard", ENV_FILE_READ, "--blocks"), id="unknown-guard"),
     pytest.param(("no-secret-read", ENV_FILE_READ), id="no-decision"),
