@@ -1105,6 +1105,9 @@ READABLE_GIT = (
     'cp -r ~/git "$DEST"',
     "echo git $cmd",
 )
+# Credential stores beside config files that stay readable.
+CREDENTIAL_STORES = ("~/.config/git/credentials", "~/.chef/credentials")
+CREDENTIAL_STORE_NEIGHBOURS = ("~/.config/git/ignore", "~/.chef/config.rb")
 
 BUILT_IN_CASES = (
     *(
@@ -1953,6 +1956,9 @@ BUILT_IN_CASES = (
     *(bash("no-secret-read", command, blocks=False) for command in ENVIRONMENT_READS),
     Case("no-secret-read", "Read", {"file_path": "/proc/self/environ"}, blocks=True),
     bash("no-secret-read", "cat /proc/1/environ", blocks=True),
+    *(bash("no-secret-read", f"cat {path}", blocks=True) for path in CREDENTIAL_STORES),
+    *(bash("no-secret-read", f"cat {path}", blocks=False) for path in CREDENTIAL_STORE_NEIGHBOURS),
+    secret_case("Read", {"file_path": "~/.chef/credentials"}, "~/.chef/credentials"),
 )
 
 LEARNED_CASES = (
