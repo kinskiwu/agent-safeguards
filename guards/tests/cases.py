@@ -405,6 +405,15 @@ ENVIRONMENT_DUMPS = (
     "timeout 5 env",
     "nice -n 5 printenv",
     "echo | xargs env",
+    "kubectl exec mypod -- env",
+    "mise exec -- env",
+    "uv run -- env",
+    "declare -Fx",
+    "export -F",
+    "typeset -xF",
+    "env -u --help",
+    "sudo --user root env",
+    "timeout --signal KILL 5 env",
 )
 ENVIRONMENT_READS = (
     "env FOO=1 make test",
@@ -423,7 +432,6 @@ ENVIRONMENT_READS = (
     "env --version",
     "printenv --help",
     "declare -f",
-    "declare -F",
 )
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
