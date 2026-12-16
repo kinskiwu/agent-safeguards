@@ -1,6 +1,6 @@
 {
   "skill": "conventions",
-  "hash": "8e0f9f8ec3fa95d72ba2adaf1d5969586257e49d8321ee51f8162f6127cae278",
+  "hash": "686cf2e74f932a2dd66e69590c8d0d844f568fa499049a5223d674da538a33bd",
   "date": "2026-12-16",
   "promptfoo": "0.125.1",
   "sdks": [
@@ -34,7 +34,7 @@
       "errors": 0
     },
     "codex-without-skill": {
-      "pass_rate": 0.303,
+      "pass_rate": 0.242,
       "skill_used": 0.0,
       "runs": 7,
       "errors": 0
@@ -42,7 +42,7 @@
   },
   "delta": {
     "claude": 0.636,
-    "codex": 0.576
+    "codex": 0.636
   },
-  "cost_usd": 5.633
+  "cost_usd": 5.9966
 }
