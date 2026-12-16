@@ -11,6 +11,13 @@ repos:
         entry: uv run --locked ruff format
         language: system
         types: [python]
+      - id: private-data-scan
+        name: private-data-scan
+        entry: uv run --locked python checks/private-data-scan/check
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
       - id: sync-claude-md
         name: agent-safeguards CLAUDE.md sync
         entry: harness/claude/sync-claude-md
