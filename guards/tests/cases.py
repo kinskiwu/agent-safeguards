@@ -32,6 +32,7 @@ class Repo(StrEnum):
     GARAGE_ORIGIN = "garage-origin"
     GHE_COM_ORIGIN = "ghe-com-origin"
     TAGGED = "tagged"
+    SCRIPTS = "scripts"
 
 
 @dataclass(frozen=True)
@@ -1430,7 +1431,114 @@ SETTINGS_READS = (
     'gh api graphql -f query=\'{ repository(owner: "o", name: "r") { name } }\'',
 )
 
+# Files the SCRIPTS repo holds, for commands that run a script.
+SCRIPT_FILES: dict[str, str | bytes] = {
+    "push.sh": "#!/bin/sh\n# don't push by hand\ngit push origin main\n",
+    "read-env.sh": "#!/usr/bin/env bash\nset -euo pipefail\ncat .env\n",
+    "apply.sh": "terraform apply\n",
+    "build.sh": "#!/bin/sh\necho building\n",
+    "tool.py": "#!/usr/bin/env python3\nprint('git push origin main')\n",
+    "scripts/release.sh": "./push.sh\n",
+    "scripts/deploy.sh": "#!/bin/bash\n./apply-here.sh\n",
+    "scripts/apply-here.sh": "terraform apply\n",
+    "loop.sh": ". ./loop.sh\necho done\n",
+    "deep1.sh": "./deep2.sh\n",
+    "deep2.sh": "./deep3.sh\n",
+    "deep3.sh": "./deep4.sh\n",
+    "deep4.sh": "./deep5.sh\n",
+    "deep5.sh": "echo end\n",
+    "big.sh": "echo fine\n" * 4000,
+    "latin.sh": b"echo caf\xe9\n",
+    "Makefile": (
+        ".PHONY: test push release plan apply env ci\n"
+        "test:\n\tpytest\n"
+        "push: test\n\t@git push origin \\\n\t\tmain\n"
+        "release: push\n"
+        "plan:\n\tterraform plan\n"
+        "apply: plan\n\t-terraform apply\n"
+        "env:\n\tcat .env\n"
+        "ci: test plan\n"
+    ),
+    "justfile": (
+        "default: test\n\n"
+        "test:\n    pytest\n\n"
+        "push: test\n    git push origin main\n\n"
+        "release: push\n\n"
+        "apply:\n    @terraform apply\n\n"
+        "plan:\n    terraform plan\n\n"
+        "alias p := push\n"
+    ),
+}
+UNREAD_SCRIPT_REASONS = {
+    "bash big.sh": "scripts longer than 32768 bytes in all",
+    "./deep1.sh": "scripts nested more than 4 deep",
+    "sh latin.sh": "a script that is not UTF-8 text: latin.sh",
+    "printf 'git push origin main' > x.sh; sh x.sh": "a script the same command writes: x.sh",
+    "echo 'echo hi' | tee run.sh; . ./run.sh": "a script the same command writes: ./run.sh",
+    'bash "$DIR/push.sh"': "a script path the shell builds: $DIR/push.sh",
+}
+SCRIPT_RUNS = (
+    ("no-main-push", "./push.sh", True),
+    ("no-main-push", "sh push.sh", True),
+    ("no-main-push", "bash -e -o pipefail push.sh", True),
+    ("no-main-push", "source push.sh", True),
+    ("no-main-push", ". ./push.sh", True),
+    ("no-main-push", "sudo -u root ./push.sh", True),
+    ("no-main-push", "bash < push.sh", True),
+    ("no-main-push", "bash scripts/release.sh", True),
+    ("no-main-push", "./build.sh && sh build.sh", False),
+    ("no-main-push", "cat push.sh; shellcheck ./push.sh", False),
+    ("no-main-push", "./tool.py", False),
+    ("no-main-push", "./missing.sh", False),
+    ("no-main-push", "sh loop.sh", False),
+    ("no-main-push", "bash -c 'echo hi' push.sh", False),
+    ("no-main-push", '"$VENV/bin/python" -m pytest', False),
+    ("no-main-push", "make push", True),
+    ("no-main-push", "make release", True),
+    ("no-main-push", "make -C . -f Makefile release", True),
+    ("no-main-push", "make -j 4 VERBOSE=1 test", False),
+    ("no-main-push", "make", False),
+    ("no-main-push", "make nothing-like-this", True),
+    ("no-main-push", "just push", True),
+    ("no-main-push", "just release", True),
+    ("no-main-push", "just p", True),
+    ("no-main-push", "just test", False),
+    ("no-main-push", "just", False),
+    ("no-main-push", "just --list", False),
+    ("no-secret-read", "bash read-env.sh", True),
+    ("no-secret-read", "make env", True),
+    ("no-secret-read", "./build.sh", False),
+    ("no-iac-mutation", "./apply.sh", True),
+    ("no-iac-mutation", "bash scripts/deploy.sh", True),
+    ("no-iac-mutation", "make apply", True),
+    ("no-iac-mutation", "just apply", True),
+    ("no-iac-mutation", "make ci; just plan", False),
+)
+
 BUILT_IN_CASES = (
+    bash(
+        "no-main-push",
+        "./push.sh",
+        blocks=True,
+        repo=Repo.SCRIPTS,
+        reason=f"{MAIN_PUSH_REASON} (in push.sh)",
+    ),
+    *(
+        bash(guard, command, blocks=blocks, repo=Repo.SCRIPTS)
+        for guard, command, blocks in SCRIPT_RUNS
+    ),
+    *(
+        bash(
+            guard,
+            command,
+            blocks=True,
+            repo=Repo.SCRIPTS,
+            reason=f"blocked a command the guard cannot read ({why}):"
+            " run a simpler form of it that the guard can check",
+        )
+        for command, why in UNREAD_SCRIPT_REASONS.items()
+        for guard in BASH_GUARDS
+    ),
     *(
         bash("no-main-push", command, blocks=True, reason=UNREAD_SUBCOMMAND_REASON)
         for command in HIDDEN_SUBCOMMANDS
