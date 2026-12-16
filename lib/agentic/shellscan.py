@@ -21,6 +21,7 @@ BACKTICK = "`"
 PAREN = "("
 PROCESS_SUBSTITUTIONS = frozenset({"<(", ">("})
 SUBSTITUTIONS = ("$(", BACKTICK)
+BUILT_COMMAND_MARKERS = ("$", BACKTICK)
 # The command word a substitution in command position writes.
 WRITTEN_WORD = "$()"
 # What the shell expands into a word the guard cannot read.
@@ -723,8 +724,8 @@ def git_calls(command: SimpleCommand) -> list[GitCall]:
     each is judged; only values of an earlier git's own options, such
     as `-C ../git`, are skipped. When git is the command the line or
     its xargs runs, a subcommand that the shell or xargs may build
-    raises `UnreadableCommandError`. A command word that a substitution
-    writes may be git, so a push after it is judged too.
+    raises `UnreadableCommandError`. A command word that a variable or
+    substitution builds may be git, so a push after it is judged too.
     """
     argv = command.argv
     run_at = command_index(argv)
@@ -732,7 +733,7 @@ def git_calls(command: SimpleCommand) -> list[GitCall]:
     calls: list[GitCall] = []
     skip_until = -1
     for start, word in enumerate(argv):
-        written = start == run_at and any(marker in word for marker in SUBSTITUTIONS)
+        written = start == run_at and any(marker in word for marker in BUILT_COMMAND_MARKERS)
         if start <= skip_until or not (runs_git(word) or written):
             continue
         at = subcommand_index(argv, start)
