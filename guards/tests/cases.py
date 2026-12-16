@@ -1041,6 +1041,10 @@ FEATURE_PUSHES = (
     "git config remote.origin.url && git push origin HEAD",
     "git config get remote.origin.url && git push origin HEAD",
     "git config --list && git push origin HEAD",
+    'git config user.email "$EMAIL" && git push origin HEAD',
+    'git config --global --add safe.directory "$PWD" && git push origin HEAD',
+    "git config --local remote.origin.url && git push origin HEAD",
+    "git config --get-a remote.origin.push && git push origin HEAD",
 )
 # git reads these forms as a push to main from a feature branch.
 GIT_FORM_PUSHES = (
@@ -1082,6 +1086,14 @@ CONFIG_WRITE_PUSHES = (
     'git config "$K" HEAD:main && git push origin',
     "git config --edit && git push origin",
     "git push origin; git config remote.origin.push HEAD:main",
+    "git -c alias.x='!git checkout main || git checkout agent/fix' x && git push origin HEAD",
+    "git -c alias.x='!git checkout main && git push origin HEAD' x",
+    "git config alias.p 'push origin HEAD:main' && git p",
+    "git -c alias.cf=config cf remote.origin.push HEAD:refs/heads/main && git push origin",
+    "git -c alias.cf='!git config' cf remote.origin.push HEAD:main && git push origin",
+    "git config --comment --list remote.origin.push HEAD:main && git push origin",
+    "touch remote.origin.push && git config remot?.origin.push HEAD:main && git push origin",
+    "git config --repl remote.origin.push HEAD:main && git push origin",
 )
 # On main, a checkout that keeps main or may not run pushes main.
 MAIN_CHECKOUT_PUSHES = (
