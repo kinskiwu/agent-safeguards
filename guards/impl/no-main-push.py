@@ -152,6 +152,7 @@ GH_SETTING_READS = {
 }
 GH_REPO_SETTING_WRITES = frozenset({"delete", "archive", "unarchive", "edit", "rename"})
 # Path segments whose writes change access, secrets or the owner.
+REPO_PATH_ROOTS = frozenset({"repos", "repositories"})
 SETTINGS_SEGMENTS = frozenset(
     {"collaborators", "invitations", "secrets", "variables", "transfer", "topics", "environments"}
 )
@@ -603,8 +604,13 @@ def writes_settings(path: str) -> bool:
         case ["repositories", _, "contents" | "git", *_]:
             parts = parts[:2]
     segments = set(parts)
+    # A repo or path segment the shell builds may name any setting.
+    built = parts[0] in REPO_PATH_ROOTS and any(map(shell_builds, parts))
     return (
-        is_repo_root(path) or bool(SETTINGS_SEGMENTS & segments) or segments >= TEAM_REPO_SEGMENTS
+        built
+        or is_repo_root(path)
+        or bool(SETTINGS_SEGMENTS & segments)
+        or segments >= TEAM_REPO_SEGMENTS
     )
 
 
