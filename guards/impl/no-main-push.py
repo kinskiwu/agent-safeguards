@@ -72,8 +72,14 @@ REVIEWS_PATH = re.compile(r"/pulls/[^/]+/reviews")
 MCP_REVIEW_MARKER = "review"
 APPROVE_EVENT = "APPROVE"
 APPROVE_OPTIONS = frozenset({"--approve", "-a"})
-APPROVAL_REASON = "blocked a PR approval: the owner reviews and approves PRs"
-AUTO_MERGE_REASON = "blocked arming auto-merge: the owner decides when a PR merges"
+APPROVAL_REASON = (
+    "blocked a PR approval: an agent reviews with a comment, never an approval,"
+    " and merges with plain gh pr merge --rebase once the checks pass"
+)
+AUTO_MERGE_REASON = (
+    "blocked arming auto-merge: an agent does not use --auto;"
+    " it merges with plain gh pr merge --rebase once the checks pass"
+)
 GRAPHQL_ENDPOINT = "graphql"  # gh moves fields into variables for this exact path
 GHES_GRAPHQL_PATH = f"api/{GRAPHQL_ENDPOINT}"
 GRAPHQL_TOP_LEVEL = frozenset({"query", "operationName"})
