@@ -511,16 +511,17 @@ def one_push_reason(
             default = target if target in protected else protected[0]
             return f"blocked a push that can reach the default branch {default}: open a PR instead"
 
-    if hides_destination(command, at, words[1:]):
+    if hides_destination(command, at, args):
         return UNKNOWN_TARGET_REASON
     return None
 
 
-def hides_destination(command: shellscan.SimpleCommand, at: int, refspecs: list[str]) -> bool:
+def hides_destination(command: shellscan.SimpleCommand, at: int, args: tuple[str, ...]) -> bool:
     # A substitution that cuts the command off may hold the refspecs.
     if (command.cut is not None and command.cut > at) or command.argv[-1].endswith("$"):
         return True
-    return any(map(shell_builds, refspecs))
+    # A built option may be --all, and a built remote may be a URL.
+    return any(map(shell_builds, args))
 
 
 def shell_builds(word: str) -> bool:
