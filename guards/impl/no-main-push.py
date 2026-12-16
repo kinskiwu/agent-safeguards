@@ -197,10 +197,7 @@ def sets_git_config(word: str) -> bool:
 def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> str | None:
     if any(marker in tool_name for marker in MCP_BLOCKED_MARKERS):
         return f"blocked {tool_name}: the owner sets branch protection"
-    if (
-        MCP_REVIEW_MARKER in tool_name
-        and is_approve(str(tool_input.get("event", "")))
-    ):
+    if MCP_REVIEW_MARKER in tool_name and is_approve(str(tool_input.get("event", ""))):
         return APPROVAL_REASON
     if tool_name.rpartition("__")[2] not in MCP_BRANCH_TOOLS:
         return None
