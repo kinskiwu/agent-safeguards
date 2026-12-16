@@ -1176,6 +1176,11 @@ SECRET_FOLDER_DETOURS = (
     "cd ~/.config && cd x && cat ../gcloud/credentials.db",
     "cat ~/.config/x/../gcloud/credentials.db",
     "cat ~/.config/./gcloud/credentials.db",
+    "builtin cd ~/.config && cat gcloud/credentials.db",
+    "command cd ~/.config && cat gcloud/credentials.db",
+    "env -C ~/.config cat gcloud/credentials.db",
+    "env --chdir=/Users/a/.config cat gcloud/credentials.db",
+    "sudo -D ~/.config cat gcloud/credentials.db",
 )
 # Other folders under the same parent stay readable after a cd.
 SECRET_FOLDER_NEIGHBOURS = (
@@ -1183,6 +1188,8 @@ SECRET_FOLDER_NEIGHBOURS = (
     "cd docs && cat gcloud/notes.md",
     "cd ~/.config && cd x && cat ../git/ignore",
     "cd /tmp && cat credentials.db",
+    # Each cd must not double the paths the guard judges.
+    "; ".join(["cd d"] * 40 + [f"ls f{n}" for n in range(30)]),
 )
 
 BUILT_IN_CASES = (
