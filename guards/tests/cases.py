@@ -2075,6 +2075,8 @@ BUILT_IN_CASES = (
     *(Case("no-secret-read", "Glob", {"pattern": path}, True) for path in CREDENTIAL_STORES),
     *(bash("no-secret-read", command, blocks=True) for command in SECRET_FOLDER_DETOURS),
     *(bash("no-secret-read", command, blocks=False) for command in SECRET_FOLDER_NEIGHBOURS),
+    secret_case("Bash", {"command": "cd ~/.aws && cat credentials"}, "~/.aws"),
+    bash("no-secret-read", "cd ~/.conf{ig,x} && cat gcloud/x", blocks=True),
     secret_case(
         "Read",
         {"file_path": "/opt/a/.config/x/../gcloud/credentials.db"},
