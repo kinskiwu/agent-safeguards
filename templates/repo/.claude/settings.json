@@ -42,6 +42,7 @@
       "Read(//**/id_ed25519)",
       "Read(//**/id_ecdsa_sk)",
       "Read(//**/id_ed25519_sk)",
+      "Read(//**/environ)",
       "Read(//**/.aws)",
       "Read(//**/.aws/**)",
       "Read(//**/.gnupg)",

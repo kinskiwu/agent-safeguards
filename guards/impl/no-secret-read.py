@@ -46,6 +46,14 @@ GH_FILE_MARK = "@"
 GH_API_SWITCHES = frozenset({"-i", "--include", "--paginate", "--silent", "--slurp", "--verbose"})
 # A filter with these loads a module file.
 JQ_MODULE_LOADERS = ("import", "include", "modulemeta")
+ENVIRONMENT_DUMP_REASON = (
+    "blocked an environment dump, which prints every variable and token:"
+    " print one named variable you need instead"
+)
+# Commands that run the command after them, as `sudo env` does.
+DUMP_WRAPPERS = frozenset({"sudo", "doas", "exec", "nohup", "command", "builtin"})
+# `dotenv run -- env` and similar runners take their command after `--`.
+RUN_SEPARATOR = "--"
 AT_FILE_MARK = "@"
 # Unquoted braces with a comma expand to one word per part.
 BRACE_GROUP = re.compile(r"\{([^{}]*,[^{}]*)\}")
@@ -66,6 +74,9 @@ STRING_LITERAL = re.compile(r"""(['"])(.*?)\1""")
 
 def decide(hook: HookInput, repo: Path) -> str | None:
     rules = defaults.load().no_secret_read
+
+    if any(map(dumps_environment, shellscan.shell_commands(hook.command))):
+        return ENVIRONMENT_DUMP_REASON
 
     roots = glob_roots(hook.command, repo)
     for candidate in candidates(hook):
@@ -95,6 +106,33 @@ def glob_roots(command: str, repo: Path) -> list[Path] | None:
 
 def shell_builds(word: str) -> bool:
     return any(marker in word for marker in ("$", "`")) or bool(GLOB_CHARACTERS & set(word))
+
+
+def dumps_environment(argv: tuple[str, ...]) -> bool:
+    """Return whether `argv` prints every environment variable."""
+    run_at = shellscan.command_index(argv)
+    if run_at is None:
+        return False
+
+    rest = argv[run_at + 1 :]
+    names = [word for word in rest if not word.startswith("-")]
+    match shellscan.command_name(argv[run_at]):
+        case "env":
+            run = next((at for at, word in enumerate(rest) if is_env_command(word)), None)
+            return run is None or dumps_environment(rest[run:])
+        case "printenv" | "export" | "declare" | "typeset":
+            return not names
+        case "set":
+            return not rest
+        case name if name in DUMP_WRAPPERS or RUN_SEPARATOR in rest:
+            after = rest.index(RUN_SEPARATOR) + 1 if RUN_SEPARATOR in rest else 0
+            command = [word for word in rest[after:] if after or not word.startswith("-")]
+            return bool(command) and dumps_environment(tuple(command))
+    return False
+
+
+def is_env_command(word: str) -> bool:
+    return not word.startswith("-") and not shellscan.ASSIGNMENT.fullmatch(word)
 
 
 def expanded_names(candidate: str, roots: list[Path] | None) -> list[str]:
