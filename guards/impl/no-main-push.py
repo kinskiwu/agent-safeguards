@@ -274,6 +274,12 @@ def request_hosts(
 
 def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str | None:
     endpoint = api_path(call.endpoint)
+    # A built field name may be event, default_branch or a variable; a
+    # substitution at its start cuts the field off, leaving no name.
+    if call.method != "GET" and any(
+        not field.key or shell_builds(field.key) for field in call.fields
+    ):
+        return "blocked an API write whose field name the shell builds: write the name out"
     if is_graphql(endpoint):
         return graphql_reason(call, reaches_origin_host(endpoint, hosts, repo), repo)
     if call.method == "GET":
