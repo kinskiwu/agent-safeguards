@@ -267,7 +267,13 @@ def test_a_plugin_off_the_repo_pin_warns(tmp_path: Path) -> None:
     )
 
 
-@pytest.mark.parametrize("repo", [None, 7, "not a repo", "o/n'; touch x; '", "a/b/c", "x" * 500])
+@pytest.mark.parametrize(
+    "repo",
+    [
+        *[None, 7, "not a repo", "o/n'; touch x; '", "a/b/c", "x" * 500],
+        *["../..", "-x/y", "x/-y", "x/..", "./.", ".x/y", "x/.y"],
+    ],
+)
 def test_a_pin_without_a_usable_repo_points_at_the_docs(tmp_path: Path, repo: object) -> None:
     result = start_in_repo(tmp_path, "claude", pin_settings("v99.0.0", repo))
 
