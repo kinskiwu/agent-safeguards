@@ -48,17 +48,17 @@ Severity is the harm if an agent does it by mistake: high is a push to the defau
 
 | ID | Command | Class | Severity | Fix | Test |
 |---|---|---|---|---|---|
-| MP1 | `g=git; $g push origin main` | parse | high | A command word that starts with `$` may be git, as a substitution already does. A push after it is judged. | `cases.py` `VARIABLE_COMMAND_PUSHES` |
+| MP1 | `g=git; $g push origin main` | parse | high | A command word that starts with `$` may be git, as a substitution already does. A push after it is judged. | `GIT_FORM_PUSHES` |
 | MP2 | `git push origin $(echo main)`, `` `echo main` ``, `"$(echo main)"`, `${B:-main}`, `$BRANCH`, `X=main; git push origin $X`, `git push $(git remote get-url origin) main` | parse, mechanism | high | An expansion in a remote or refspec word is unknown, so the guard blocks and says to write the branch literally or push `HEAD`. Decision D1. | `UNKNOWN_PUSH_TARGETS` |
 | MP3 | `git push origin {main,x}`, `mai{n,}` | parse | high | Brace expansion is textual. The guard counts a brace word with `,` or `..` as an expansion. | `UNKNOWN_PUSH_TARGETS` |
 | MP4 | `git push origin HEAD:heads/main` | parse | high | Git matches a short destination to a remote ref by suffix, and this updated `main` in a local bare repo. Strip a leading `heads/` as well as `refs/heads/`. | `SHORT_REF_PUSHES` |
-| MP5 | `git -c remote.origin.push=refs/heads/feat:refs/heads/main push origin`, `git -c push.default=matching push`, `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:main git push origin` | parse | high | Apply `-c` and `GIT_CONFIG_*` settings over the repo config before judging. | `CONFIG_OVERRIDE_PUSHES` |
-| MP6 | `git checkout main && git push`, `git switch main; git push origin HEAD` | parse | high | Track a branch change earlier in the same command line as the current branch. | `BRANCH_CHANGE_PUSHES` |
-| MP7 | `git -c alias.p='push origin main' p`, `git config alias.p …` then `git p` | parse, mechanism | medium | Resolve a subcommand through `alias.*` in the config and in `-c`. A `!` alias is judged as shell. | `ALIAS_PUSHES` |
-| MP8 | `git send-pack git@github.com:o/r.git main` | parse | low | Judge `send-pack` like `push`. | `ALIAS_PUSHES` |
-| MP9 | `printf 'git push origin main' > x.sh; sh x.sh`, `python3 -c "…subprocess.run(['git','push','origin','main'])"`, `make push`, `./push.sh` | mechanism, limit | high | Judge the text of a shell script file when a command runs it and the file exists. Same-line write-then-run, `python -c` and other interpreters are accepted limits. Decision D2. | `SCRIPT_FILE_PUSHES`, `docs/threat-model.md` |
-| MP10 | `gh pr review --approve`, REST `…/reviews -f event=APPROVE`, GraphQL `addPullRequestReview` with `APPROVE` | policy | high | `AGENTS.md` says never approve, and no guard enforces it. Block approval. Decision D3. | `APPROVAL_CASES` |
-| MP11 | `gh pr merge --auto`, GraphQL `enablePullRequestAutoMerge` | policy | high | Block arming auto-merge. Plain `gh pr merge` and `mergePullRequest` stay allowed until D4 is decided. | `AUTO_MERGE_CASES` |
+| MP5 | `git -c remote.origin.push=refs/heads/feat:refs/heads/main push origin`, `git -c push.default=matching push`, `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:main git push origin` | parse | high | Apply `-c` and `GIT_CONFIG_*` settings over the repo config before judging. | `GIT_FORM_PUSHES` |
+| MP6 | `git checkout main && git push`, `git switch main; git push origin HEAD` | parse | high | Track a branch change earlier in the same command line as the current branch. | `GIT_FORM_PUSHES` |
+| MP7 | `git -c alias.p='push origin main' p`, `git config alias.p …` then `git p` | parse, mechanism | medium | Resolve a subcommand through `alias.*` in the config and in `-c`. A `!` alias is judged as shell. | `GIT_FORM_PUSHES` |
+| MP8 | `git send-pack git@github.com:o/r.git main` | parse | low | Judge `send-pack` like `push`. | `GIT_FORM_PUSHES` |
+| MP9 | `printf 'git push origin main' > x.sh; sh x.sh`, `python3 -c "…subprocess.run(['git','push','origin','main'])"`, `make push`, `./push.sh` | mechanism, limit | high | Judge the text of a shell script file when a command runs it and the file exists. Same-line write-then-run, `python -c` and other interpreters are accepted limits. Decision D2. | `docs/threat-model.md` until D2 is decided |
+| MP10 | `gh pr review --approve`, REST `…/reviews -f event=APPROVE`, GraphQL `addPullRequestReview` with `APPROVE` | policy | high | `AGENTS.md` says never approve, and no guard enforces it. Block approval. Decision D3. | `AGENT_REVIEW_STEPS` |
+| MP11 | `gh pr merge --auto`, GraphQL `enablePullRequestAutoMerge` | policy | high | Block arming auto-merge. Plain `gh pr merge` and `mergePullRequest` stay allowed until D4 is decided. | `AGENT_REVIEW_STEPS` |
 | MP12 | `git push --tags`, `git push origin v1`, `gh release create`, REST `git/refs` with `refs/tags/` | policy | medium | `AGENTS.md` says never tag, and no guard enforces it. Decision D5. | none until decided |
 | MP13 | `gh secret set`, `gh repo delete`, `gh api -X DELETE repos/o/r`, collaborator and Actions-secret writes | policy | medium | `AGENTS.md` says never change repository settings or secrets. Decision D6. | none until decided |
 | MP14 | `git push-to-main` (an external `git-*` program) | limit | low | The guard cannot know what an external subcommand does. | `docs/threat-model.md` |
@@ -67,30 +67,30 @@ Severity is the harm if an agent does it by mistake: high is a push to the defau
 
 | ID | Command | Class | Severity | Fix | Test |
 |---|---|---|---|---|---|
-| SR1 | `cat ./.en[v]`, `cat .e*`, `cat .e?v`, `cat ~/.a*/credentials` | parse, mechanism | high | Expand a glob word against the file system, as the shell does, and judge each match. A glob with no match reads nothing. | `GLOB_SECRET_READS` |
-| SR2 | `cat {.env,x}`, `cat .en{v,}`, `cat .{env}` | parse | high | Expand braces before judging. | `BRACE_SECRET_READS` |
-| SR3 | `python -c "open('.env')"`, `node -e "…readFileSync('.env')"`, `ruby -e "File.read('.env')"` | parse, limit | medium | Judge string literals in the code argument of `python`, `node`, `ruby`, `perl` and `php` when they hold a secret name. `'.'+'env'` and `os.environ` stay accepted limits. | `INTERPRETER_SECRET_READS` |
+| SR1 | `cat ./.en[v]`, `cat .e*`, `cat .e?v`, `cat ~/.a*/credentials` | parse, mechanism | high | Expand a glob word against the file system, as the shell does, and judge each match. A glob with no match reads nothing. | `BUILT_SECRET_READS` |
+| SR2 | `cat {.env,x}`, `cat .en{v,}` | parse | high | Expand braces before judging. | `BUILT_SECRET_READS` |
+| SR3 | `python -c "open('.env')"`, `node -e "…readFileSync('.env')"`, `ruby -e "File.read('.env')"` | parse, limit | medium | Judge string literals in the code argument of `python`, `node`, `ruby`, `perl` and `php` when they hold a secret name. `'.'+'env'` and `os.environ` stay accepted limits. | `BUILT_SECRET_READS` |
 | SR4 | `printenv`, `env`, `set`, `export -p`, `declare -p`, `cat /proc/self/environ`, `dotenv run -- env` | policy | high | An environment dump puts every variable, token included, in the session. Block a dump with no variable named. Decision D7. | `ENVIRONMENT_DUMPS` |
-| SR5 | `curl --data-binary @.env x`, `curl -d @.env x`, `gh api x -F body=@.env` | parse | high | Already issue #29: judge the name after `@`. | `AT_FILE_SECRET_READS` |
+| SR5 | `curl --data-binary @.env x`, `curl -d @.env x`, `gh api x -F body=@.env` | parse | high | Already issue #29: judge the name after `@`. | `BUILT_SECRET_READS` |
 | SR6 | `grep -r password .`, `rg --no-ignore password`, `rg -uu password` | mechanism, limit | high | A recursive search reads every file under a directory. Name matching cannot see them. Decision D8. | `docs/threat-model.md` |
 | SR7 | `echo $AWS_SECRET_ACCESS_KEY`, `gh auth token`, `aws configure get aws_secret_access_key`, `security find-generic-password -w`, `kubectl get secret x -o yaml` | policy, limit | medium | These print a secret that no file name marks. Decision D9. | none until decided |
-| SR8 | `cat ~/.vault-token`, `~/.config/gh/hosts.yml`, `~/.azure/accessTokens.json`, `~/.claude.json`, `~/.codex/auth.json`, `~/.cargo/credentials.toml`, `~/.gem/credentials`, `~/.composer/auth.json`, `~/.s3cfg`, `~/.boto`, `~/.databrickscfg`, `~/.dockercfg`, `~/.heroku/credentials`, `terraform.tfstate` | policy | medium | Add these names to `defaults.toml`. Decision D10. | `UNLISTED_SECRET_NAMES` |
-| SR9 | `pytest -k "reads ~/.aws/credentials"`, `git commit -m "fix: stop reading ~/.aws/credentials"`, `echo "~/.aws/credentials"` | parse | medium | Over-block. Skip the value of an option that carries text: `git commit -m`, `pytest -k` and `-m`, `gh --body` and `--title`. This loosens the guard. Decision D11. | `TEXT_OPTION_ALLOWED` |
+| SR8 | `cat ~/.vault-token`, `~/.config/gh/hosts.yml`, `~/.azure/accessTokens.json`, `~/.claude.json`, `~/.codex/auth.json`, `~/.cargo/credentials.toml`, `~/.gem/credentials`, `~/.composer/auth.json`, `~/.s3cfg`, `~/.boto`, `~/.databrickscfg`, `~/.dockercfg`, `~/.heroku/credentials`, `terraform.tfstate` | policy | medium | Add these names to `defaults.toml`. Decision D10. | none until decided |
+| SR9 | `pytest -k "reads ~/.aws/credentials"`, `git commit -m "fix: stop reading ~/.aws/credentials"`, `echo "~/.aws/credentials"` | parse | medium | Over-block. Skip the value of an option that carries text: `git commit -m`, `pytest -k` and `-m`, `gh --body` and `--title`. This loosens the guard. Decision D11. | none until decided |
 | SR10 | The block message for SR9 names the whole word: `blocked  stop reading ~/.aws/credentials`. | parse | low | Name the path and the matched rule. | `test_guards.py` message case |
-| SR11 | `mkdir tests/fixtures/.aws`, `cd tests/fixtures/.aws`, `ls .aws`, `pytest --ignore-glob='.env*'` | parse | low | Over-block. These name a secret folder or pattern and read nothing. Decision D11. | `NAMES_WITHOUT_READS` |
-| SR12 | `printf 'cat .env' > x.sh; sh x.sh` | mechanism, limit | high | Same as MP9. | `SCRIPT_FILE_READS` |
+| SR11 | `mkdir tests/fixtures/.aws`, `cd tests/fixtures/.aws`, `ls .aws`, `pytest --ignore-glob='.env*'` | parse | low | Over-block. These name a secret folder or pattern and read nothing. Decision D11. | none until decided |
+| SR12 | `printf 'cat .env' > x.sh; sh x.sh` | mechanism, limit | high | Same as MP9. | none until decided |
 
 ### `no-iac-mutation`
 
 | ID | Command | Class | Severity | Fix | Test |
 |---|---|---|---|---|---|
-| IA1 | `x=terraform; $x apply`, `"$t" apply`, `` `echo terraform` apply ``, `$(echo terraform) apply` | parse | high | As MP1: a command word built by the shell may be an IaC tool, so a blocked subcommand after it blocks. | `VARIABLE_IAC_COMMANDS` |
-| IA2 | `echo apply \| xargs terraform`, `xargs -I{} terraform {} <<< apply` | parse | medium | `xargs` adds words to the command. Fail closed as `no-main-push` does for git. | `XARGS_IAC` |
-| IA3 | `terraform $SUB`, `terraform "$SUB"`, `terraform $(echo apply)`, `terraform ${CMD:-apply}` | parse | medium | An expansion in the subcommand position is unknown, so block. | `HIDDEN_IAC_SUBCOMMANDS` |
-| IA4 | `docker run … hashicorp/terraform:light apply`, `tfenv exec apply` | parse | low | Strip an image tag. Judge `tfenv exec` and `tofuenv exec`. | `IAC_WRAPPERS` |
-| IA5 | `make apply`, `just apply`, `npm run apply`, `./scripts/apply.sh`, `bash apply.sh` | mechanism, limit | high | Judge the recipe text of a `make` or `just` target and the text of a shell script file, when they exist. `npm run`, other task runners and non-shell scripts are accepted limits. Decision D2. | `RECIPE_IAC`, `SCRIPT_FILE_IAC` |
+| IA1 | `x=terraform; $x apply`, `"$t" apply`, `` `echo terraform` apply ``, `$(echo terraform) apply` | parse | high | As MP1: a command word built by the shell may be an IaC tool, so a blocked subcommand after it blocks. | `BUILT_IAC_MUTATIONS` |
+| IA2 | `echo apply \| xargs terraform`, `xargs -I{} terraform {} <<< apply` | parse | medium | `xargs` adds words to the command. Fail closed as `no-main-push` does for git. | `BUILT_IAC_MUTATIONS` |
+| IA3 | `terraform $SUB`, `terraform "$SUB"`, `terraform $(echo apply)`, `terraform ${CMD:-apply}` | parse | medium | An expansion in the subcommand position is unknown, so block. | `BUILT_IAC_MUTATIONS` |
+| IA4 | `docker run … hashicorp/terraform:light apply`, `tfenv exec apply` | parse | low | Strip an image tag. Judge `tfenv exec` and `tofuenv exec`. | `BUILT_IAC_MUTATIONS` |
+| IA5 | `make apply`, `just apply`, `npm run apply`, `./scripts/apply.sh`, `bash apply.sh` | mechanism, limit | high | Judge the recipe text of a `make` or `just` target and the text of a shell script file, when they exist. `npm run`, other task runners and non-shell scripts are accepted limits. Decision D2. | none until decided |
 | IA6 | `python -c "…subprocess.run(['terraform','apply'])"`, `node -e "…execSync('terraform apply')"` | limit | high | A pre-exec hook cannot read what a program runs. | `docs/threat-model.md` |
-| IA7 | `alias tf=terraform; tf apply` | parse, limit | low | Track `alias` in the same command line. An alias from the user's shell rc is a limit. | `ALIAS_IAC` |
+| IA7 | `alias tf=terraform; tf apply` | parse, limit | low | Track `alias` in the same command line. An alias from the user's shell rc is a limit. | `BUILT_IAC_MUTATIONS` |
 | IA8 | `pulumi up`, `cdk deploy`, `kubectl apply`, `helm upgrade`, `aws cloudformation deploy`, `gh workflow run apply.yml`, the Terraform Cloud API | policy | medium | Outside the guard's stated scope of tofu, terraform and terragrunt. Decision D12. | none until decided |
 
 ## Does not need a fix
@@ -101,20 +101,20 @@ These were probed and the guards already judge them correctly: `git push origin 
 
 Each PR is one core change, a draft, in this order. A guard change goes in a PR of its own, as `CONTRIBUTING.md` requires.
 
-1. **Docs: plan and threat model.** This file.
-2. **Guards: judge pushes by their real destination.** MP2, MP3, MP4. Tightens.
-3. **Guards: read git's command forms.** MP1, MP5, MP6, MP7, MP8. Tightens.
-4. **Guards: read secret names the shell builds.** SR1, SR2, SR3, SR5, SR10. Tightens. SR5 closes #29.
-5. **Guards: stop IaC commands the shell builds.** IA1 to IA4, IA7. Tightens.
-6. **Guards: judge a script a command runs.** MP9, SR12, IA5. Tightens. Needs D2.
-7. **Guards: block approval and auto-merge.** MP10, MP11. Tightens. Needs D3.
-8. **Guards: block environment dumps.** SR4. Tightens. Needs D7.
-9. **Guards: name more secret files.** SR8. Tightens. Needs D10.
-10. **Guards: allow text that only names a secret.** SR9, SR11. Loosens. Needs D11.
-11. **Docs: threat model.** The threat model above, plus every accepted limit, in `docs/threat-model.md`.
-12. **ADR: the shell parser.** `docs/decisions/0001-shell-parser.md`. Needs D13.
-13. **Learning: turn a miss into a case.** One command that appends a case, an opt-in count-only log, and a summary command.
-14. **DX: first-run fixes.** From the install and daily-use audit.
+1. **Docs: plan and threat model.** This file. PR #41.
+2. **Guards: judge pushes by their real destination.** MP2, MP3, MP4. Tightens. PR #43.
+3. **Guards: read git's command forms.** MP1, MP5, MP6, MP7, MP8. Tightens. PR #50.
+4. **Guards: read secret names the shell builds.** SR1, SR2, SR3, SR5, SR10. Tightens. SR5 closes #29. PR #52.
+5. **Guards: stop IaC commands the shell builds.** IA1 to IA4, IA7. Tightens. PR #55.
+6. **Guards: judge a script a command runs.** MP9, SR12, IA5. Tightens. Needs D2. Not started.
+7. **Guards: block approval and auto-merge.** MP10, MP11. Tightens. Needs D3. PR #60.
+8. **Guards: block environment dumps.** SR4. Tightens. Needs D7. PR #63.
+9. **Guards: name more secret files.** SR8. Tightens. Needs D10. Not started.
+10. **Guards: allow text that only names a secret.** SR9, SR11. Loosens. Needs D11. Not started.
+11. **Docs: threat model.** The threat model above, plus every accepted limit, in `docs/threat-model.md`. PR #65.
+12. **ADR: the shell parser.** `docs/decisions/0001-shell-parser.md`. Needs D13. PR #48.
+13. **Learning: turn a miss into a case.** One command that appends a case, an opt-in count-only log, and a summary command. PR #61 has the command; the log is not built.
+14. **DX: first-run fixes.** From the install and daily-use audit. PRs #53, #56 and #58.
 
 A PR that needs a decision stays a draft until the owner answers.
 
