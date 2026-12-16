@@ -42,7 +42,7 @@ A `Bash` guard also reads the files a command runs as shell, and judges their te
 - A shell script run as `./x.sh`, `sh x.sh`, `bash x.sh`, `source x.sh` or `. x.sh`, and the scripts it runs in turn.
 - The recipe a `make` or `just` call names, with its dependencies.
 
-It blocks when the files hold more than 32 KiB in all, nest more than 4 deep, or cannot be read. It also blocks a script whose path the shell builds, or which the same command writes. A file whose `#!` line names another interpreter, such as `python3`, is not read.
+It blocks when the files hold more than 16 KiB in all, nest more than 4 deep, or cannot be read. It also blocks a script whose path the shell builds, and one the same command writes with a redirect or `tee`. A file run as `./x` whose `#!` line names another interpreter, such as `python3`, is not read.
 
 Gaps:
 

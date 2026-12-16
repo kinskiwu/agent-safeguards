@@ -46,11 +46,26 @@ def script_reason(decide: Decide, hook: HookInput, repo: Path) -> str | None:
     if hook.kind is not Kind.SHELL:
         return None
 
-    for script in scripts.scripts_run_by(hook.command, repo):
-        try:
-            reason = decide(replace(hook, command=script.text), repo)
-        except UnreadableCommandError as error:
-            raise UnreadableCommandError(f"{error} in {script.source}") from error
+    found = list(scripts.scripts_run_by(hook.command, repo))
+    for script in found:
+        reason = text_reason(decide, hook, script, repo)
         if reason is not None:
-            return f"{reason} (in {script.source})"
-    return None
+            return reason
+    if not found:
+        return None
+
+    # A script runs in the state the command set up first, such as a
+    # checkout of main, so judge them together too.
+    together = scripts.Script(
+        ", ".join(script.source for script in found),
+        "\n".join((hook.command, *(script.text for script in found))),
+    )
+    return text_reason(decide, hook, together, repo)
+
+
+def text_reason(decide: Decide, hook: HookInput, script: scripts.Script, repo: Path) -> str | None:
+    try:
+        reason = decide(replace(hook, command=script.text), repo)
+    except UnreadableCommandError as error:
+        raise UnreadableCommandError(f"{error} in {script.source}") from error
+    return None if reason is None else f"{reason} (in {script.source})"
