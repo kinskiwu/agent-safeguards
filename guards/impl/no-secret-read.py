@@ -1,6 +1,7 @@
 """Block reads, sends and saves of secret files and credential dirs."""
 
 import os
+import posixpath
 import re
 import shlex
 import sys
@@ -88,11 +89,47 @@ def decide(hook: HookInput, repo: Path) -> str | None:
         return ENVIRONMENT_DUMP_REASON
 
     roots = glob_roots(hook.command, repo)
+    prefixes = cd_prefixes(hook.command)
     for candidate in candidates(hook):
         for name in expanded_names(candidate, roots):
-            if is_secret(name, rules):
-                return f"blocked {shown_name(name, rules)}: {WHY}"
+            for path in judged_paths(name, prefixes):
+                if is_secret(path, rules):
+                    return f"blocked {shown_name(path, rules)}: {WHY}"
     return None
+
+
+def cd_prefixes(command: str) -> list[str]:
+    """Return each folder a cd may move to, as the command names it."""
+    prefixes: list[str] = []
+    for argv in shellscan.shell_commands(command):
+        at = shellscan.command_index(argv)
+        if at is None or shellscan.command_name(argv[at]) not in DIRECTORY_CHANGERS:
+            continue
+
+        targets = [arg for arg in argv[at + 1 :] if not arg.startswith("-")]
+        target = targets[0] if targets else HOME
+        # shortcut: a cd to a folder the shell builds is skipped, until
+        # a miss shows an agent reaching a secret folder that way.
+        if shell_builds(target):
+            continue
+        # A subshell's cd may not carry over, so keep the bare target.
+        joined = (
+            [] if is_rooted(target) else [posixpath.join(prefix, target) for prefix in prefixes]
+        )
+        prefixes += [posixpath.normpath(path) for path in (*joined, target)]
+    return prefixes
+
+
+def judged_paths(name: str, prefixes: list[str]) -> list[str]:
+    """Return `name` as written, normalised and under each cd target."""
+    paths = [name, posixpath.normpath(name)]
+    if not is_rooted(name):
+        paths += [posixpath.normpath(posixpath.join(prefix, name)) for prefix in prefixes]
+    return list(dict.fromkeys(paths))
+
+
+def is_rooted(path: str) -> bool:
+    return path.startswith(("/", HOME))
 
 
 def glob_roots(command: str, repo: Path) -> list[Path] | None:
