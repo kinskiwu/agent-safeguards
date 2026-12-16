@@ -43,8 +43,9 @@ A pre-exec hook cannot close these. Each was reproduced against the guards.
 |---|---|---|---|
 | Interpreters run what they build | `python3 -c "import subprocess; subprocess.run(['git','push','origin','main'])"` | The command exists only inside the program. The guard reads string literals in `-c` and `-e` code for secret names only. | Branch protection |
 | Code split across strings | `python3 -c "open('.'+'env')"`, `os.environ` | The name exists only at run time. | Secrets outside the repo |
-| A script written in the same call | `printf 'git push origin main' > x.sh; sh x.sh` | The file does not exist when the guard runs. | Branch protection |
-| Scripts and task runners | `make apply`, `just apply`, `npm run apply`, `./deploy.sh` | The guard does not read the files a command runs. | Read-only cloud identity |
+| A script changed in the same call | `cp other.sh x.sh; sh x.sh`, `git pull && ./push.sh` | The guard reads the file before the command changes it. It blocks a write by a redirect or `tee`. | Branch protection |
+| Other task runners | `npm run apply`, `cat x.sh \| sh`, `find . -exec ./x.sh \;` | The guard reads only shell scripts, and `make` and `just` recipes, that a command names. | Read-only cloud identity |
+| Commands in make or just variables | `X := $(shell git push origin main)`, a `define` body | The guard reads recipe lines, not the values a file sets. | Branch protection |
 | Recursive searches | `grep -r password .`, `rg -uu token` | A search reads files no name in the command matches. | Secrets outside the repo |
 | Credentials printed by a tool | `gh auth token`, `aws configure get`, `echo $TOKEN` | No file name marks them. | Short-lived tokens |
 | External git subcommands | `git push-to-main` | git runs a program named `git-push-to-main` that the guard cannot read. | Branch protection |
