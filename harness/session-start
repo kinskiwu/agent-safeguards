@@ -22,7 +22,7 @@ NOT_A_TAG = f"the repository's {MARKETPLACE} pin is not a release tag"
 UPDATE_DOCS = "docs/machine-safeguards.md#update-the-machine-safeguards"
 # Like the ref, the repo comes from the repository, so only a bounded
 # owner/name is printed.
-MARKETPLACE_REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
+MARKETPLACE_REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 CLAUDE_CONFIG_DIR = '"${CLAUDE_CONFIG_DIR:-$HOME/.claude}"'
 
 
