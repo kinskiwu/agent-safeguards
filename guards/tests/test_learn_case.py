@@ -37,6 +37,9 @@ def cases_copy(tmp_path: Path) -> Path:
         pytest.param(f"{ENV_FILE_READ} 'a'", id="single-quotes"),
         pytest.param(f'{ENV_FILE_READ} "a" "b" \'c\'', id="mostly-double-quotes"),
         pytest.param(f"{ENV_FILE_READ} \"a\" 'b' 'c'", id="mostly-single-quotes"),
+        pytest.param(f"{ENV_FILE_READ}\xa0\u2028\x7f", id="non-printing"),
+        pytest.param(f"{ENV_FILE_READ} \u0430 \U0001f600", id="confusable-and-astral"),
+        pytest.param(f'{ENV_FILE_READ} "\xa0" "\u0430" \'b\'', id="non-printing-mostly-double"),
     ),
 )
 def test_learned_case_joins_cases_and_shows_todays_decision(
@@ -54,13 +57,14 @@ def test_learned_case_joins_cases_and_shows_todays_decision(
         False,
     )
     assert learned in module.CASES
-    formatted = subprocess.run(
-        [sys.executable, "-m", "ruff", "format", "--check", str(cases_copy)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert formatted.returncode == 0, formatted.stdout
+    for ruff_args in (("format", "--check"), ("check", "--isolated", "--select", "RUF001")):
+        ruff = subprocess.run(
+            [sys.executable, "-m", "ruff", *ruff_args, str(cases_copy)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert ruff.returncode == 0, ruff.stdout
 
 
 @pytest.mark.parametrize("args", MISSING_FLAG_OR_GUARD)
