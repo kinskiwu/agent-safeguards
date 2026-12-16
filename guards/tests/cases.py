@@ -978,7 +978,7 @@ READABLE_GIT = (
     "echo git $cmd",
 )
 
-CASES = (
+BUILT_IN_CASES = (
     *(
         bash("no-main-push", command, blocks=True, reason=UNREAD_SUBCOMMAND_REASON)
         for command in HIDDEN_SUBCOMMANDS
@@ -1799,3 +1799,9 @@ CASES = (
     *(bash("no-iac-mutation", command, blocks=True) for command in BUILT_IAC_MUTATIONS),
     *(bash("no-iac-mutation", command, blocks=False) for command in BUILT_IAC_READS),
 )
+
+LEARNED_CASES = (
+    # learn-case adds new cases above this line
+)
+
+CASES = (*BUILT_IN_CASES, *LEARNED_CASES)

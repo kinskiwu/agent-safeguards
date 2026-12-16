@@ -45,6 +45,24 @@ Gaps:
 
 Before running `doctor` for a new Claude Code version, check its tools reference. Look for new tools that run commands, or read or send files.
 
+## Learn from a guard miss or false block
+
+A miss is an unsafe command a guard allowed. A false block is a safe command a guard blocked. Record each one as a case before fixing it:
+
+```bash
+guards/learn-case <guard> '<command text>' --blocks   # a miss: the guard should block it
+guards/learn-case <guard> '<command text>' --allows   # a false block: the guard should allow it
+```
+
+The command runs the guard on the text and prints today's decision. It then appends a `bash(...)` case to `LEARNED_CASES` in [`guards/tests/cases.py`](../guards/tests/cases.py). It refuses an unknown guard and a guard and command that already have a case.
+
+`just test` now fails on that case until the guard decides the other way. Commit the failing case first, then the fix. A guard fix goes in a pull request of its own. Keep the case afterwards, because a known-bad case is never deleted.
+
+Two things are not built, because the cases already carry what they would add:
+
+- A log of block events cannot see a miss, and cannot tell a false block from a correct one. It would also add a write path to a guard that must fail closed.
+- Release notes come from the fix pull requests, as [CONTRIBUTING](../CONTRIBUTING.md#release) describes. `CHANGELOG.md` is a gate file, so a case never edits it.
+
 ## Guard timeouts
 
 A guard that runs past its 10-second timeout blocks the call in Claude Code. The hook's `"onFailure": "block"` does this and needs [Claude Code 2.1.295 or later](https://code.claude.com/docs/en/hooks). Codex has no such setting and [lets the call through](https://github.com/openai/codex/blob/7194b2177643f3c639cfc5b29f6398c545b0e7e2/codex-rs/hooks/src/events/pre_tool_use.rs#L211-L217).

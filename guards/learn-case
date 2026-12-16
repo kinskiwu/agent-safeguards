@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Record a guard miss or false block as a case that `just test` runs."""
+
+import argparse
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+GUARDS_DIR = Path(__file__).resolve().parent
+CASES_FILE = GUARDS_DIR / "tests/cases.py"
+INSERT_MARKER = "    # learn-case adds new cases above this line\n"
+BLOCKED_EXIT = 2
+
+
+def guard_names() -> list[str]:
+    return sorted(path.name for path in (GUARDS_DIR / "hooks").iterdir())
+
+
+def todays_block_reason(guard: str, command: str) -> str | None:
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+    result = subprocess.run(
+        [GUARDS_DIR / "hooks" / guard], input=payload, capture_output=True, text=True, check=False
+    )
+    return result.stderr.strip() if result.returncode == BLOCKED_EXIT else None
+
+
+def is_known(cases_file: Path, guard: str, command: str) -> bool:
+    spec = importlib.util.spec_from_file_location("learned_cases", cases_file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return any(
+        case.guard == guard and case.tool_input == {"command": command} for case in module.CASES
+    )
+
+
+def literal(text: str) -> str:
+    # Single quotes only where they spare escapes, which is how ruff format writes it.
+    if '"' in text and "'" not in text:
+        return repr(text)
+    return json.dumps(text, ensure_ascii=False)
+
+
+def case_source(guard: str, command: str, blocks: bool) -> str:
+    return (
+        f"    bash(\n        {literal(guard)},\n        {literal(command)},\n"
+        f"        blocks={blocks},\n    ),\n"
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("guard", choices=guard_names())
+    parser.add_argument("command", help="the Bash command text the guard judged wrongly")
+    decision = parser.add_mutually_exclusive_group(required=True)
+    decision.add_argument("--blocks", action="store_true", help="the guard should block it")
+    decision.add_argument("--allows", action="store_true", help="the guard should allow it")
+    parser.add_argument("--cases", type=Path, default=CASES_FILE, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+
+    if is_known(args.cases, args.guard, args.command):
+        print("learn-case: already a case for this guard and command", file=sys.stderr)
+        return 1
+
+    text = args.cases.read_text()
+    if text.count(INSERT_MARKER) != 1:
+        print(f"learn-case: {args.cases} lacks its insert marker", file=sys.stderr)
+        return 1
+
+    reason = todays_block_reason(args.guard, args.command)
+    print(f"today the guard {'blocks' if reason is not None else 'allows'}", end="")
+    print(f": {reason}" if reason else "")
+
+    entry = case_source(args.guard, args.command, args.blocks)
+    args.cases.write_text(text.replace(INSERT_MARKER, entry + INSERT_MARKER))
+    if (reason is not None) == args.blocks:
+        print("the guard already decides this way; the case pins it")
+    else:
+        print("added to LEARNED_CASES; `just test` fails until the guard decides this way")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
