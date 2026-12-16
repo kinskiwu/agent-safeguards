@@ -52,7 +52,11 @@
       "Read(//**/.kube)",
       "Read(//**/.kube/**)",
       "Read(//**/.docker)",
-      "Read(//**/.docker/**)"
+      "Read(//**/.docker/**)",
+      "Read(//**/.config/git/credentials)",
+      "Read(//**/.config/git/credentials/**)",
+      "Read(//**/.chef/credentials)",
+      "Read(//**/.chef/credentials/**)"
     ]
   },
   "plansDirectory": "./docs/plans"
