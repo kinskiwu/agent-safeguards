@@ -270,50 +270,40 @@ def test_broken_setup_fails_and_records_nothing(
     assert versions.tested(env) == {}
 
 
-def run_fix(command: str) -> str:
-    return f"; run: {command}"
-
-
-def claude_install(home: Path) -> str:
-    return run_fix(f"python3 {KIT_ROOT}/harness/claude/install --config-dir {home / '.claude'}")
-
-
-def codex_install(home: Path) -> str:
-    return run_fix(
-        f"python3 {KIT_ROOT}/harness/codex/install"
-        f" --codex-home {home / '.codex'} --agents-home {home / '.agents'}"
-    )
-
-
-def plugin_install(home: Path) -> str:
-    return run_fix(
-        f"env CLAUDE_CONFIG_DIR={home / '.claude-work'}"
-        f" claude plugin install {PLUGIN} --scope user"
-    )
-
-
-def install_uv(home: Path) -> str:
-    return "; install uv, then rerun doctor"
+CLAUDE_INSTALL = "; run: python3 {kit}/harness/claude/install --config-dir {home}/.claude"
+CODEX_INSTALL = (
+    "; run: python3 {kit}/harness/codex/install"
+    " --codex-home {home}/.codex --agents-home {home}/.agents"
+)
+PLUGIN_INSTALL = (
+    "; run: env CLAUDE_CONFIG_DIR={home}/.claude-work claude plugin install {plugin} --scope user"
+    "; if the marketplace is missing, run first:"
+    " env CLAUDE_CONFIG_DIR={home}/.claude-work"
+    " claude plugin marketplace add 'OWNER/agent-safeguards#{tag}'"
+)
+INSTALL_UV = "; install uv, then rerun doctor"
 
 
 @pytest.mark.parametrize(
     ("break_setup", "fix"),
     [
-        pytest.param(plugin_not_enabled, plugin_install, id="plugin-not-enabled"),
-        pytest.param(claude_auto_update, claude_install, id="auto-update"),
-        pytest.param(no_codex_wiring, codex_install, id="codex-hooks"),
-        pytest.param(codex_update_check, codex_install, id="codex-update-check"),
-        pytest.param(skill_unlinked, codex_install, id="skill-unlinked"),
-        pytest.param(removed_guard_entry, codex_install, id="removed-guard"),
-        pytest.param(uv_missing, install_uv, id="uv-missing"),
+        pytest.param(plugin_not_enabled, PLUGIN_INSTALL, id="plugin-not-enabled"),
+        pytest.param(claude_auto_update, CLAUDE_INSTALL, id="auto-update"),
+        pytest.param(no_codex_wiring, CODEX_INSTALL, id="codex-hooks"),
+        pytest.param(codex_update_check, CODEX_INSTALL, id="codex-update-check"),
+        pytest.param(skill_unlinked, CODEX_INSTALL, id="skill-unlinked"),
+        pytest.param(removed_guard_entry, CODEX_INSTALL, id="removed-guard"),
+        pytest.param(uv_missing, INSTALL_UV, id="uv-missing"),
     ],
 )
 def test_each_setup_problem_names_its_fix(
-    tmp_path: Path, break_setup: Callable[[Path], str], fix: Callable[[Path], str]
+    tmp_path: Path, break_setup: Callable[[Path], str], fix: str
 ) -> None:
     env = installed_home(tmp_path)
     problem = break_setup(tmp_path)
 
     result = run_script(DOCTOR, *flags(tmp_path), cwd=tmp_path, env=env)
 
-    assert f"doctor: {problem}{fix(tmp_path)}" in result.stderr.splitlines()
+    tag = (KIT_ROOT / "VERSION").read_text().strip()
+    expected = fix.format(kit=KIT_ROOT, home=tmp_path, plugin=PLUGIN, tag=tag)
+    assert f"doctor: {problem}{expected}" in result.stderr.splitlines()
