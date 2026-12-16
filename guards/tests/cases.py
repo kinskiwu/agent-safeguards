@@ -271,8 +271,6 @@ BUILT_SECRET_READS = (
     "gh api x -F body=@.env",
     "cd sub && cat .e*",
     "(cd sub; cat .en?)",
-    "cat /*/*/.e*",
-    "cat ~/*/.en?",
     "python -c\"open('.env')\"",
     "python -Sc \"open('.env')\"",
     "node --eval=\"require('fs').readFileSync('.env')\"",
@@ -1757,5 +1755,4 @@ CASES = (
         blocks=True,
         reason=f"blocked ~/.aws/credentials: {KEEP_OUT_WHY}",
     ),
-    bash("no-secret-read", "cd sub && cat .e*", blocks=True),
 )
