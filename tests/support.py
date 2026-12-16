@@ -61,6 +61,8 @@ UNTRACKED_FILES: dict[Repo, tuple[str, ...]] = {
 OTHER_REMOTE_DEFAULTS: dict[Repo, dict[str, str]] = {
     Repo.UPSTREAM_DEFAULT_MASTER: {"up": "master"},
 }
+# Each state also holds these local tags.
+LOCAL_TAGS: dict[Repo, tuple[str, ...]] = {Repo.TAGGED: ("v1",)}
 
 
 class GitError(RuntimeError):
@@ -155,6 +157,8 @@ def repo_with(git_repo: GitRepoFactory, state: Repo) -> GitRepo:
     for remote, default in OTHER_REMOTE_DEFAULTS.get(state, {}).items():
         repo.git("update-ref", f"refs/remotes/{remote}/{default}", "HEAD")
         repo.git("symbolic-ref", f"refs/remotes/{remote}/HEAD", f"refs/remotes/{remote}/{default}")
+    for tag in LOCAL_TAGS.get(state, ()):
+        repo.git("tag", tag)
     for name in UNTRACKED_FILES.get(state, ()):
         (repo.path / name).parent.mkdir(exist_ok=True)
         (repo.path / name).write_text("x\n")

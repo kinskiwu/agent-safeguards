@@ -31,6 +31,7 @@ class Repo(StrEnum):
     REWRITTEN_ORIGIN = "rewritten-origin"
     GARAGE_ORIGIN = "garage-origin"
     GHE_COM_ORIGIN = "ghe-com-origin"
+    TAGGED = "tagged"
 
 
 @dataclass(frozen=True)
@@ -1201,6 +1202,77 @@ SECRET_FOLDER_NEIGHBOURS = (
     # Each cd must not double the paths the guard judges.
     "; ".join(["cd d"] * 40 + [f"ls f{n}" for n in range(30)]),
 )
+TAG_WRITE_REASON = "blocked a tag or release write: the owner tags and releases"
+CREATE_REF = (
+    "gh api graphql -f query='mutation {{ createRef(input: {{repositoryId: \"R\","
+    " name: {name}, oid: \"a\"}}) {{ clientMutationId }} }}'{fields}"
+)
+# The owner tags and releases; each of these writes a tag or a release.
+TAG_WRITES = (
+    ("git push --tags", Repo.PLAIN),
+    ("git push origin --tags", Repo.PLAIN),
+    ("git push --ta origin", Repo.PLAIN),
+    ("git push --follow-tags", Repo.PLAIN),
+    ("git push origin agent/fix --follow-tags", Repo.PLAIN),
+    ("git push origin v1", Repo.TAGGED),
+    ("git push origin HEAD:v1", Repo.TAGGED),
+    ("git push origin --delete v1", Repo.TAGGED),
+    ("git push origin refs/tags/v1", Repo.PLAIN),
+    ("git push origin HEAD:refs/tags/v1", Repo.PLAIN),
+    ("git push origin +HEAD:refs/tags/v1", Repo.PLAIN),
+    ("git push origin :refs/tags/v1", Repo.PLAIN),
+    ("git push origin tags/v1", Repo.PLAIN),
+    ("git push origin tag v1", Repo.PLAIN),
+    ("git -c push.followTags=true push origin agent/fix", Repo.PLAIN),
+    ("git -c push.followTags push origin HEAD:agent/fix", Repo.PLAIN),
+    ("export GIT_CONFIG_COUNT=1; git push origin HEAD:agent/fix", Repo.PLAIN),
+    ("git send-pack git@github.com:o/r.git refs/tags/v1", Repo.PLAIN),
+    ("gh release create v1", Repo.PLAIN),
+    ("gh -R o/r release create v1 --draft", Repo.PLAIN),
+    ("gh release edit v1 --draft=false", Repo.PLAIN),
+    ("gh release delete v1 --cleanup-tag", Repo.PLAIN),
+    ("gh release upload v1 a.zip", Repo.PLAIN),
+    ("gh api repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=a", Repo.PLAIN),
+    ("gh api repos/o/r/git/refs -f ref=$REF -f sha=a", Repo.PLAIN),
+    ("gh api repos/o/r/git/refs --input ref.json", Repo.PLAIN),
+    ("gh api -X DELETE repos/o/r/git/refs/tags/v1", Repo.PLAIN),
+    ("gh api -X PATCH repos/o/r/git/refs/tags/v1 -f sha=a", Repo.PLAIN),
+    ("gh api repos/o/r/releases -f tag_name=v1", Repo.PLAIN),
+    ("gh api -X PATCH repos/o/r/releases/1 -F draft=false", Repo.PLAIN),
+    ("gh api -X DELETE repos/o/r/releases/1", Repo.PLAIN),
+    (CREATE_REF.format(name='"refs/tags/v1"', fields=""), Repo.PLAIN),
+    (CREATE_REF.format(name='"REFS/TAGS/v1"', fields=""), Repo.PLAIN),
+    (
+        "gh api graphql -f query='mutation($n: String!) { createRef(input:"
+        ' {repositoryId: "R", name: $n, oid: "a"}) { clientMutationId } }\' -f n=refs/tags/v1',
+        Repo.PLAIN,
+    ),
+    (
+        "gh api graphql -f query='mutation($i: CreateRefInput!) { createRef(input: $i)"
+        " { clientMutationId } }'",
+        Repo.PLAIN,
+    ),
+)
+# Fetching tags, reading releases and pushing branches stay allowed.
+TAG_READS = (
+    ("git fetch --tags", Repo.PLAIN),
+    ("git fetch origin tag v1", Repo.PLAIN),
+    ("git tag -l", Repo.PLAIN),
+    ("git push origin agent/fix", Repo.TAGGED),
+    ("git push origin v1", Repo.PLAIN),
+    ("git push --no-follow-tags origin HEAD:agent/fix", Repo.PLAIN),
+    ("git -c push.followTags=false push origin agent/fix", Repo.PLAIN),
+    ("git -c push.followTags=true push --no-follow-tags origin agent/fix", Repo.PLAIN),
+    ("git push origin agent/tags/x", Repo.PLAIN),
+    ("gh release list", Repo.PLAIN),
+    ("gh release view v1", Repo.PLAIN),
+    ("gh release download v1", Repo.PLAIN),
+    ("gh api repos/o/r/releases", Repo.PLAIN),
+    ("gh api repos/o/r/git/refs/tags", Repo.PLAIN),
+    ("gh api repos/o/r/releases/generate-notes -f tag_name=v1", Repo.PLAIN),
+    ("gh api repos/o/r/git/refs -f ref=refs/heads/agent/fix -f sha=a", Repo.PLAIN),
+    (CREATE_REF.format(name='"refs/heads/agent/fix"', fields=""), Repo.PLAIN),
+)
 
 BUILT_IN_CASES = (
     *(
@@ -2082,6 +2154,9 @@ BUILT_IN_CASES = (
         {"file_path": "/opt/a/.config/x/../gcloud/credentials.db"},
         "/opt/a/.config/gcloud/credentials.db",
     ),
+    *(bash("no-main-push", command, blocks=True, repo=repo) for command, repo in TAG_WRITES),
+    *(bash("no-main-push", command, blocks=False, repo=repo) for command, repo in TAG_READS),
+    bash("no-main-push", "git push --tags", blocks=True, reason=TAG_WRITE_REASON),
 )
 
 LEARNED_CASES = (
