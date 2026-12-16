@@ -8,9 +8,9 @@ CANARY = "-".join(("private-data-scan", "canary"))
 CLEAN = """# Notes
 
 Docs: https://developer.okta.com/docs and https://your-org.okta.com/admin.
-CI runs in /home/runner/work, not /Users/<you>/; tests mail t@t.test.
+CI runs in /home/runner/work, not /Users/<you>/; tests mail t@t.test, not x@.env or x@a..b.
 Tenant suffixes such as `.okta.com` stay; so do `gh api -F query=@merge.graphql`,
-`git show HEAD@{1}:keys.json`, `o@x`, `x@.env`, `@pytest.mark.parametrize` and `react@18.3.1`.
+`git show HEAD@{1}:keys.json`, `o@x`, `@pytest.mark.parametrize` and `react@18.3.1`.
 """
 
 
