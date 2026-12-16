@@ -22,6 +22,7 @@ WORD_LIMIT = 20
 TICKED = ("- [x] ", "- [X] ")
 BOXES = ("- [ ] ", *TICKED)
 TEMPLATE_BOXES = 3
+CLOSES = "Closes #"
 
 
 @dataclass(frozen=True)
@@ -48,8 +49,11 @@ def findings(event_path: str | None) -> Iterator[str]:
 
 
 def body_file_findings(body_file: Path) -> Iterator[str]:
-    # A body file has no title to match its Closes line against.
-    yield from body_findings(body_file.read_text(), issue=None)
+    body = body_file.read_text()
+
+    # A body file has no title; its own Closes number stands in.
+    closed = last_box(body.splitlines()).removeprefix(CLOSES)
+    yield from body_findings(body, closed if closed.isdigit() else "<issue>")
 
 
 def body_findings(body: str, issue: str | None) -> Iterator[str]:
@@ -59,14 +63,22 @@ def body_findings(body: str, issue: str | None) -> Iterator[str]:
         if not 1 <= len(words) <= WORD_LIMIT:
             yield f"**{label}:** must be 1-{WORD_LIMIT} words, not {len(words)}"
 
-    # The template's boxes end the body; quoted boxes above are skipped.
-    boxes = [line for line in lines if line.startswith(BOXES)][-TEMPLATE_BOXES:]
+    boxes = template_boxes(lines)
     if len(boxes) < TEMPLATE_BOXES or not all(box.startswith(TICKED) for box in boxes):
         yield f"the template's {TEMPLATE_BOXES} checkboxes are not all present and ticked"
 
-    last = boxes[-1].partition("] ")[2].strip() if boxes else ""
-    if issue is not None and last != f"Closes #{issue}":
-        yield f"the last checkbox is not Closes #{issue}"
+    if issue is not None and last_box(lines) != f"{CLOSES}{issue}":
+        yield f"the last checkbox is not {CLOSES}{issue}"
+
+
+def template_boxes(lines: list[str]) -> list[str]:
+    # The template's boxes end the body; quoted boxes above are skipped.
+    return [line for line in lines if line.startswith(BOXES)][-TEMPLATE_BOXES:]
+
+
+def last_box(lines: list[str]) -> str:
+    boxes = template_boxes(lines)
+    return boxes[-1].partition("] ")[2].strip() if boxes else ""
 
 
 def labelled_words(lines: list[str], marker: str) -> list[str]:

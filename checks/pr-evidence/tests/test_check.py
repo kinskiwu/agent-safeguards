@@ -91,6 +91,13 @@ def test_skips_events_it_does_not_judge(
             ["**What:** must be 1-20 words, not 27"],
             id="long-what",
         ),
+        pytest.param(
+            BODY.replace("Closes #12", "Closes #"),
+            "FAIL",
+            "1 finding",
+            ["the last checkbox is not Closes #<issue>"],
+            id="closes-blank",
+        ),
         pytest.param(None, "FAIL", "error: FileNotFoundError", [], id="missing-file"),
     ],
 )
