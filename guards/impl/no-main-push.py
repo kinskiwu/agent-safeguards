@@ -117,18 +117,7 @@ HIDDEN_TAG_CONFIG_REASON = (
     " add --no-follow-tags"
 )
 RELEASE_READS = frozenset({"list", "ls", "view", "download", "verify", "verify-asset"})
-# `git tag` with one of these does not create a tag.
-TAG_LIST_LETTERS = frozenset("ldvn")
-TAG_LIST_OPTIONS = (
-    "--list",
-    "--delete",
-    "--verify",
-    "--contains",
-    "--no-contains",
-    "--points-at",
-    "--merged",
-    "--no-merged",
-)
+TAG_WRITING_COMMANDS = frozenset({"tag", "update-ref"})
 DELETE_OPTION = ("--delete",)
 FORCE_OPTIONS = ("--force", "--force-with-lease")
 REMOTE_TAG_REASON = (
@@ -251,7 +240,7 @@ def decide(hook: HookInput, repo: Path) -> str | None:
         any(map(sets_git_config, found.argv)) or bool(keys)
         for found, keys in zip(commands, written, strict=True)
     ]
-    created_tag = any(map(creates_tag, commands))
+    created_tag = any(creates_tag(found, repo) for found in commands)
     for index, found in enumerate(commands):
         hidden = any(config_set[:index]) or any(config_set[index + 1 :])
         lines = (LineState(branch, hidden, created_tag) for branch in dict.fromkeys(branches))
@@ -271,17 +260,39 @@ def runs_in_order(command: str) -> bool:
     return ORDER_BREAKS.search(AMPERSAND_FORMS.sub("", unquoted)) is None
 
 
-def creates_tag(command: shellscan.SimpleCommand) -> bool:
+def creates_tag(command: shellscan.SimpleCommand, repo: Path) -> bool:
+    """Return whether `command` may create a tag."""
     for call in shellscan.git_calls(command):
-        if call.at is None or call.name != "tag":
+        if call.at is None or call.name is None:
             continue
-        args = command.argv[call.at + 1 :]
-        lists = any(
-            long_option(arg, TAG_LIST_OPTIONS) or TAG_LIST_LETTERS & set(short_letters(arg))
-            for arg in args
-        )
-        if not lists and any(not arg.startswith("-") for arg in args):
+        args = list(command.argv[call.at + 1 :])
+        alias = git_alias(command, Subcommand(call.start, call.at, call.name), repo)
+        if alias is None:
+            words = [call.name, *args]
+        elif alias.startswith(SHELL_ALIAS_MARK):
+            words = alias.removeprefix(SHELL_ALIAS_MARK).split()
+            if TAG_WRITING_COMMANDS & set(words):
+                return True
+            continue
+        else:
+            try:
+                words = [*shlex.split(alias), *args]
+            except ValueError:
+                return True
+        if writes_tag_ref(words):
             return True
+    return False
+
+
+def writes_tag_ref(words: list[str]) -> bool:
+    name, *args = words
+    # Option values count as names, which fails closed.
+    named = [arg for arg in args if not arg.startswith("-")]
+    match name:
+        case "tag":
+            return bool(named)
+        case "update-ref":
+            return "--stdin" in args or any(not ref.startswith(HEADS_PREFIX) for ref in named[:1])
     return False
 
 
@@ -1044,7 +1055,7 @@ def one_push_reason(
     refspecs = [*words[1:], *config.get(f"remote.{remote}.push", ())]
     if line.created_tag or pushes_tags(args, refspecs, config, target_repo):
         return TAG_WRITE_REASON
-    if may_rewrite_remote_tag(args, words[1:], remote, target_repo):
+    if may_rewrite_remote_tag(args, refspecs, remote, target_repo):
         return REMOTE_TAG_REASON
     if hides_destination(command, at, words, args):
         return UNKNOWN_TARGET_REASON
@@ -1077,8 +1088,9 @@ def may_rewrite_remote_tag(
     the guard cannot list, so only a remote-tracking branch proves it.
     """
     args = list(args)
-    deletes = any(long_option(arg, DELETE_OPTION) or "d" in short_letters(arg) for arg in args)
-    forced = any(long_option(arg, FORCE_OPTIONS) or "f" in short_letters(arg) for arg in args)
+    names = [arg.partition("=")[0] for arg in args]
+    deletes = any(long_option(name, DELETE_OPTION) or "d" in short_letters(name) for name in names)
+    forced = any(long_option(name, FORCE_OPTIONS) or "f" in short_letters(name) for name in names)
     for refspec in refspecs:
         source, colon, target = refspec.removeprefix("+").rpartition(":")
         overwrites = colon and (not source or forced or refspec.startswith("+"))
