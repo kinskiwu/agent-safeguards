@@ -132,7 +132,16 @@ REFS_PATH = re.compile(r"repos/[^/]+/[^/]+/git/refs")
 RELEASES_PATH = re.compile(r"repos/[^/]+/[^/]+/releases(?:/.*)?")
 # generate-notes is a POST that only reads.
 RELEASE_NOTES_SUFFIX = "/generate-notes"
-GRAPHQL_REPO_SETTINGS = ("archiverepository", "unarchiverepository", "updaterepository")
+GRAPHQL_REPO_SETTINGS = (
+    "archiverepository",
+    "unarchiverepository",
+    "updaterepository",
+    "updateteamsrepository",
+    "updatetopics",
+    "setrepositoryinteractionlimit",
+    "removeoutsidecollaborator",
+)
+GRAPHQL_ENVIRONMENT = "environment"
 SETTINGS_WRITE_REASON = (
     "blocked a repository-settings, collaborator or secret write: the owner changes them"
 )
@@ -143,7 +152,13 @@ GH_SETTING_READS = {
 }
 GH_REPO_SETTING_WRITES = frozenset({"delete", "archive", "unarchive", "edit", "rename"})
 # Path segments whose writes change access, secrets or the owner.
-SETTINGS_SEGMENTS = frozenset({"collaborators", "secrets", "variables", "transfer"})
+SETTINGS_SEGMENTS = frozenset(
+    {"collaborators", "invitations", "secrets", "variables", "transfer", "topics", "environments"}
+)
+# A team's access to a repo: orgs/{o}/teams/{t}/repos/{o}/{r}.
+TEAM_REPO_SEGMENTS = frozenset({"teams", "repos"})
+# Segments past which a path names a file or a ref, not a setting.
+CONTENT_SEGMENTS = ("contents", "git")
 GRAPHQL_ENDPOINT = "graphql"  # gh moves fields into variables for this exact path
 GHES_GRAPHQL_PATH = f"api/{GRAPHQL_ENDPOINT}"
 GRAPHQL_TOP_LEVEL = frozenset({"query", "operationName"})
@@ -429,12 +444,12 @@ def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path)
             subcommand not in GH_SETTING_READS[group]
         ):
             return SETTINGS_WRITE_REASON
-        case ["repo", subcommand] if subcommand in GH_REPO_SETTING_WRITES:
-            return SETTINGS_WRITE_REASON
         case ["alias", "set" | "import"]:
             return "blocked a gh alias, which can hide a command this guard blocks"
         case ["repo", "edit"] if any(option_names(arg) == ["--default-branch"] for arg in args):
             return "blocked a default-branch change: the owner sets it"
+        case ["repo", subcommand] if subcommand in GH_REPO_SETTING_WRITES:
+            return SETTINGS_WRITE_REASON
         case ["api", *_]:
             call = parse_api(args[args.index("api") + 1 :])
             return api_reason(call, request_hosts(call, argv[:at], assigned), repo)
@@ -496,7 +511,7 @@ def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str |
         call.reads_input and is_repo_root(path)
     ):
         return "blocked a possible default-branch change: the owner sets it"
-    if is_repo_root(path) or SETTINGS_SEGMENTS & set(path.split("/")):
+    if writes_settings(path):
         return SETTINGS_WRITE_REASON
     if writes_default_branch(path, call, repo, reaches_origin_host(endpoint, hosts, repo)):
         return "blocked a write to the default branch through the API: open a PR instead"
@@ -575,8 +590,21 @@ def is_graphql(path: str) -> bool:
 
 
 def is_repo_root(path: str) -> bool:
+    match path.split("/"):
+        case ["repos", _, _] | ["repositories", _]:
+            return True
+    return False
+
+
+def writes_settings(path: str) -> bool:
     parts = path.split("/")
-    return len(parts) == 3 and parts[0] == "repos"
+    for segment in CONTENT_SEGMENTS:
+        if segment in parts:
+            parts = parts[: parts.index(segment)]
+    segments = set(parts)
+    return (
+        is_repo_root(path) or bool(SETTINGS_SEGMENTS & segments) or segments >= TEAM_REPO_SEGMENTS
+    )
 
 
 def writes_tag(path: str, call: ApiCall) -> bool:
@@ -662,7 +690,7 @@ def mutation_reason(
         ref_input = resolve(field.arguments.get("input"), variables)
         name = ref_input.get("name") if isinstance(ref_input, dict) else None
         return TAG_WRITE_REASON if names_tag_ref(name) else None
-    if name.startswith(GRAPHQL_REPO_SETTINGS):
+    if name.startswith(GRAPHQL_REPO_SETTINGS) or GRAPHQL_ENVIRONMENT in name:
         return SETTINGS_WRITE_REASON
     if field.name == GRAPHQL_COMMIT:
         commit_input = resolve(field.arguments.get("input"), variables)
