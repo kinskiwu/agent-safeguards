@@ -68,7 +68,7 @@ GRAPHQL_BRANCH_WRITES = ("mergebranch", "updateref", "deleteref")
 GRAPHQL_COMMIT = "createCommitOnBranch"
 GRAPHQL_AUTO_MERGE = "enablePullRequestAutoMerge"
 GRAPHQL_REVIEWS = frozenset({"addPullRequestReview", "submitPullRequestReview"})
-REVIEWS_PATH = "/reviews"
+REVIEWS_PATH = re.compile(r"/pulls/[^/]+/reviews")
 MCP_REVIEW_MARKER = "review"
 APPROVE_EVENT = "APPROVE"
 APPROVE_OPTIONS = frozenset({"--approve", "-a"})
@@ -199,7 +199,7 @@ def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> 
         return f"blocked {tool_name}: the owner sets branch protection"
     if (
         MCP_REVIEW_MARKER in tool_name
-        and str(tool_input.get("event", "")).upper() == APPROVE_EVENT
+        and is_approve(str(tool_input.get("event", "")))
     ):
         return APPROVAL_REASON
     if tool_name.rpartition("__")[2] not in MCP_BRANCH_TOOLS:
@@ -281,7 +281,7 @@ def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str |
         return "blocked an API write to a URL with no GitHub REST prefix: pass the path alone"
     if path.endswith("/merges"):
         return "blocked a branch merge through the REST API: merge a PR instead"
-    if REVIEWS_PATH in path and (call.reads_input or any(map(approves_field, call.fields))):
+    if REVIEWS_PATH.search(path) and (call.reads_input or any(map(approves_field, call.fields))):
         return APPROVAL_REASON
     if any(marker in path for marker in REST_BLOCKED):
         return "blocked a branch-protection or ruleset write: the owner sets them"
@@ -441,11 +441,17 @@ def approves(review_input: object) -> bool:
     event = review_input.get("event")
     if isinstance(event, graphqlscan.Opaque):
         event = event.text
-    return event is not None and (not isinstance(event, str) or event.upper() == APPROVE_EVENT)
+    return event is not None and (not isinstance(event, str) or is_approve(event))
+
+
+def is_approve(event: str) -> bool:
+    """Return whether `event` approves, or the guard cannot read it."""
+    shell_built = "$" in event or "`" in event or event.startswith("@")
+    return shell_built or event.strip().upper() == APPROVE_EVENT
 
 
 def approves_field(field: ApiField) -> bool:
-    return field.key == "event" and field.value.upper() == APPROVE_EVENT
+    return field.key == "event" and is_approve(field.value)
 
 
 def commit_reason(commit_input: object, origin_host: bool, repo: Path) -> str | None:
