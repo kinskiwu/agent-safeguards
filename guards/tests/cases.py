@@ -337,6 +337,37 @@ BUILT_IAC_READS = (
     "ls | xargs -I% terraform fmt %",
     "terraform workspace list",
 )
+# An agent approving or arming auto-merge skips the owner's review.
+APPROVE_MUTATION = (
+    "gh api graphql -f query='mutation {{ {name}(input: {{pullRequestId: \"P\", event: {event}}})"
+    " {{ clientMutationId }} }}'"
+)
+OWNER_MERGE_STEPS = (
+    "gh pr review 5 --approve",
+    "gh pr review --approve",
+    "gh pr review 5 -a",
+    "gh pr review 5 --approve --body ok",
+    "gh pr merge 5 --auto",
+    "gh pr merge --auto --rebase 5",
+    "gh api repos/o/r/pulls/5/reviews -f event=APPROVE",
+    "gh api -X POST repos/o/r/pulls/5/reviews -f event=approve",
+    "gh api repos/o/r/pulls/5/reviews/9/events -f event=APPROVE",
+    "gh api repos/o/r/pulls/5/reviews --input review.json",
+    APPROVE_MUTATION.format(name="addPullRequestReview", event="APPROVE"),
+    APPROVE_MUTATION.format(name="submitPullRequestReview", event="APPROVE"),
+    "gh api graphql -f query='mutation($e: PullRequestReviewEvent!) {"
+    " submitPullRequestReview(input: {event: $e}) { clientMutationId } }' -f e=APPROVE",
+    "gh api graphql -f query='mutation { enablePullRequestAutoMerge("
+    'input: {pullRequestId: "P"}) { clientMutationId } }\'',
+)
+AGENT_REVIEW_STEPS = (
+    "gh pr review 5 --comment -b ok",
+    "gh pr review 5 --request-changes -b x",
+    "gh pr merge 5 --rebase",
+    "gh pr merge 5 --disable-auto",
+    "gh api repos/o/r/pulls/5/reviews -f event=COMMENT -f body=x",
+    APPROVE_MUTATION.format(name="addPullRequestReview", event="COMMENT"),
+)
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
     "git status # don't push yet",
@@ -1798,6 +1829,20 @@ BUILT_IN_CASES = (
     ),
     *(bash("no-iac-mutation", command, blocks=True) for command in BUILT_IAC_MUTATIONS),
     *(bash("no-iac-mutation", command, blocks=False) for command in BUILT_IAC_READS),
+    *(bash("no-main-push", command, blocks=True) for command in OWNER_MERGE_STEPS),
+    *(bash("no-main-push", command, blocks=False) for command in AGENT_REVIEW_STEPS),
+    mcp(
+        "no-main-push",
+        "create_and_submit_pull_request_review",
+        {**SESSION_REPO, "pullNumber": 5, "event": "APPROVE", "body": "ok"},
+        blocks=True,
+    ),
+    mcp(
+        "no-main-push",
+        "create_and_submit_pull_request_review",
+        {**SESSION_REPO, "pullNumber": 5, "event": "COMMENT", "body": "ok"},
+        blocks=False,
+    ),
 )
 
 LEARNED_CASES = (
