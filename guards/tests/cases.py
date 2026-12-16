@@ -359,6 +359,14 @@ OWNER_MERGE_STEPS = (
     " submitPullRequestReview(input: {event: $e}) { clientMutationId } }' -f e=APPROVE",
     "gh api graphql -f query='mutation { enablePullRequestAutoMerge("
     'input: {pullRequestId: "P"}) { clientMutationId } }\'',
+    "gh api repos/o/r/pulls/5/reviews -f event=$EV",
+    "EV=APPROVE; gh api repos/o/r/pulls/5/reviews -f event=$EV",
+    "gh api repos/o/r/pulls/5/reviews -F event=@/tmp/e",
+    'gh api repos/o/r/pulls/5/reviews -f event="$EV"',
+    "gh api repos/o/r/pulls/5/reviews -F event=$(echo APPROVE)",
+    'gh api repos/o/r/pulls/5/reviews -f event=" APPROVE "',
+    "EV=APPROVE; gh api graphql -f query='mutation($e: PullRequestReviewEvent!) {"
+    " addPullRequestReview(input:{event: $e}) {clientMutationId} }' -f e=$EV",
 )
 AGENT_REVIEW_STEPS = (
     "gh pr review 5 --comment -b ok",
@@ -367,6 +375,7 @@ AGENT_REVIEW_STEPS = (
     "gh pr merge 5 --disable-auto",
     "gh api repos/o/r/pulls/5/reviews -f event=COMMENT -f body=x",
     APPROVE_MUTATION.format(name="addPullRequestReview", event="COMMENT"),
+    "gh api repos/o/reviews/issues -f title=x --input b.json",
 )
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
@@ -1842,6 +1851,12 @@ BUILT_IN_CASES = (
         "create_and_submit_pull_request_review",
         {**SESSION_REPO, "pullNumber": 5, "event": "COMMENT", "body": "ok"},
         blocks=False,
+    ),
+    mcp(
+        "no-main-push",
+        "create_and_submit_pull_request_review",
+        {**SESSION_REPO, "pullNumber": 5, "event": " APPROVE "},
+        blocks=True,
     ),
 )
 
