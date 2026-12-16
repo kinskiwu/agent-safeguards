@@ -1106,7 +1106,11 @@ READABLE_GIT = (
     "echo git $cmd",
 )
 # Credential stores beside config files that stay readable.
-CREDENTIAL_STORES = ("~/.config/git/credentials", "~/.chef/credentials")
+CREDENTIAL_STORES = (
+    "~/.config/git/credentials",
+    "$XDG_CONFIG_HOME/git/credentials",
+    "~/.chef/credentials",
+)
 CREDENTIAL_STORE_NEIGHBOURS = ("~/.config/git/ignore", "~/.chef/config.rb")
 
 BUILT_IN_CASES = (
