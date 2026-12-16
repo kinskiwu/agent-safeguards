@@ -51,24 +51,6 @@ ENVIRONMENT_DUMP_REASON = (
     "blocked an environment dump, which prints every variable and token:"
     " print one named variable you need instead"
 )
-# Commands that run the command after them, as `sudo env` does: the
-# options that take the next word as their value, and how many plain
-# words come before the command (`timeout 5 env`).
-DUMP_WRAPPERS = {
-    "sudo": (
-        {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t"}
-        | {"--user", "--group", "--host", "--prompt", "--chdir", "--chroot", "--role", "--type"}
-        | {"--other-user", "--close-from", "--command-timeout"},
-        0,
-    ),
-    "doas": ({"-u", "-C"}, 0),
-    "exec": ({"-a"}, 0),
-    "nohup": (set(), 0),
-    "nice": ({"-n", "--adjustment"}, 0),
-    "timeout": ({"-s", "-k", "--signal", "--kill-after"}, 1),
-    "command": (set(), 0),
-    "builtin": (set(), 0),
-}
 # `command -v env` names a command without running it.
 LOOKUP_OPTIONS = frozenset({"-v", "-V"})
 # `dotenv run -- env`, `kubectl exec pod -- env` and many more runners
@@ -160,8 +142,8 @@ def dumps_environment(argv: tuple[str, ...]) -> bool:
         case "xargs":
             run = shellscan.xargs_command_index(argv, run_at)
             return run is not None and dumps_environment(argv[run:])
-        case name if name in DUMP_WRAPPERS:
-            return dumps_environment(wrapped_command(rest, *DUMP_WRAPPERS[name]))
+        case name if name in shellscan.RUNNERS:
+            return dumps_environment(shellscan.wrapped_command(name, rest))
         case name if name not in PATH_SEPARATOR_COMMANDS and RUN_SEPARATOR in rest:
             return dumps_environment(rest[rest.index(RUN_SEPARATOR) + 1 :])
     return False
@@ -191,19 +173,6 @@ def split_command_dumps(command: str) -> bool:
         return dumps_environment(tuple(shlex.split(command)))
     except ValueError:
         return True
-
-
-def wrapped_command(
-    args: tuple[str, ...], value_options: set[str], plain_words: int
-) -> tuple[str, ...]:
-    """Return the command a wrapper such as `sudo -u root` runs."""
-    at = 0
-    while at < len(args) and args[at].startswith("-"):
-        if args[at] == RUN_SEPARATOR:
-            at += 1
-            break
-        at += 2 if args[at] in value_options else 1
-    return args[at + plain_words :]
 
 
 def expanded_names(candidate: str, roots: list[Path] | None) -> list[str]:
