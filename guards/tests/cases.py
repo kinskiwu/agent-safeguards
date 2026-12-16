@@ -1181,6 +1181,16 @@ SECRET_FOLDER_DETOURS = (
     "env -C ~/.config cat gcloud/credentials.db",
     "env --chdir=/Users/a/.config cat gcloud/credentials.db",
     "sudo -D ~/.config cat gcloud/credentials.db",
+    "env -C/Users/a/.config cat gcloud/credentials.db",
+    "env -iC /Users/a/.config cat gcloud/credentials.db",
+    "env --ch=/Users/a/.config cat gcloud/credentials.db",
+    "env --c /Users/a/.config cat gcloud/credentials.db",
+    "sudo -D/Users/a/.config cat gcloud/credentials.db",
+    "sudo -nD /Users/a/.config cat gcloud/credentials.db",
+    "CDPATH=~/.config cd gcloud && cat credentials.db",
+    "export CDPATH=/tmp:~/.config; cd gcloud; cat credentials.db",
+    # Past the cap on folder changes the guard cannot judge in time.
+    "; ".join(["cd d"] * 150 + ["ls f"]),
 )
 # Other folders under the same parent stay readable after a cd.
 SECRET_FOLDER_NEIGHBOURS = (
