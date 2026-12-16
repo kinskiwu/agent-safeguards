@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
-from cases import Repo
+from cases import SCRIPT_FILES, Repo
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
 TEST_IDENTITY_NAME = "Test Agent"
@@ -58,6 +58,8 @@ BRANCH_CONFIG: dict[Repo, dict[str, str]] = {
 UNTRACKED_FILES: dict[Repo, tuple[str, ...]] = {
     Repo.ENV_FILE: (".env", "notes.txt", "sub/.env.local")
 }
+# Each state also holds these files, with this content.
+REPO_FILES: dict[Repo, dict[str, str | bytes]] = {Repo.SCRIPTS: SCRIPT_FILES}
 # Each state also records these remotes' default branches.
 OTHER_REMOTE_DEFAULTS: dict[Repo, dict[str, str]] = {
     Repo.UPSTREAM_DEFAULT_MASTER: {"up": "master"},
@@ -163,4 +165,14 @@ def repo_with(git_repo: GitRepoFactory, state: Repo) -> GitRepo:
     for name in UNTRACKED_FILES.get(state, ()):
         (repo.path / name).parent.mkdir(exist_ok=True)
         (repo.path / name).write_text("x\n")
+    for name, content in REPO_FILES.get(state, {}).items():
+        write_file(repo.path / name, content)
     return repo
+
+
+def write_file(path: Path, content: str | bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content)
