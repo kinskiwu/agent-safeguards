@@ -157,8 +157,6 @@ SETTINGS_SEGMENTS = frozenset(
 )
 # A team's access to a repo: orgs/{o}/teams/{t}/repos/{o}/{r}.
 TEAM_REPO_SEGMENTS = frozenset({"teams", "repos"})
-# Segments past which a path names a file or a ref, not a setting.
-CONTENT_SEGMENTS = ("contents", "git")
 GRAPHQL_ENDPOINT = "graphql"  # gh moves fields into variables for this exact path
 GHES_GRAPHQL_PATH = f"api/{GRAPHQL_ENDPOINT}"
 GRAPHQL_TOP_LEVEL = frozenset({"query", "operationName"})
@@ -598,9 +596,12 @@ def is_repo_root(path: str) -> bool:
 
 def writes_settings(path: str) -> bool:
     parts = path.split("/")
-    for segment in CONTENT_SEGMENTS:
-        if segment in parts:
-            parts = parts[: parts.index(segment)]
+    # Past a repo's contents or git segment, a path names a file or ref.
+    match parts:
+        case ["repos", _, _, "contents" | "git", *_]:
+            parts = parts[:3]
+        case ["repositories", _, "contents" | "git", *_]:
+            parts = parts[:2]
     segments = set(parts)
     return (
         is_repo_root(path) or bool(SETTINGS_SEGMENTS & segments) or segments >= TEAM_REPO_SEGMENTS
