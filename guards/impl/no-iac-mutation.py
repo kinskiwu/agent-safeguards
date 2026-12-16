@@ -19,9 +19,8 @@ MANAGER_RUN = "exec"
 # A command word the shell builds may be any tool; judge as terraform.
 BUILT_TOOL = "terraform"
 BUILT_MARKERS = ("$", "`")
-# Runner options may take values and runners chain, so any word after
-# one may be what `sudo -u x $TF apply` runs.
-COMMAND_RUNNERS = frozenset({"sudo", "doas", "env", "nohup", "exec", "command", "nice", "timeout"})
+# `sudo $TF apply` runs the word after these and their options.
+COMMAND_RUNNERS = frozenset({"sudo", "doas", "env", "nohup", "exec", "command", "nice"})
 # xargs puts its input where this string is; without one it appends.
 DEFAULT_REPLACE = "{"
 REPLACE_OPTIONS = ("-I", "-J", "-i", "--replace")
@@ -87,17 +86,21 @@ def invocation(argv: tuple[str, ...], start: int, run_at: int | None) -> Invocat
         return Invocation(name, start + 1, literal=True)
     if name in VERSION_MANAGERS and argv[start + 1 : start + 2] == (MANAGER_RUN,):
         return Invocation(VERSION_MANAGERS[name], start + 2, literal=True)
-    if may_run(argv, start, run_at) and shell_builds(word.rpartition("/")[2]):
+    if start == runs_word(argv, run_at) and shell_builds(word.rpartition("/")[2]):
         return Invocation(BUILT_TOOL, start + 1, literal=False)
     return None
 
 
-def may_run(argv: tuple[str, ...], start: int, run_at: int | None) -> bool:
-    if run_at is None:
-        return False
-    if shellscan.command_name(argv[run_at]) in COMMAND_RUNNERS:
-        return start > run_at
-    return start == run_at
+def runs_word(argv: tuple[str, ...], run_at: int | None) -> int | None:
+    """Return the index of the command word, past `sudo` or `env`."""
+    if run_at is None or shellscan.command_name(argv[run_at]) not in COMMAND_RUNNERS:
+        return run_at
+    after = run_at + 1
+    while after < len(argv) and (
+        argv[after].startswith("-") or shellscan.ASSIGNMENT.fullmatch(argv[after])
+    ):
+        after += 1
+    return after
 
 
 def replace_string(xargs_options: tuple[str, ...]) -> str:
