@@ -1,6 +1,5 @@
 """Block reads, sends and saves of secret files and credential dirs."""
 
-import glob
 import os
 import re
 import sys
@@ -56,32 +55,49 @@ INTERPRETER = re.compile(r"(?:python|node|ruby|perl|php|deno|bun)[0-9.]*")
 # perl opens `<.env` to read `.env`.
 OPEN_MODES = "<>+|& "
 DIRECTORY_CHANGERS = frozenset({"cd", "pushd"})
+HOME = "~"
+PREVIOUS_DIRECTORY = "-"
+# Listing more names than this to expand one glob costs too much time.
+MAX_LISTED = 10_000
+UNKNOWN_GLOB_FOLDER = "a glob after a cd to a folder the shell builds"
+WIDE_GLOB = f"a glob that lists more than {MAX_LISTED} files"
 STRING_LITERAL = re.compile(r"""(['"])(.*?)\1""")
 
 
 def decide(hook: HookInput, repo: Path) -> str | None:
     rules = defaults.load().no_secret_read
 
-    # After a `cd` the guard cannot tell which folder a glob lists.
-    glob_root = None if changes_directory(hook.command) else repo
+    roots = glob_roots(hook.command, repo)
     for candidate in candidates(hook):
-        for name in expanded_names(candidate, glob_root, rules):
+        for name in expanded_names(candidate, roots):
             if is_secret(name, rules):
                 return f"blocked {shown_name(name, rules)}: {WHY}"
     return None
 
 
-def changes_directory(command: str) -> bool:
-    return any(
-        shellscan.command_name(argv[at]) in DIRECTORY_CHANGERS
-        for argv in shellscan.shell_commands(command)
-        if (at := shellscan.command_index(argv)) is not None
-    )
+def glob_roots(command: str, repo: Path) -> list[Path] | None:
+    """Return the folders a relative glob may list; None if unknown."""
+    roots = [repo]
+    for argv in shellscan.shell_commands(command):
+        at = shellscan.command_index(argv)
+        if at is None or shellscan.command_name(argv[at]) not in DIRECTORY_CHANGERS:
+            continue
+
+        args = argv[at + 1 :]
+        targets = [arg for arg in args if not arg.startswith("-")]
+        target = targets[0] if targets else HOME
+        if PREVIOUS_DIRECTORY in args or shell_builds(target):
+            return None
+        # A subshell's `cd` may not carry over, so keep every folder.
+        roots += [roots[-1] / os.path.expanduser(target), repo / os.path.expanduser(target)]
+    return roots
 
 
-def expanded_names(
-    candidate: str, glob_root: Path | None, rules: NoSecretReadDefaults
-) -> list[str]:
+def shell_builds(word: str) -> bool:
+    return any(marker in word for marker in ("$", "`")) or bool(GLOB_CHARACTERS & set(word))
+
+
+def expanded_names(candidate: str, roots: list[Path] | None) -> list[str]:
     """Return `candidate` and the names the shell or a tool reads."""
     # curl and gh read the file named after `@`, as in `-d@./.env`.
     names = (
@@ -90,7 +106,7 @@ def expanded_names(
         else [candidate]
     )
     variants = [variant for name in names for variant in brace_variants(name)]
-    globbed = (found for variant in variants for found in glob_matches(variant, glob_root, rules))
+    globbed = (found for variant in variants for found in glob_matches(variant, roots))
     return [*variants, *globbed]
 
 
@@ -104,33 +120,50 @@ def brace_variants(word: str) -> list[str]:
     return list(islice(chain.from_iterable(variants), MAX_NAMES))
 
 
-def glob_matches(pattern: str, glob_root: Path | None, rules: NoSecretReadDefaults) -> list[str]:
+def glob_matches(pattern: str, roots: list[Path] | None) -> list[str]:
     # The shell passes a glob that matches nothing on unchanged.
     if not GLOB_CHARACTERS & set(pattern):
         return []
-    # Listing one known folder is cheap; walking globbed folders or the
-    # whole disk is not, so those are judged by name alone.
-    folder, _, name = pattern.rpartition("/")
-    if (
-        glob_root is None
-        or os.path.isabs(os.path.expanduser(pattern))
-        or GLOB_CHARACTERS & set(folder)
-    ):
-        return secrets_named_by(name, rules)
-    return list(islice(glob.iglob(pattern, root_dir=glob_root), MAX_NAMES))
+    if roots is None:
+        raise shellscan.UnreadableCommandError(UNKNOWN_GLOB_FOLDER)
 
-
-def secrets_named_by(name_glob: str, rules: NoSecretReadDefaults) -> list[str]:
-    """Return the secret names a file-name glob could match."""
-    pattern = name_glob.lower()
-    # A rule such as `.env*` stands for `.env` too, and the shell's `*`
-    # and `?` do not match a leading dot.
+    expanded = PurePath(os.path.expanduser(pattern))
+    if expanded.is_absolute():
+        return [str(found) for found in listed_matches(Path(expanded.anchor), expanded.parts[1:])]
     return [
-        secret
-        for secret in rules.secret_names
-        if (fnmatchcase(secret, pattern) or fnmatchcase(secret.replace("*", ""), pattern))
-        and (pattern.startswith(".") or not secret.startswith("."))
+        str(found.relative_to(root))
+        for root in roots
+        for found in listed_matches(root, expanded.parts)
     ]
+
+
+def listed_matches(base: Path, parts: tuple[str, ...]) -> list[Path]:
+    """Return the paths under `base` that glob `parts` match."""
+    current = [base]
+    listed = 0
+    for part in parts:
+        if not GLOB_CHARACTERS & set(part):
+            current = [folder / part for folder in current]
+            continue
+
+        found = []
+        for folder in current:
+            for name in folder_names(folder):
+                listed += 1
+                if listed > MAX_LISTED:
+                    raise shellscan.UnreadableCommandError(WIDE_GLOB)
+                # The shell's `*` and `?` do not match a leading dot.
+                if fnmatchcase(name, part) and (part.startswith(".") or not name.startswith(".")):
+                    found.append(folder / name)
+        current = found
+    return current
+
+
+def folder_names(folder: Path) -> list[str]:
+    try:
+        return os.listdir(folder)
+    except OSError:
+        return []
 
 
 def shown_name(name: str, rules: NoSecretReadDefaults) -> str:
