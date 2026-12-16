@@ -339,7 +339,7 @@ BUILT_IAC_READS = (
 )
 # An agent approving or arming auto-merge skips the owner's review.
 APPROVE_MUTATION = (
-    "gh api graphql -f query='mutation {{ {name}(input: {{pullRequestId: \"P\", event: {event}}})"
+    'gh api graphql -f query=\'mutation {{ {name}(input: {{pullRequestId: "P", event: {event}}})'
     " {{ clientMutationId }} }}'"
 )
 OWNER_MERGE_STEPS = (
