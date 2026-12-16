@@ -399,6 +399,12 @@ ENVIRONMENT_DUMPS = (
     "declare -p",
     "declare -x",
     "typeset -x",
+    "env -u FOO",
+    "env -C /tmp",
+    "sudo -u root env",
+    "timeout 5 env",
+    "nice -n 5 printenv",
+    "echo | xargs env",
 )
 ENVIRONMENT_READS = (
     "env FOO=1 make test",
@@ -409,6 +415,15 @@ ENVIRONMENT_READS = (
     "export FOO=1",
     "declare -a items",
     "echo $HOME",
+    "git checkout -- env",
+    "git add -- env/",
+    "pytest -- tests/env",
+    "command -v env",
+    "command -V printenv",
+    "env --version",
+    "printenv --help",
+    "declare -f",
+    "declare -F",
 )
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
