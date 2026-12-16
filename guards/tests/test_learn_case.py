@@ -40,6 +40,7 @@ def cases_copy(tmp_path: Path) -> Path:
         pytest.param(f"{ENV_FILE_READ}\xa0\u2028\x7f", id="non-printing"),
         pytest.param(f"{ENV_FILE_READ} \u0430 \U0001f600", id="confusable-and-astral"),
         pytest.param(f'{ENV_FILE_READ} "\xa0" "\u0430" \'b\'', id="non-printing-mostly-double"),
+        pytest.param(f"{ENV_FILE_READ} {'\u65e5' * 16}", id="long-once-escaped"),
     ),
 )
 def test_learned_case_joins_cases_and_shows_todays_decision(
@@ -57,7 +58,10 @@ def test_learned_case_joins_cases_and_shows_todays_decision(
         False,
     )
     assert learned in module.CASES
-    for ruff_args in (("format", "--check"), ("check", "--isolated", "--select", "RUF001")):
+    for ruff_args in (
+        ("format", "--check"),
+        ("check", "--config", str(KIT_ROOT / "pyproject.toml"), "--select", "E501,RUF001"),
+    ):
         ruff = subprocess.run(
             [sys.executable, "-m", "ruff", *ruff_args, str(cases_copy)],
             capture_output=True,
