@@ -2033,6 +2033,12 @@ BUILT_IN_CASES = (
     *(bash("no-secret-read", f"cat {path}", blocks=True) for path in CREDENTIAL_STORES),
     *(bash("no-secret-read", f"cat {path}", blocks=False) for path in CREDENTIAL_STORE_NEIGHBOURS),
     secret_case("Read", {"file_path": "~/.chef/credentials"}, "~/.chef/credentials"),
+    bash("no-secret-read", "grep -rn credentials src", blocks=False),
+    *(
+        Case("no-secret-read", "Grep", {"pattern": "token", "path": path}, True)
+        for path in CREDENTIAL_STORES
+    ),
+    *(Case("no-secret-read", "Glob", {"pattern": path}, True) for path in CREDENTIAL_STORES),
 )
 
 LEARNED_CASES = (
