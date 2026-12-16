@@ -784,6 +784,15 @@ UNKNOWN_PUSH_TARGETS = (
     " git push origin",
     "GIT_CONFIG_PARAMETERS=\"'remote.origin.push=HEAD:main'\" git push origin",
     "git -c remote.origin.push=$REF push origin",
+    "n=1; GIT_CONFIG_COUNT=$n GIT_CONFIG_KEY_0=remote.origin.push"
+    " GIT_CONFIG_VALUE_0=HEAD:refs/heads/main git push origin",
+    'k=remote.origin.push; git -c "$k=HEAD:refs/heads/main" push origin',
+    "r=origin; git -c remote.$r.push=HEAD:refs/heads/main push origin",
+    "k=remote.origin.push; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=$k"
+    " GIT_CONFIG_VALUE_0=HEAD:refs/heads/main git push origin",
+    "export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0;"
+    " : ${GIT_CONFIG_COUNT:=1} ${GIT_CONFIG_KEY_0:=remote.origin.push}"
+    " ${GIT_CONFIG_VALUE_0:=HEAD:refs/heads/main}; git push origin",
 )
 # git matches a short destination to the remote's refs/heads/main.
 SHORT_REF_PUSHES = ("git push origin HEAD:heads/main", "git push origin heads/main")
@@ -822,6 +831,11 @@ GIT_FORM_PUSHES = (
     "git switch -cmain && git push origin HEAD",
     "git -c alias.p='!git push origin' p main",
     "git -c alias.p='!git push' p origin main",
+    "git switch - && git push origin HEAD",
+    "git switch @{-1} && git push origin HEAD",
+    "GIT_CONFIG_COUNT=' 1' GIT_CONFIG_KEY_0=remote.origin.push"
+    " GIT_CONFIG_VALUE_0=HEAD:refs/heads/main git push origin",
+    "git checkout main && git checkout -p agent/fix && git push origin HEAD",
 )
 # On main, a checkout that keeps main or may not run pushes main.
 MAIN_CHECKOUT_PUSHES = (
@@ -1678,5 +1692,10 @@ CASES = (
         blocks=True,
         repo=Repo.FEATURE,
         reason=UNREAD_ALIAS_REASON,
+    ),
+    bash(
+        "no-main-push",
+        'git checkout -b agent/x && git commit -m "a; b" && git push -u origin HEAD',
+        blocks=False,
     ),
 )
