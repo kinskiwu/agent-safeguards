@@ -775,13 +775,15 @@ UNKNOWN_PUSH_TARGETS = (
     "git push origin mai{n,}",
     'git push origin HEAD:"$BRANCH"',
     'git push origin "$(git branch --show-current)"',
+    'git push "$REMOTE" HEAD',
+    "git push $FLAGS origin HEAD",
+    "git push --$X origin HEAD",
 )
 # git matches a short destination to the remote's refs/heads/main.
 SHORT_REF_PUSHES = ("git push origin HEAD:heads/main", "git push origin heads/main")
 FEATURE_PUSHES = (
     "git push origin HEAD",
     "git push -u origin HEAD",
-    'git push "$REMOTE" HEAD',
     "git push origin agent/fix",
     "git push origin HEAD@{0}:agent/fix",
 )
