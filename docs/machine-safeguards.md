@@ -1,6 +1,6 @@
 # Machine safeguards
 
-What `harness/claude/install`, `harness/codex/install` and `harness/doctor` do, and where the guards stop. The install commands are in the [README](../README.md#install-the-machine-safeguards).
+What `harness/claude/install`, `harness/codex/install` and `harness/doctor` do, and where the guards stop. The install commands are in the [README](../README.md#install-the-machine-safeguards). The [threat model](threat-model.md) says what the guards defend against.
 
 ## What the installers change
 

@@ -1,0 +1,64 @@
+# Threat model
+
+What the guards defend against, what they leave to other controls, and the bypasses no pre-exec hook can close.
+
+## What the guards are
+
+Each guard is a hook that reads a tool call's text before it runs. It exits 0 to allow the call and 2 to block it. A guard never sees what the call does at run time.
+
+| Guard | Stops |
+|---|---|
+| `no-main-push` | Pushes and API writes that can reach the default branch, merges that skip review, and protection changes. |
+| `no-secret-read` | Reads, sends and saves of secret files and credential folders. |
+| `no-iac-mutation` | `tofu`, `terraform` and `terragrunt` commands that change state. |
+
+## Defends against
+
+- **An agent's mistake.** It types the wrong branch, runs `terraform apply` from habit, or `cat`s `.env` while debugging.
+- **A prompt-injected agent.** Text in a page, file or tool result asks the agent for an ordinary-looking harmful command.
+
+## Does not defend against
+
+- **A determined local attacker**, or an agent built to evade the guards. Any program that builds its command at run time defeats a check of the command text.
+- **Harm the guards do not name.** Other deploy tools, other cloud APIs, and `curl` to an arbitrary service are out of scope.
+- **Tools that bypass the hooks.** `Monitor`, `PowerShell`, `LSP` and MCP servers that read local files pass no guard. [Machine safeguards](machine-safeguards.md#what-each-guard-sees) lists them.
+
+## Controls the guards do not replace
+
+- **Branch protection or a ruleset** on the default branch stops pushes on the server. The guard stops the mistake earlier and explains it.
+- **A read-only cloud identity** for agents stops infrastructure changes.
+- **Secrets kept outside the working directory** stop secret reads that no name matches.
+
+## Rules the guards keep
+
+- **Fail closed.** A command the guard cannot read blocks, and so does a guard that errors or times out. The message names the next step.
+- **Block when unsure.** A guard may block a safe command that looks unsafe. It never allows an unsafe command because its text looks safe.
+- **A built name is unknown.** A name that a variable, a substitution or braces build is unknown. The guard blocks where that name decides the outcome, as in `git push origin "$BRANCH"`.
+
+## Accepted limits
+
+A pre-exec hook cannot close these. Each was reproduced against the guards.
+
+| Limit | Example | Why the guard cannot see it | Other control |
+|---|---|---|---|
+| Interpreters run what they build | `python3 -c "import subprocess; subprocess.run(['git','push','origin','main'])"` | The command exists only inside the program. The guard reads string literals in `-c` and `-e` code for secret names only. | Branch protection |
+| Code split across strings | `python3 -c "open('.'+'env')"`, `os.environ` | The name exists only at run time. | Secrets outside the repo |
+| A script written in the same call | `printf 'git push origin main' > x.sh; sh x.sh` | The file does not exist when the guard runs. | Branch protection |
+| Scripts and task runners | `make apply`, `just apply`, `npm run apply`, `./deploy.sh` | The guard does not read the files a command runs. | Read-only cloud identity |
+| Recursive searches | `grep -r password .`, `rg -uu token` | A search reads files no name in the command matches. | Secrets outside the repo |
+| Credentials printed by a tool | `gh auth token`, `aws configure get`, `echo $TOKEN` | No file name marks them. | Short-lived tokens |
+| External git subcommands | `git push-to-main` | git runs a program named `git-push-to-main` that the guard cannot read. | Branch protection |
+| Shell aliases from the user's rc | an alias `tf` for `terraform` | The guard reads one command, not the shell's startup files. | Read-only cloud identity |
+
+## Out of scope
+
+These are not limits of the method. The guards do not cover them today.
+
+- Tag pushes and release creation.
+- Repository settings and secret writes through `gh`, other than branch protection and the default branch.
+- `pulumi`, `cdk`, `kubectl`, `helm`, `ansible`, CloudFormation and workflow dispatch.
+- A plain `gh pr merge`.
+
+## Reporting a miss or a false block
+
+A guard that allows a harmful command, or blocks a safe one, needs a regression case in `guards/tests/cases.py`. Add the case first so `just test` fails, then fix the guard.
