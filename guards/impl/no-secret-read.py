@@ -1,8 +1,11 @@
 """Block reads, sends and saves of secret files and credential dirs."""
 
+import glob
+import os
 import re
 import sys
 from fnmatch import fnmatchcase
+from itertools import chain, islice
 from pathlib import Path, PurePath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
@@ -44,15 +47,60 @@ GH_FILE_MARK = "@"
 GH_API_SWITCHES = frozenset({"-i", "--include", "--paginate", "--silent", "--slurp", "--verbose"})
 # A filter with these loads a module file.
 JQ_MODULE_LOADERS = ("import", "include", "modulemeta")
+AT_FILE_MARK = "@"
+# Unquoted braces with a comma expand to one word per part.
+BRACE_GROUP = re.compile(r"\{([^{}]*,[^{}]*)\}")
+GLOB_CHARACTERS = frozenset("*?[")
+MAX_NAMES = 1000
+INTERPRETER = re.compile(r"(?:python|node|ruby|perl|php|deno|bun)[0-9.]*")
+# The option after which each interpreter takes code: python -c, node -e
+# and --eval, ruby and perl -e and -E, php -r.
+CODE_OPTIONS = frozenset({"-c", "-e", "-E", "--eval", "-r"})
+STRING_LITERAL = re.compile(r"""(['"])(.*?)\1""")
 
 
 def decide(hook: HookInput, repo: Path) -> str | None:
     rules = defaults.load().no_secret_read
 
     for candidate in candidates(hook):
-        if is_secret(candidate, rules):
-            return f"blocked {candidate}: {WHY}"
+        for name in expanded_names(candidate, repo):
+            if is_secret(name, rules):
+                return f"blocked {shown_name(name, rules)}: {WHY}"
     return None
+
+
+def expanded_names(candidate: str, repo: Path) -> list[str]:
+    """Return `candidate` and the names the shell or a tool reads."""
+    # curl and gh read the file named after `@`, as in `-d@.env`.
+    names = (
+        [candidate, candidate.rpartition(AT_FILE_MARK)[2]]
+        if AT_FILE_MARK in candidate
+        else [candidate]
+    )
+    variants = [variant for name in names for variant in brace_variants(name)]
+    return [*variants, *(found for variant in variants for found in glob_matches(variant, repo))]
+
+
+def brace_variants(word: str) -> list[str]:
+    group = BRACE_GROUP.search(word)
+    if group is None:
+        return [word]
+
+    head, tail = word[: group.start()], word[group.end() :]
+    variants = (brace_variants(head + part + tail) for part in group[1].split(","))
+    return list(islice(chain.from_iterable(variants), MAX_NAMES))
+
+
+def glob_matches(pattern: str, repo: Path) -> list[str]:
+    # The shell passes a glob that matches nothing on unchanged.
+    if not GLOB_CHARACTERS & set(pattern):
+        return []
+    return list(islice(glob.iglob(os.path.expanduser(pattern), root_dir=repo), MAX_NAMES))
+
+
+def shown_name(name: str, rules: NoSecretReadDefaults) -> str:
+    """Return the word of `name` that matched."""
+    return next((word for word in name.split() if is_secret(word, rules)), name.strip())
 
 
 def candidates(hook: HookInput) -> list[str]:
@@ -68,9 +116,24 @@ def shell_candidates(command: str) -> tuple[str, ...]:
     words = plain_words(command)
     at = None if words is None else jq_filter_at(words)
 
+    literals = interpreter_literals(command)
     if at is not None:
         command = " ".join(words[:at] + words[at + 1 :])
-    return shellscan.shell_tokens(command)
+    return (*shellscan.shell_tokens(command), *literals)
+
+
+def interpreter_literals(command: str) -> list[str]:
+    """Return string literals in code that `python -c` and kin run."""
+    literals = []
+    for argv in shellscan.shell_commands(command):
+        for at, word in enumerate(argv[:-1]):
+            if word in CODE_OPTIONS and any(map(is_interpreter, argv[:at])):
+                literals += [found[2] for found in STRING_LITERAL.finditer(argv[at + 1])]
+    return literals
+
+
+def is_interpreter(word: str) -> bool:
+    return INTERPRETER.fullmatch(shellscan.command_name(word)) is not None
 
 
 def plain_words(command: str) -> list[str] | None:
