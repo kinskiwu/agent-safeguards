@@ -1362,6 +1362,18 @@ SETTINGS_WRITES = (
     "gh api -X PUT repos/o/r/environments/prod/secrets/FOO -f encrypted_value=x",
     "gh api -X PUT orgs/o/actions/secrets/FOO -f encrypted_value=x",
     "gh api repos/o/r/actions/variables -f name=X -f value=y",
+    "gh api -X DELETE repositories/123",
+    "gh api -X PATCH repositories/123 -f archived=true",
+    "gh api -X PATCH repos/o/r/invitations/1 -f permissions=admin",
+    "gh api -X PUT orgs/o/teams/t/repos/o/r -f permission=admin",
+    "gh api -X PUT teams/1/repos/o/r -f permission=admin",
+    "gh api -X PUT repos/o/r/topics -f names[]=x",
+    "gh api -X PUT repos/o/r/environments/prod",
+    GRAPHQL_REPO_MUTATION.format(name="updateTeamsRepository"),
+    GRAPHQL_REPO_MUTATION.format(name="updateTopics"),
+    GRAPHQL_REPO_MUTATION.format(name="setRepositoryInteractionLimit"),
+    GRAPHQL_REPO_MUTATION.format(name="removeOutsideCollaborator"),
+    GRAPHQL_REPO_MUTATION.format(name="createEnvironment"),
     GRAPHQL_REPO_MUTATION.format(name="updateRepository"),
     GRAPHQL_REPO_MUTATION.format(name="archiveRepository"),
     GRAPHQL_REPO_MUTATION.format(name="unarchiveRepository"),
@@ -1383,6 +1395,8 @@ SETTINGS_READS = (
     "gh api repos/o/r/actions/secrets/public-key",
     "gh api repos/o/r/actions/variables/X",
     "gh api repos/o/r/issues -f title=x",
+    "gh api -X PUT repos/o/r/contents/docs/secrets/a.md -f branch=agent/fix -f content=eA==",
+    "gh api -X DELETE repos/o/r/git/refs/heads/transfer",
     'gh api graphql -f query=\'{ repository(owner: "o", name: "r") { name } }\'',
 )
 
@@ -2296,6 +2310,12 @@ BUILT_IN_CASES = (
     *(bash("no-main-push", command, blocks=True) for command in SETTINGS_WRITES),
     *(bash("no-main-push", command, blocks=False) for command in SETTINGS_READS),
     bash("no-main-push", "gh secret set FOO", blocks=True, reason=SETTINGS_WRITE_REASON),
+    bash(
+        "no-main-push",
+        "gh repo edit --default-branch dev",
+        blocks=True,
+        reason="blocked a default-branch change: the owner sets it",
+    ),
 )
 
 LEARNED_CASES = (
