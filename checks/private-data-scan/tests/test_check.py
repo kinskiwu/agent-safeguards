@@ -5,13 +5,14 @@ from support import KIT_ROOT, GitRepoFactory, load_script, run_script
 
 CHECK = KIT_ROOT / "checks/private-data-scan/check"
 CANARY = "-".join(("private-data-scan", "canary"))
+EMPTY_LABELS = " or ".join("@".join(("x", domain)) for domain in (".env", "a..b"))
 CLEAN = """# Notes
 
 Docs: https://developer.okta.com/docs and https://your-org.okta.com/admin.
-CI runs in /home/runner/work, not /Users/<you>/; tests mail t@t.test, not x@.env or x@a..b.
+CI runs in /home/runner/work, not /Users/<you>/; tests mail t@t.test, not {empty_labels}.
 Tenant suffixes such as `.okta.com` stay; so do `gh api -F query=@merge.graphql`,
 `git show HEAD@{1}:keys.json`, `o@x`, `@pytest.mark.parametrize` and `react@18.3.1`.
-"""
+""".replace("{empty_labels}", EMPTY_LABELS)
 
 
 def test_clean_repo_passes(git_repo: GitRepoFactory) -> None:
