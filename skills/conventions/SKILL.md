@@ -31,16 +31,17 @@ Module design is in `codebase-design`, test writing in `tdd`, agent docs in `wri
 
 ## PR flow
 
-1. Open the PR as a draft: `gh pr create --draft --assignee @me`, no labels. Keep yourself as the only assignee.
-2. Wait for CI. If it fails, fix and push until it passes.
-3. Self-review at the depth set by the riskiest change in the PR. A round is a review in a fresh context given the PR and its issue, never the author's reasoning: `/code-review <PR URL>` in Claude Code, or a new Codex session.
+1. Write the body to a file and check it: `python3 <kit>/checks/pr-evidence/check --body-file <file>`. `<kit>` is two folders above this skill's resolved folder, or `.` in the kit itself. Run it again before every `gh pr edit --body-file`.
+2. Open the PR as a draft: `gh pr create --draft --assignee @me --body-file <file>`, no labels. Keep yourself as the only assignee.
+3. Wait for CI. If it fails, fix and push until it passes.
+4. Self-review at the depth set by the riskiest change in the PR. A round is a review in a fresh context given the PR and its issue, never the author's reasoning: `/code-review <PR URL>` in Claude Code, or a new Codex session.
    - Security controls, guards, agent hooks, CI gate code and CI workflows: two rounds.
    - Other code, agent instructions such as skills and `AGENTS.md`, templates: one round.
-   - Docs, version bumps, changelog entries, gate-only config: no agent review; go to step 6.
-4. Decide each finding: fix it in this PR if it falls within the PR's change, open an issue if it is valid but outside, or reject it. After any fix, pass CI again.
-5. In a two-round PR, if anything was fixed, review only the fix commits, once. Fix or list what that second round raises; there is no third round.
-6. Post one PR comment covering every round: each finding with its outcome (fixed with its commit, issue opened, or rejected with the reason), "No findings", or "No agent review: <class>". Keep it minimal: one bold count line across all rounds, such as **Review: 3 findings, 2 fixed.**, or the "No findings" or "No agent review" line alone; then one line per finding: the defect in a few words and its outcome, `Fixed`, the issue number, or `Rejected` with a reason of a few words. No explanation of the logic; the diff and commits hold it.
-7. Mark the PR ready (`gh pr ready`) and stop.
+   - Docs, version bumps, changelog entries, gate-only config: no agent review; go to step 7.
+5. Decide each finding: fix it in this PR if it falls within the PR's change, open an issue if it is valid but outside, or reject it. After any fix, pass CI again.
+6. In a two-round PR, if anything was fixed, review only the fix commits, once. Fix or list what that second round raises; there is no third round.
+7. Post one PR comment covering every round: each finding with its outcome (fixed with its commit, issue opened, or rejected with the reason), "No findings", or "No agent review: <class>". Keep it minimal: one bold count line across all rounds, such as **Review: 3 findings, 2 fixed.**, or the "No findings" or "No agent review" line alone; then one line per finding: the defect in a few words and its outcome, `Fixed`, the issue number, or `Rejected` with a reason of a few words. No explanation of the logic; the diff and commits hold it.
+8. Mark the PR ready (`gh pr ready`) and stop.
 
 ## Python
 
