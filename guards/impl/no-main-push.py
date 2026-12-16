@@ -1,12 +1,14 @@
 """Block default-branch pushes, branch merges and protection changes."""
 
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
@@ -23,6 +25,17 @@ SHELL_BUILT_MARKERS = ("$", "`")
 UNKNOWN_TARGET_REASON = (
     "blocked a push whose destination the shell builds: name the branch, or push HEAD"
 )
+PUSH_COMMANDS = frozenset({"push", "send-pack"})
+SWITCH_COMMANDS = frozenset({"checkout", "switch"})
+BRANCH_CREATE_OPTIONS = frozenset({"-b", "-B", "-c", "-C", "--orphan"})
+PREVIOUS_BRANCH = "-"
+ALIAS_SECTION = "alias"
+# git runs an alias that starts with `!` as a shell command.
+SHELL_ALIAS_MARK = "!"
+ALIAS_DEPTH = 10
+UNREAD_ALIAS = "a git alias that nests too deep or does not parse"
+CONFIG_COUNT_VARIABLE = "GIT_CONFIG_COUNT"
+MAX_ENV_CONFIG = 100
 MCP_BLOCKED_MARKERS = ("branch_protection", "ruleset")
 MCP_BRANCH_TOOLS = frozenset({"push_files", "create_or_update_file", "delete_file"})
 GRAPHQL_PROTECTION = ("branchprotection", "ruleset")
@@ -113,10 +126,13 @@ def decide(hook: HookInput, repo: Path) -> str | None:
     commands = [found for found in shellscan.simple_commands(hook.command) if found.argv]
     # A GH_HOST set in one command may reach gh in another.
     assigned = [value for found in commands for value in gh_host_values(found.argv)]
+    # A checkout earlier in the line sets the branch a later push reads.
+    branch: str | None = None
     for found in commands:
-        reason = gh_reason(found.argv, assigned, repo) or push_reason(found, repo)
+        reason = gh_reason(found.argv, assigned, repo) or push_reason(found, repo, branch)
         if reason is not None:
             return reason
+        branch = switched_branch(found, branch)
     return None
 
 
@@ -481,30 +497,151 @@ def option_names(arg: str) -> list[str]:
     return [name for name, _ in options(arg)]
 
 
-def push_reason(command: shellscan.SimpleCommand, repo: Path) -> str | None:
+def push_reason(
+    command: shellscan.SimpleCommand, repo: Path, branch: str | None, depth: int = ALIAS_DEPTH
+) -> str | None:
     for call in shellscan.git_calls(command):
-        if call.at is not None and call.name == "push":
-            reason = one_push_reason(command, call.start, call.at, repo)
+        if call.at is not None and call.name is not None:
+            reason = call_reason(
+                command, Subcommand(call.start, call.at, call.name), repo, branch, depth
+            )
             if reason:
                 return reason
     return None
 
 
+class Subcommand(NamedTuple):
+    """A git call whose subcommand the guard found."""
+
+    start: int
+    at: int
+    name: str
+
+
+def call_reason(
+    command: shellscan.SimpleCommand,
+    call: Subcommand,
+    repo: Path,
+    branch: str | None,
+    depth: int,
+) -> str | None:
+    if call.name in PUSH_COMMANDS:
+        return one_push_reason(command, call.start, call.at, repo, branch)
+
+    alias = git_alias(command, call, repo)
+    if alias is None:
+        return None
+    if depth == 0:
+        raise shellscan.UnreadableCommandError(UNREAD_ALIAS)
+    if alias.startswith(SHELL_ALIAS_MARK):
+        script = shellscan.simple_commands(alias.removeprefix(SHELL_ALIAS_MARK))
+        reasons = (push_reason(found, repo, branch, depth - 1) for found in script if found.argv)
+        return next(filter(None, reasons), None)
+
+    try:
+        words = shlex.split(alias)
+    except ValueError as error:
+        raise shellscan.UnreadableCommandError(UNREAD_ALIAS) from error
+    argv = command.argv
+    expanded = command._replace(argv=(*argv[: call.at], *words, *argv[call.at + 1 :]))
+    return push_reason(expanded, repo, branch, depth - 1)
+
+
+def git_alias(command: shellscan.SimpleCommand, call: Subcommand, repo: Path) -> str | None:
+    target_repo = repo_of(command.argv[call.start :], repo)
+    config = effective_config(command.argv, call.start, call.at, target_repo)
+    values = config.get(f"{ALIAS_SECTION}.{call.name.lower()}")
+    return values[-1] if values else None
+
+
+def switched_branch(command: shellscan.SimpleCommand, branch: str | None) -> str | None:
+    """Return the branch `command` checks out; "" when unknown."""
+    for call in shellscan.git_calls(command):
+        if call.at is not None and call.name in SWITCH_COMMANDS:
+            branch = switch_target(command.argv[call.at + 1 :], branch)
+    return branch
+
+
+def switch_target(args: Iterable[str], branch: str | None) -> str | None:
+    remaining = iter(args)
+    for arg in remaining:
+        if arg == PREVIOUS_BRANCH:
+            return ""
+        if arg == "--":
+            return branch
+        if arg in BRANCH_CREATE_OPTIONS:
+            return next(remaining, "")
+        if not arg.startswith("-"):
+            return "" if shell_builds(arg) else arg
+    return branch
+
+
+def effective_config(
+    argv: tuple[str, ...], start: int, at: int, repo: Path
+) -> dict[str, list[str]]:
+    """Return the repo config plus `-c` and `GIT_CONFIG_*` settings."""
+    config = git_config(repo)
+    overrides = [*env_config(argv[:start]), *option_config(argv[start + 1 : at])]
+    if not overrides:
+        return config
+
+    merged = {key: list(values) for key, values in config.items()}
+    for key, value in overrides:
+        merged.setdefault(config_key(key), []).append(value)
+    return merged
+
+
+def env_config(words: Iterable[str]) -> list[tuple[str, str]]:
+    assigned = dict(
+        match.groups() for match in map(shellscan.ASSIGNMENT.fullmatch, words) if match
+    )
+    count = assigned.get(CONFIG_COUNT_VARIABLE, "")
+    if not count.isdigit():
+        return []
+
+    pairs = range(min(int(count), MAX_ENV_CONFIG))
+    return [
+        (assigned.get(f"GIT_CONFIG_KEY_{at}", ""), assigned.get(f"GIT_CONFIG_VALUE_{at}", ""))
+        for at in pairs
+    ]
+
+
+def option_config(words: Iterable[str]) -> list[tuple[str, str]]:
+    pairs = []
+    remaining = iter(words)
+    for word in remaining:
+        if word == "-c":
+            key, equals, value = next(remaining, "").partition("=")
+            # git reads `-c name` with no value as true.
+            pairs.append((key, value if equals else "true"))
+        elif word in shellscan.GIT_OPTIONS_WITH_VALUE:
+            next(remaining, None)
+    return pairs
+
+
+def config_key(key: str) -> str:
+    # git ignores case in a key's section and name, not its subsection.
+    section, _, rest = key.partition(".")
+    subsection, dot, name = rest.rpartition(".")
+    return f"{section.lower()}.{subsection}{dot}{name.lower()}" if rest else key.lower()
+
+
 def one_push_reason(
-    command: shellscan.SimpleCommand, start: int, at: int, repo: Path
+    command: shellscan.SimpleCommand, start: int, at: int, repo: Path, branch: str | None
 ) -> str | None:
     argv = command.argv
     target_repo = repo_of(argv[start:], repo)
     args = argv[at + 1 :]
     words = positional(args, PUSH_OPTIONS_WITH_VALUE)
-    config = git_config(target_repo)
-    remote = push_remote(words[:1] or repo_options(args), config, target_repo)
+    config = effective_config(argv, start, at, target_repo)
+    current = current_branch(target_repo) if branch is None else branch
+    remote = push_remote(words[:1] or repo_options(args), config, current)
     mirrors = config.get(f"remote.{remote}.mirror", ["false"])[-1].lower() not in FALSE_VALUES
     if mirrors or any(pushes_every_branch(arg) for arg in args):
         return "blocked a push of every branch, which includes the default branch"
 
     protected = protected_branches(target_repo, remote)
-    targets = push_targets(remote, words[1:], target_repo)
+    targets = push_targets(remote, words[1:], config, current)
     for target in targets:
         # An empty or glob destination can match the default branch.
         if target in ("", *protected) or "*" in target:
@@ -565,29 +702,28 @@ def repo_options(args: Iterable[str]) -> list[str]:
     return values
 
 
-def push_targets(remote: str, refspecs: list[str], repo: Path) -> list[str]:
+def push_targets(
+    remote: str, refspecs: list[str], config: Mapping[str, list[str]], branch: str
+) -> list[str]:
     """Return every branch the push can update, per the git config."""
-    config = git_config(repo)
-    branch = current_branch(repo)
     configured = config.get(f"remote.{remote}.push", ())
     if not refspecs:
         if configured:
-            return [destination(refspec, repo) for refspec in configured]
+            return [destination(refspec, branch) for refspec in configured]
         return default_targets(branch, config)
 
     return [
         target
         for refspec in refspecs
-        for target in named_targets(refspec, configured, config, repo)
+        for target in named_targets(refspec, configured, config, branch)
     ]
 
 
-def push_remote(named: list[str], config: Mapping[str, list[str]], repo: Path) -> str:
+def push_remote(named: list[str], config: Mapping[str, list[str]], branch: str) -> str:
     """Return the remote named last, else the one the config picks."""
     if named:
         return named[-1]
 
-    branch = current_branch(repo)
     for key in (f"branch.{branch}.pushremote", "remote.pushdefault", f"branch.{branch}.remote"):
         if config.get(key):
             return config[key][-1]
@@ -607,9 +743,9 @@ def default_targets(branch: str, config: Mapping[str, list[str]]) -> list[str]:
 
 
 def named_targets(
-    refspec: str, configured: Iterable[str], config: Mapping[str, list[str]], repo: Path
+    refspec: str, configured: Iterable[str], config: Mapping[str, list[str]], branch: str
 ) -> list[str]:
-    target = destination(refspec, repo)
+    target = destination(refspec, branch)
     # git matches no local branch to a "+" refspec, so it maps none.
     if ":" in refspec or refspec.startswith("+") or refspec in ("HEAD", "@"):
         return [target]
@@ -643,10 +779,10 @@ def push_mode(config: Mapping[str, list[str]]) -> str:
     return config.get("push.default", [DEFAULT_PUSH_MODE])[-1]
 
 
-def destination(refspec: str, repo: Path) -> str:
+def destination(refspec: str, branch: str) -> str:
     target = refspec.rpartition(":")[2].lstrip("+").removeprefix(HEADS_PREFIX)
     target = target.removeprefix(SHORT_HEADS_PREFIX)
-    return current_branch(repo) if target in ("HEAD", "@") else target
+    return branch if target in ("HEAD", "@") else target
 
 
 def positional(args: Iterable[str], options_with_value: frozenset[str]) -> list[str]:
