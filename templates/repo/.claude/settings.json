@@ -44,9 +44,8 @@
       "Read(//**/id_ed25519_sk)",
       "Read(//**/environ)",
       "Read(//**/.vault-token)",
-      "Read(//**/.claude.json)",
+      "Read(//**/.claude.json*)",
       "Read(//**/auth.json)",
-      "Read(//**/credentials)",
       "Read(//**/credentials.toml)",
       "Read(//**/.s3cfg)",
       "Read(//**/.boto)",
@@ -69,7 +68,11 @@
       "Read(//**/.azure)",
       "Read(//**/.azure/**)",
       "Read(//**/.config/gh)",
-      "Read(//**/.config/gh/**)"
+      "Read(//**/.config/gh/**)",
+      "Read(//**/.gem)",
+      "Read(//**/.gem/**)",
+      "Read(//**/.heroku)",
+      "Read(//**/.heroku/**)"
     ]
   },
   "plansDirectory": "./docs/plans"

@@ -106,12 +106,12 @@ secret_names = [
     ".netrc", "_netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc",
     "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_ecdsa_sk", "id_ed25519_sk",
     "environ",
-    ".vault-token", ".claude.json", "auth.json", "credentials", "credentials.toml",
+    ".vault-token", ".claude.json*", "auth.json", "credentials.toml",
     ".s3cfg", ".boto", ".databrickscfg", ".dockercfg",
 ]
 allowed_names = [".env*.example", ".env*.sample", ".env*.template"]
 # A path such as `.chef/credentials` names one file inside a folder.
 secret_folders = [
     ".aws", ".gnupg", ".config/gcloud", ".kube", ".docker",
-    "git/credentials", ".chef/credentials", ".azure", ".config/gh",
+    "git/credentials", ".chef/credentials", ".azure", ".config/gh", ".gem", ".heroku",
 ]
