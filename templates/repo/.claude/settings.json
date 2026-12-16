@@ -43,6 +43,15 @@
       "Read(//**/id_ecdsa_sk)",
       "Read(//**/id_ed25519_sk)",
       "Read(//**/environ)",
+      "Read(//**/.vault-token)",
+      "Read(//**/.claude.json)",
+      "Read(//**/auth.json)",
+      "Read(//**/credentials)",
+      "Read(//**/credentials.toml)",
+      "Read(//**/.s3cfg)",
+      "Read(//**/.boto)",
+      "Read(//**/.databrickscfg)",
+      "Read(//**/.dockercfg)",
       "Read(//**/.aws)",
       "Read(//**/.aws/**)",
       "Read(//**/.gnupg)",
@@ -56,7 +65,11 @@
       "Read(//**/git/credentials)",
       "Read(//**/git/credentials/**)",
       "Read(//**/.chef/credentials)",
-      "Read(//**/.chef/credentials/**)"
+      "Read(//**/.chef/credentials/**)",
+      "Read(//**/.azure)",
+      "Read(//**/.azure/**)",
+      "Read(//**/.config/gh)",
+      "Read(//**/.config/gh/**)"
     ]
   },
   "plansDirectory": "./docs/plans"
