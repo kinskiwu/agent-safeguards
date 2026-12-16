@@ -52,6 +52,7 @@ BRANCH_CONFIG: dict[Repo, dict[str, str]] = {
         f"branch.{FEATURE_BRANCH}.merge": "refs/heads/master",
     },
     Repo.MIRROR: {"remote.origin.mirror": "true"},
+    Repo.TAGGED: {},
 }
 # Each state also holds these untracked files.
 UNTRACKED_FILES: dict[Repo, tuple[str, ...]] = {
