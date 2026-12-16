@@ -314,6 +314,15 @@ BUILT_IAC_MUTATIONS = (
     "tofuenv exec destroy",
     "alias tf=terraform; tf apply",
     "alias tf='terraform apply'; tf",
+    "echo apply | xargs -I% terraform %",
+    "echo apply | xargs -I % terraform %",
+    "echo apply | xargs -J@ terraform @",
+    "echo apply | xargs --replace=X terraform X",
+    "echo apply | xargs -i terraform {}",
+    "echo delete | xargs terraform workspace",
+    "terraform workspace $OP",
+    "sudo $TF destroy",
+    "env $TF apply",
 )
 BUILT_IAC_READS = (
     "$(which python) x.py",
@@ -323,6 +332,10 @@ BUILT_IAC_READS = (
     "docker run --rm hashicorp/terraform:light plan",
     "alias tf=terraform; tf plan",
     "terraform -chdir=$DIR plan",
+    "$HOME/bin/kubectl apply -f x.yaml",
+    "${SCRIPT_DIR}/run.sh destroy",
+    "ls | xargs -I% terraform fmt %",
+    "terraform workspace list",
 )
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
