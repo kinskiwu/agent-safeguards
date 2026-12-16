@@ -66,6 +66,14 @@ GRAPHQL_PROTECTION = ("branchprotection", "ruleset")
 # ref ids, which do not name the branch.
 GRAPHQL_BRANCH_WRITES = ("mergebranch", "updateref", "deleteref")
 GRAPHQL_COMMIT = "createCommitOnBranch"
+GRAPHQL_AUTO_MERGE = "enablePullRequestAutoMerge"
+GRAPHQL_REVIEWS = frozenset({"addPullRequestReview", "submitPullRequestReview"})
+REVIEWS_PATH = "/reviews"
+MCP_REVIEW_MARKER = "review"
+APPROVE_EVENT = "APPROVE"
+APPROVE_OPTIONS = frozenset({"--approve", "-a"})
+APPROVAL_REASON = "blocked a PR approval: the owner reviews and approves PRs"
+AUTO_MERGE_REASON = "blocked arming auto-merge: the owner decides when a PR merges"
 GRAPHQL_ENDPOINT = "graphql"  # gh moves fields into variables for this exact path
 GHES_GRAPHQL_PATH = f"api/{GRAPHQL_ENDPOINT}"
 GRAPHQL_TOP_LEVEL = frozenset({"query", "operationName"})
@@ -189,6 +197,11 @@ def sets_git_config(word: str) -> bool:
 def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> str | None:
     if any(marker in tool_name for marker in MCP_BLOCKED_MARKERS):
         return f"blocked {tool_name}: the owner sets branch protection"
+    if (
+        MCP_REVIEW_MARKER in tool_name
+        and str(tool_input.get("event", "")).upper() == APPROVE_EVENT
+    ):
+        return APPROVAL_REASON
     if tool_name.rpartition("__")[2] not in MCP_BRANCH_TOOLS:
         return None
 
@@ -214,6 +227,10 @@ def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path)
     match words[:2]:
         case ["pr", "merge"] if any(arg.partition("=")[0] == "--admin" for arg in args):
             return "blocked gh pr merge --admin, which skips branch protection"
+        case ["pr", "merge"] if any("--auto" in option_names(arg) for arg in args):
+            return AUTO_MERGE_REASON
+        case ["pr", "review"] if any(APPROVE_OPTIONS & set(option_names(arg)) for arg in args):
+            return APPROVAL_REASON
         case ["alias", "set" | "import"]:
             return "blocked a gh alias, which can hide a command this guard blocks"
         case ["repo", "edit"] if any(option_names(arg) == ["--default-branch"] for arg in args):
@@ -264,6 +281,8 @@ def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str |
         return "blocked an API write to a URL with no GitHub REST prefix: pass the path alone"
     if path.endswith("/merges"):
         return "blocked a branch merge through the REST API: merge a PR instead"
+    if REVIEWS_PATH in path and (call.reads_input or any(map(approves_field, call.fields))):
+        return APPROVAL_REASON
     if any(marker in path for marker in REST_BLOCKED):
         return "blocked a branch-protection or ruleset write: the owner sets them"
     if any(field.key == "default_branch" for field in call.fields) or (
@@ -402,10 +421,31 @@ def mutation_reason(
         return f"blocked {field.name}: the owner sets branch protection and rulesets"
     if any(marker in name for marker in GRAPHQL_BRANCH_WRITES):
         return f"blocked {field.name}, which can change the default branch: open a PR instead"
+    if field.name == GRAPHQL_AUTO_MERGE:
+        return AUTO_MERGE_REASON
+    if field.name in GRAPHQL_REVIEWS and approves(
+        resolve(field.arguments.get("input"), variables)
+    ):
+        return APPROVAL_REASON
     if field.name == GRAPHQL_COMMIT:
         commit_input = resolve(field.arguments.get("input"), variables)
         return commit_reason(commit_input, origin_host, repo)
     return None
+
+
+def approves(review_input: object) -> bool:
+    """Return whether a review input approves, or may."""
+    if not isinstance(review_input, dict):
+        return True
+
+    event = review_input.get("event")
+    if isinstance(event, graphqlscan.Opaque):
+        event = event.text
+    return event is not None and (not isinstance(event, str) or event.upper() == APPROVE_EVENT)
+
+
+def approves_field(field: ApiField) -> bool:
+    return field.key == "event" and field.value.upper() == APPROVE_EVENT
 
 
 def commit_reason(commit_input: object, origin_host: bool, repo: Path) -> str | None:
