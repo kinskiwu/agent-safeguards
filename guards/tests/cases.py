@@ -352,7 +352,6 @@ BUILT_IAC_READS = (
     "alias tf=terraform; tf plan",
     "terraform -chdir=$DIR plan",
     "$HOME/bin/kubectl apply -f x.yaml",
-    "${SCRIPT_DIR}/run.sh destroy",
     "ls | xargs -I% terraform fmt %",
     "terraform workspace list",
     "sudo -u $USER ls",
@@ -1476,6 +1475,7 @@ UNREAD_SCRIPT_REASONS = {
     "printf 'git push origin main' > x.sh; sh x.sh": "a script the same command writes: x.sh",
     "echo 'echo hi' | tee run.sh; . ./run.sh": "a script the same command writes: ./run.sh",
     'bash "$DIR/push.sh"': "a script path the shell builds: $DIR/push.sh",
+    "${SCRIPT_DIR}/run.sh destroy": "a script path the shell builds: ${SCRIPT_DIR}/run.sh",
 }
 SCRIPT_RUNS = (
     ("no-main-push", "./push.sh", True),
@@ -1516,29 +1516,6 @@ SCRIPT_RUNS = (
 )
 
 BUILT_IN_CASES = (
-    bash(
-        "no-main-push",
-        "./push.sh",
-        blocks=True,
-        repo=Repo.SCRIPTS,
-        reason=f"{MAIN_PUSH_REASON} (in push.sh)",
-    ),
-    *(
-        bash(guard, command, blocks=blocks, repo=Repo.SCRIPTS)
-        for guard, command, blocks in SCRIPT_RUNS
-    ),
-    *(
-        bash(
-            guard,
-            command,
-            blocks=True,
-            repo=Repo.SCRIPTS,
-            reason=f"blocked a command the guard cannot read ({why}):"
-            " run a simpler form of it that the guard can check",
-        )
-        for command, why in UNREAD_SCRIPT_REASONS.items()
-        for guard in BASH_GUARDS
-    ),
     *(
         bash("no-main-push", command, blocks=True, reason=UNREAD_SUBCOMMAND_REASON)
         for command in HIDDEN_SUBCOMMANDS
@@ -2457,6 +2434,29 @@ BUILT_IN_CASES = (
         "gh repo edit --default-branch dev",
         blocks=True,
         reason="blocked a default-branch change: the owner sets it",
+    ),
+    bash(
+        "no-main-push",
+        "./push.sh",
+        blocks=True,
+        repo=Repo.SCRIPTS,
+        reason=f"{MAIN_PUSH_REASON} (in ./push.sh)",
+    ),
+    *(
+        bash(guard, command, blocks=blocks, repo=Repo.SCRIPTS)
+        for guard, command, blocks in SCRIPT_RUNS
+    ),
+    *(
+        bash(
+            guard,
+            command,
+            blocks=True,
+            repo=Repo.SCRIPTS,
+            reason=f"blocked a command the guard cannot read ({why}):"
+            " run a simpler form of it that the guard can check",
+        )
+        for command, why in UNREAD_SCRIPT_REASONS.items()
+        for guard in BASH_GUARDS
     ),
 )
 

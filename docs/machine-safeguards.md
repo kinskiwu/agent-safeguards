@@ -37,6 +37,13 @@ In Claude Code:
 | `no-iac-mutation` | `Bash` |
 | `no-secret-read` | `Bash`, `Read`, `Edit`, `Write`, `NotebookEdit`, `Grep`, `Glob`, `Artifact`, `SendUserFile` |
 
+A `Bash` guard also reads the files a command runs as shell, and judges their text as if typed:
+
+- A shell script run as `./x.sh`, `sh x.sh`, `bash x.sh`, `source x.sh` or `. x.sh`, and the scripts it runs in turn.
+- The recipe a `make` or `just` call names, with its dependencies.
+
+It blocks when the files hold more than 32 KiB in all, nest more than 4 deep, or cannot be read. It also blocks a script whose path the shell builds, or which the same command writes. A file whose `#!` line names another interpreter, such as `python3`, is not read.
+
 Gaps:
 
 - `Monitor` and `PowerShell` run commands without passing a guard. `PowerShell` is opt-in on macOS, Linux and WSL.
