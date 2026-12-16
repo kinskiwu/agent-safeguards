@@ -330,7 +330,10 @@ BUILT_IAC_MUTATIONS = (
     "sudo env $TF apply",
     "exec -a tf $TF apply",
     "nohup timeout -s KILL 600 $TF apply",
-    "sudo --unknown-option x $TF destroy",
+    "sudo -Eu x $TF destroy",
+    "gtimeout 600 $TF apply",
+    "stdbuf -oL $TF apply",
+    "setsid $TF apply",
 )
 BUILT_IAC_READS = (
     "$(which python) x.py",
@@ -348,6 +351,12 @@ BUILT_IAC_READS = (
     "nice -n 10 $TF plan",
     "timeout $LIMIT terraform plan",
     "sudo ${SCRIPT_DIR}/run.sh destroy",
+    "sudo kubectl -n $NS apply -f deploy.yaml",
+    "timeout 300 kubectl --context=$CTX apply -f deploy.yaml",
+    "timeout 60 git -C $REPO apply fix.patch",
+    'env GIT_DIR=x git -C "$REPO" apply fix.patch',
+    "sudo python3 $SCRIPT import data.csv",
+    "sudo chown -R $USER:staff state",
 )
 # An agent approving or arming auto-merge skips the owner's review.
 APPROVE_MUTATION = (
@@ -403,6 +412,9 @@ ENVIRONMENT_DUMPS = (
     "printenv -0",
     "sudo env",
     "sudo -E printenv",
+    "sudo -Eu root env",
+    "stdbuf -oL env",
+    "gtimeout 5 env",
     "dotenv run -- env",
     "env FOO=1 printenv",
     "set",
