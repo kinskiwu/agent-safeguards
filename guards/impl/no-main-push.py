@@ -39,6 +39,12 @@ OTHER_REPO_OPTIONS = ("--git-dir", "--work-tree", "GIT_DIR=", "GIT_WORK_TREE=")
 ORDER_BREAKS = re.compile(r"[;|&()`!\n]")
 # Redirects such as `2>&1` and `&>file`, which do not break the order.
 AMPERSAND_FORMS = re.compile(r"&&|[<>]&|&>")
+QUOTED_TEXT = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+# `-` and `@{-1}` name an earlier branch the guard does not know.
+EARLIER_BRANCH_MARKS = ("-", "@{")
+# `git checkout -p` picks hunks and never changes branch.
+PATCH_LETTER = "p"
+PATCH_OPTION = ("--patch",)
 ALIAS_SECTION = "alias"
 # git runs an alias that starts with `!` as a shell command.
 SHELL_ALIAS_MARK = "!"
@@ -171,12 +177,13 @@ def decide(hook: HookInput, repo: Path) -> str | None:
 
 def runs_in_order(command: str) -> bool:
     """Return whether each command runs only once the last succeeded."""
-    return ORDER_BREAKS.search(AMPERSAND_FORMS.sub("", command)) is None
+    unquoted = QUOTED_TEXT.sub("", command)
+    return ORDER_BREAKS.search(AMPERSAND_FORMS.sub("", unquoted)) is None
 
 
 def sets_git_config(word: str) -> bool:
-    match = shellscan.ASSIGNMENT.fullmatch(word)
-    return match is not None and match.group(1).startswith(CONFIG_VARIABLE_PREFIX)
+    # `export NAME` and `${NAME:=value}` set it with no `NAME=` word.
+    return CONFIG_VARIABLE_PREFIX in word
 
 
 def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> str | None:
@@ -632,11 +639,15 @@ def switch_target(name: str, args: Iterable[str], repo: Path) -> str | None:
             option, equals, value = arg.partition("=")
             if long_option(option, CREATE_OPTIONS):
                 return branch_name(value if equals else next(remaining, ""))
+            if name == "checkout" and long_option(option, PATCH_OPTION):
+                return None
             if long_option(option, SWITCH_OPTIONS_WITH_VALUE) and not equals:
                 next(remaining, None)
             unnamed = unnamed or long_option(option, UNNAMED_TARGET_OPTIONS)
         else:
             for index, letter in enumerate(arg[1:], start=2):
+                if name == "checkout" and letter == PATCH_LETTER:
+                    return None
                 if letter in CREATE_LETTERS:
                     return branch_name(arg[index:] or next(remaining, ""))
                 unnamed = unnamed or letter in UNNAMED_TARGET_LETTERS
@@ -654,7 +665,7 @@ def switch_target(name: str, args: Iterable[str], repo: Path) -> str | None:
 
 
 def branch_name(word: str) -> str:
-    return "" if shell_builds(word) else word
+    return "" if shell_builds(word) or word.startswith(EARLIER_BRANCH_MARKS) else word
 
 
 def long_option(arg: str, names: Iterable[str]) -> bool:
@@ -681,7 +692,7 @@ def env_config(words: Iterable[str]) -> list[tuple[str, str]]:
     assigned = dict(
         match.groups() for match in map(shellscan.ASSIGNMENT.fullmatch, words) if match
     )
-    count = assigned.get(CONFIG_COUNT_VARIABLE, "")
+    count = assigned.get(CONFIG_COUNT_VARIABLE, "").strip()
     if not count.isdigit():
         return []
 
@@ -719,16 +730,22 @@ def config_key(key: str) -> str:
 def hides_config(argv: tuple[str, ...], start: int, at: int) -> bool:
     """Return whether the push reads config the guard cannot read."""
     prefix = argv[:start]
-    variables = [match.group(1) for match in map(shellscan.ASSIGNMENT.fullmatch, prefix) if match]
+    assigned = dict(
+        match.groups() for match in map(shellscan.ASSIGNMENT.fullmatch, prefix) if match
+    )
     if any(
         name.startswith(CONFIG_VARIABLE_PREFIX) and not ENV_CONFIG_VARIABLE.fullmatch(name)
-        for name in variables
+        for name in assigned
     ):
+        return True
+    count = assigned.get(CONFIG_COUNT_VARIABLE)
+    if count is not None and not count.strip().isdigit():
         return True
 
     overrides = [*env_config(prefix), *option_config(argv[start + 1 : at])]
     return any(
         config_key(key).startswith(INCLUDE_SECTIONS)
+        or shell_builds(key)
         or (config_key(key).startswith(PUSH_CONFIG_SECTIONS) and shell_builds(value))
         for key, value in overrides
     )
