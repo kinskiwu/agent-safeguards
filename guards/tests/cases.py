@@ -373,6 +373,8 @@ AGENT_REVIEW_STEPS = (
     "gh pr review 5 --request-changes -b x",
     "gh pr merge 5 --rebase",
     "gh pr merge 5 --disable-auto",
+    "gh pr merge 5 --rebase --delete-branch",
+    "gh pr review 5 --comment",
     "gh api repos/o/r/pulls/5/reviews -f event=COMMENT -f body=x",
     APPROVE_MUTATION.format(name="addPullRequestReview", event="COMMENT"),
     "gh api repos/o/reviews/issues -f title=x --input b.json",
