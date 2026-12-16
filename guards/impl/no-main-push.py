@@ -85,6 +85,9 @@ GHES_GRAPHQL_PATH = f"api/{GRAPHQL_ENDPOINT}"
 GRAPHQL_TOP_LEVEL = frozenset({"query", "operationName"})
 # gh's own pattern for the values that -F fills from the current repo.
 GH_PLACEHOLDER = re.compile(r"\{(?:owner|repo|branch)\}|:(?:owner|repo|branch)\b", re.ASCII)
+# A key gh reads, such as `input[branch][name]` or `labels[]`. Any other
+# key may be built: a substitution cut it off, or $, braces or a glob.
+GH_FIELD_KEY = re.compile(r"[^][{}$`*?]+(?:\[[^][{}$`*?]*\])*")
 REST_BLOCKED = ("/protection", "/rulesets")
 # gh's REST prefixes: https://<host>/api/v3/ on GHES, else https://api.<host>/.
 GHES_REST_PREFIX = "api/v3/"
@@ -274,10 +277,9 @@ def request_hosts(
 
 def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str | None:
     endpoint = api_path(call.endpoint)
-    # A built field name may be event, default_branch or a variable; a
-    # substitution at its start cuts the field off, leaving no name.
-    if call.method != "GET" and any(
-        not field.key or shell_builds(field.key) for field in call.fields
+    # A built field name may be event, default_branch or a variable.
+    if (call.method != "GET" or is_graphql(endpoint)) and not all(
+        GH_FIELD_KEY.fullmatch(field.key) for field in call.fields
     ):
         return "blocked an API write whose field name the shell builds: write the name out"
     if is_graphql(endpoint):
