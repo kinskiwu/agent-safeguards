@@ -779,6 +779,11 @@ UNKNOWN_PUSH_TARGETS = (
     'git push "$REMOTE" HEAD',
     "git push $FLAGS origin HEAD",
     "git push --$X origin HEAD",
+    "git --config-env=remote.origin.push=PV push origin",
+    "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:main;"
+    " git push origin",
+    "GIT_CONFIG_PARAMETERS=\"'remote.origin.push=HEAD:main'\" git push origin",
+    "git -c remote.origin.push=$REF push origin",
 )
 # git matches a short destination to the remote's refs/heads/main.
 SHORT_REF_PUSHES = ("git push origin HEAD:heads/main", "git push origin heads/main")
@@ -795,6 +800,8 @@ FEATURE_PUSHES = (
     "g=git; $g status",
     "git -c alias.st=status st",
     "git -c push.default=current push",
+    "git checkout README.md && git push origin HEAD",
+    "git checkout -- . && git push origin HEAD",
 )
 # git reads these forms as a push to main from a feature branch.
 GIT_FORM_PUSHES = (
@@ -810,6 +817,26 @@ GIT_FORM_PUSHES = (
     "git -c alias.p='push origin main' p",
     "git -c alias.p='!git push origin main' p",
     "git send-pack git@github.com:o/r.git main",
+    "git checkout -bmain && git push origin HEAD",
+    "git checkout --orphan=main && git push origin HEAD",
+    "git switch -cmain && git push origin HEAD",
+    "git -c alias.p='!git push origin' p main",
+    "git -c alias.p='!git push' p origin main",
+)
+# On main, a checkout that keeps main or may not run pushes main.
+MAIN_CHECKOUT_PUSHES = (
+    "git checkout README.md && git push origin HEAD",
+    "git checkout . && git push origin HEAD",
+    "git checkout HEAD~1 && git push origin HEAD",
+    "git -C ../other checkout -b agent/x && git push origin HEAD",
+    "git checkout -b agent/x || git push origin HEAD",
+    "git checkout -b agent/x | cat; git push origin HEAD",
+    "git checkout -b agent/x & git push origin HEAD",
+    "false && git checkout -b agent/x; git push origin HEAD",
+)
+UNREAD_ALIAS_REASON = (
+    "blocked a command the guard cannot read (a git alias that nests too deep or does not"
+    " parse): run a simpler form of it that the guard can check"
 )
 # Redirects add no words, so each of these reads as a push to main.
 REDIRECTED_MAIN_PUSHES = (
@@ -1641,4 +1668,15 @@ CASES = (
         for command in GIT_FORM_PUSHES
     ),
     bash("no-main-push", "git p", blocks=True, repo=Repo.PUSH_ALIAS, reason=MAIN_PUSH_REASON),
+    *(
+        bash("no-main-push", command, blocks=True, reason=MAIN_PUSH_REASON)
+        for command in MAIN_CHECKOUT_PUSHES
+    ),
+    bash(
+        "no-main-push",
+        "git -c alias.p='!f() { git push \"$@\"; }; f' p origin main",
+        blocks=True,
+        repo=Repo.FEATURE,
+        reason=UNREAD_ALIAS_REASON,
+    ),
 )
