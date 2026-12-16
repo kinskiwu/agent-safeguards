@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 import sys
 from fnmatch import fnmatchcase
 from itertools import chain, islice
@@ -50,10 +51,29 @@ ENVIRONMENT_DUMP_REASON = (
     "blocked an environment dump, which prints every variable and token:"
     " print one named variable you need instead"
 )
-# Commands that run the command after them, as `sudo env` does.
-DUMP_WRAPPERS = frozenset({"sudo", "doas", "exec", "nohup", "command", "builtin"})
+# Commands that run the command after them, as `sudo env` does: the
+# options that take the next word as their value, and how many plain
+# words come before the command (`timeout 5 env`).
+DUMP_WRAPPERS = {
+    "sudo": ({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t"}, 0),
+    "doas": ({"-u", "-C"}, 0),
+    "exec": ({"-a"}, 0),
+    "nohup": (set(), 0),
+    "nice": ({"-n"}, 0),
+    "timeout": ({"-s", "-k"}, 1),
+    "command": (set(), 0),
+    "builtin": (set(), 0),
+}
+# `command -v env` names a command without running it.
+LOOKUP_OPTIONS = frozenset({"-v", "-V"})
 # `dotenv run -- env` and similar runners take their command after `--`.
 RUN_SEPARATOR = "--"
+SECRET_RUNNERS = frozenset({"dotenv", "doppler", "op", "infisical", "chamber", "aws-vault"})
+ENV_VALUE_OPTIONS = frozenset({"-u", "--unset", "-C", "--chdir"})
+ENV_SPLIT_OPTIONS = frozenset({"-S", "--split-string"})
+USAGE_OPTIONS = frozenset({"--help", "--version"})
+# `declare -f` and `-F` list shell functions, not variables.
+FUNCTION_LISTING = re.compile(r"-\w*[fF]\w*")
 AT_FILE_MARK = "@"
 # Unquoted braces with a comma expand to one word per part.
 BRACE_GROUP = re.compile(r"\{([^{}]*,[^{}]*)\}")
@@ -117,22 +137,65 @@ def dumps_environment(argv: tuple[str, ...]) -> bool:
     rest = argv[run_at + 1 :]
     names = [word for word in rest if not word.startswith("-")]
     match shellscan.command_name(argv[run_at]):
+        case _ if USAGE_OPTIONS.intersection(rest):
+            return False
         case "env":
-            run = next((at for at, word in enumerate(rest) if is_env_command(word)), None)
-            return run is None or dumps_environment(rest[run:])
-        case "printenv" | "export" | "declare" | "typeset":
+            return env_dumps(rest)
+        case "printenv":
             return not names
+        case "export" | "declare" | "typeset":
+            return not names and not any(map(FUNCTION_LISTING.fullmatch, rest))
         case "set":
             return not rest
-        case name if name in DUMP_WRAPPERS or RUN_SEPARATOR in rest:
-            after = rest.index(RUN_SEPARATOR) + 1 if RUN_SEPARATOR in rest else 0
-            command = [word for word in rest[after:] if after or not word.startswith("-")]
-            return bool(command) and dumps_environment(tuple(command))
+        case "command" | "builtin" if LOOKUP_OPTIONS.intersection(rest):
+            return False
+        case "xargs":
+            run = shellscan.xargs_command_index(argv, run_at)
+            return run is not None and dumps_environment(argv[run:])
+        case name if name in DUMP_WRAPPERS:
+            return dumps_environment(wrapped_command(rest, *DUMP_WRAPPERS[name]))
+        case name if name in SECRET_RUNNERS and RUN_SEPARATOR in rest:
+            return dumps_environment(rest[rest.index(RUN_SEPARATOR) + 1 :])
     return False
 
 
-def is_env_command(word: str) -> bool:
-    return not word.startswith("-") and not shellscan.ASSIGNMENT.fullmatch(word)
+def env_dumps(args: tuple[str, ...]) -> bool:
+    """Return whether `env` with `args` prints the environment."""
+    at = 0
+    while at < len(args):
+        word = args[at]
+        if word in ENV_SPLIT_OPTIONS:
+            return at + 1 == len(args) or split_command_dumps(args[at + 1])
+        if word == RUN_SEPARATOR:
+            at += 1
+            break
+        if word in ENV_VALUE_OPTIONS:
+            at += 2
+        elif word.startswith("-") or shellscan.ASSIGNMENT.fullmatch(word):
+            at += 1
+        else:
+            break
+    return at >= len(args) or dumps_environment(args[at:])
+
+
+def split_command_dumps(command: str) -> bool:
+    try:
+        return dumps_environment(tuple(shlex.split(command)))
+    except ValueError:
+        return True
+
+
+def wrapped_command(
+    args: tuple[str, ...], value_options: set[str], plain_words: int
+) -> tuple[str, ...]:
+    """Return the command a wrapper such as `sudo -u root` runs."""
+    at = 0
+    while at < len(args) and args[at].startswith("-"):
+        if args[at] == RUN_SEPARATOR:
+            at += 1
+            break
+        at += 2 if args[at] in value_options else 1
+    return args[at + plain_words :]
 
 
 def expanded_names(candidate: str, roots: list[Path] | None) -> list[str]:
