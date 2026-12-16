@@ -58,22 +58,29 @@ Requirements:
 - Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it. The guards run on `python3.14` or `python3` from `PATH`; without one, every guard blocks and names an install command.
 - `uv` and Claude Code 2.1.295 or newer for `doctor`. Older versions do not block on a [guard timeout](docs/machine-safeguards.md#guard-timeouts).
 
-Work from a clone at the newest release tag. Replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag. Install the Claude Code plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`.
+Work from a clone at the newest release tag. Replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag. Do the steps for each harness you use.
+
+### Claude Code
+
+Install the plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`. For each additional folder, repeat the last two commands with its path.
 
 ```bash
 claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
 claude plugin install agent-safeguards@agent-safeguards --scope user
 python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 ```
 
-Then install the Codex safeguards once per machine and verify both harnesses. Add one `--config-dir` for each additional Claude Code config folder.
+`doctor` prints `doctor: recorded claude <version> as contract-tested` when everything passes.
+
+### Codex
+
+Install once per machine. Then run `/hooks` in Codex to review and trust the installed hooks.
 
 ```bash
 python3 harness/codex/install
-python3 harness/doctor --config-dir "$HOME/.claude"
+python3 harness/doctor --harness codex
 ```
-
-With only one harness, skip the other's installer and pass `--harness claude` or `--harness codex` to `doctor`. Run `/hooks` in Codex to review and trust the installed hooks.
 
 What the installers change, which tools each guard covers, how timeouts behave and how to update
 an installation are in [machine safeguards](docs/machine-safeguards.md).
