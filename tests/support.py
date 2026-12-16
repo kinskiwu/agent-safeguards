@@ -54,7 +54,9 @@ BRANCH_CONFIG: dict[Repo, dict[str, str]] = {
     Repo.MIRROR: {"remote.origin.mirror": "true"},
 }
 # Each state also holds these untracked files.
-UNTRACKED_FILES: dict[Repo, tuple[str, ...]] = {Repo.ENV_FILE: (".env", "notes.txt")}
+UNTRACKED_FILES: dict[Repo, tuple[str, ...]] = {
+    Repo.ENV_FILE: (".env", "notes.txt", "sub/.env.local")
+}
 # Each state also records these remotes' default branches.
 OTHER_REMOTE_DEFAULTS: dict[Repo, dict[str, str]] = {
     Repo.UPSTREAM_DEFAULT_MASTER: {"up": "master"},
@@ -154,5 +156,6 @@ def repo_with(git_repo: GitRepoFactory, state: Repo) -> GitRepo:
         repo.git("update-ref", f"refs/remotes/{remote}/{default}", "HEAD")
         repo.git("symbolic-ref", f"refs/remotes/{remote}/HEAD", f"refs/remotes/{remote}/{default}")
     for name in UNTRACKED_FILES.get(state, ()):
+        (repo.path / name).parent.mkdir(exist_ok=True)
         (repo.path / name).write_text("x\n")
     return repo
