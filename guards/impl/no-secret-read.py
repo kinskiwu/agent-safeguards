@@ -55,25 +55,33 @@ ENVIRONMENT_DUMP_REASON = (
 # options that take the next word as their value, and how many plain
 # words come before the command (`timeout 5 env`).
 DUMP_WRAPPERS = {
-    "sudo": ({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t"}, 0),
+    "sudo": (
+        {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t"}
+        | {"--user", "--group", "--host", "--prompt", "--chdir", "--chroot", "--role", "--type"}
+        | {"--other-user", "--close-from", "--command-timeout"},
+        0,
+    ),
     "doas": ({"-u", "-C"}, 0),
     "exec": ({"-a"}, 0),
     "nohup": (set(), 0),
-    "nice": ({"-n"}, 0),
-    "timeout": ({"-s", "-k"}, 1),
+    "nice": ({"-n", "--adjustment"}, 0),
+    "timeout": ({"-s", "-k", "--signal", "--kill-after"}, 1),
     "command": (set(), 0),
     "builtin": (set(), 0),
 }
 # `command -v env` names a command without running it.
 LOOKUP_OPTIONS = frozenset({"-v", "-V"})
-# `dotenv run -- env` and similar runners take their command after `--`.
+# `dotenv run -- env`, `kubectl exec pod -- env` and many more runners
+# take their command after `--`; these commands take paths there.
 RUN_SEPARATOR = "--"
-SECRET_RUNNERS = frozenset({"dotenv", "doppler", "op", "infisical", "chamber", "aws-vault"})
+PATH_SEPARATOR_COMMANDS = frozenset(
+    {"git", "pytest", "ls", "cat", "rm", "cp", "mv", "grep", "rg", "touch", "mkdir", "diff"}
+)
 ENV_VALUE_OPTIONS = frozenset({"-u", "--unset", "-C", "--chdir"})
 ENV_SPLIT_OPTIONS = frozenset({"-S", "--split-string"})
 USAGE_OPTIONS = frozenset({"--help", "--version"})
-# `declare -f` and `-F` list shell functions, not variables.
-FUNCTION_LISTING = re.compile(r"-\w*[fF]\w*")
+# `declare -f` lists shell functions; zsh reads `-F` as float variables.
+FUNCTION_LISTING = "-f"
 AT_FILE_MARK = "@"
 # Unquoted braces with a comma expand to one word per part.
 BRACE_GROUP = re.compile(r"\{([^{}]*,[^{}]*)\}")
@@ -137,14 +145,14 @@ def dumps_environment(argv: tuple[str, ...]) -> bool:
     rest = argv[run_at + 1 :]
     names = [word for word in rest if not word.startswith("-")]
     match shellscan.command_name(argv[run_at]):
-        case _ if USAGE_OPTIONS.intersection(rest):
+        case _ if USAGE_OPTIONS.intersection(rest[:1]):
             return False
         case "env":
             return env_dumps(rest)
         case "printenv":
             return not names
         case "export" | "declare" | "typeset":
-            return not names and not any(map(FUNCTION_LISTING.fullmatch, rest))
+            return not names and rest != (FUNCTION_LISTING,)
         case "set":
             return not rest
         case "command" | "builtin" if LOOKUP_OPTIONS.intersection(rest):
@@ -154,7 +162,7 @@ def dumps_environment(argv: tuple[str, ...]) -> bool:
             return run is not None and dumps_environment(argv[run:])
         case name if name in DUMP_WRAPPERS:
             return dumps_environment(wrapped_command(rest, *DUMP_WRAPPERS[name]))
-        case name if name in SECRET_RUNNERS and RUN_SEPARATOR in rest:
+        case name if name not in PATH_SEPARATOR_COMMANDS and RUN_SEPARATOR in rest:
             return dumps_environment(rest[rest.index(RUN_SEPARATOR) + 1 :])
     return False
 
