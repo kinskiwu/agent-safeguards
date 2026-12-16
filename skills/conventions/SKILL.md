@@ -31,7 +31,7 @@ Module design is in `codebase-design`, test writing in `tdd`, agent docs in `wri
 
 ## PR flow
 
-1. Write the body to a file and check it: `python3 <kit>/checks/pr-evidence/check --body-file <file>`. `<kit>` is two folders above this skill's resolved folder, or `.` in the kit itself. Run it again before every `gh pr edit --body-file`.
+1. Write the body to a file and check it: `python3 <kit>/checks/pr-evidence/check --body-file <file>`. `<kit>` is two folders above this skill's resolved folder, or `.` in the kit itself. Fix the body until the check passes, and check it again before every `gh pr edit --body-file`.
 2. Open the PR as a draft: `gh pr create --draft --assignee @me --body-file <file>`, no labels. Keep yourself as the only assignee.
 3. Wait for CI. If it fails, fix and push until it passes.
 4. Self-review at the depth set by the riskiest change in the PR. A round is a review in a fresh context given the PR and its issue, never the author's reasoning: `/code-review <PR URL>` in Claude Code, or a new Codex session.
