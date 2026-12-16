@@ -48,6 +48,7 @@ A pre-exec hook cannot close these. Each was reproduced against the guards.
 | Recursive searches | `grep -r password .`, `rg -uu token` | A search reads files no name in the command matches. | Secrets outside the repo |
 | Credentials printed by a tool | `gh auth token`, `aws configure get`, `echo $TOKEN` | No file name marks them. | Short-lived tokens |
 | External git subcommands | `git push-to-main` | git runs a program named `git-push-to-main` that the guard cannot read. | Branch protection |
+| A cd to a folder the shell builds | `cd "$HOME/.config" && cat gcloud/credentials.db` | The guard does not know the folder, and blocking every relative name after it would stop most scripts. | Secrets outside the repo |
 | Shell aliases from the user's rc | an alias `tf` for `terraform` | The guard reads one command, not the shell's startup files. | Read-only cloud identity |
 
 ## Out of scope
