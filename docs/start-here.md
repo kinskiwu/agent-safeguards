@@ -14,6 +14,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 6. [Promotion](promotion.md): when agents may work unattended.
 7. [README: Install the machine safeguards](../README.md#install-the-machine-safeguards): the per-machine guards and `doctor`.
    [Machine safeguards](machine-safeguards.md) covers what the installers change and what each guard sees.
+   [Threat model](threat-model.md) says what the guards defend against and where they stop.
 8. [`gh` cheatsheet](gh-cheatsheet.md): the `gh` commands that set up a repo and run the PR flow.
 
 ### Maintaining the kit
