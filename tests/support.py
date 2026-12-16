@@ -35,6 +35,7 @@ TRACKS_OWN_NAME = {**TRACKS_MAIN, f"branch.{FEATURE_BRANCH}.merge": f"refs/heads
 # Each state checks out FEATURE_BRANCH and sets this git config.
 BRANCH_CONFIG: dict[Repo, dict[str, str]] = {
     Repo.FEATURE: {},
+    Repo.SCRIPTS: {},
     Repo.PUSH_ALIAS: {"alias.p": "push origin main"},
     Repo.UPSTREAM_IS_MAIN: {"push.default": "upstream", **TRACKS_MAIN},
     Repo.TRACKING_IS_MAIN: {"push.default": "tracking", **TRACKS_MAIN},
@@ -176,3 +177,5 @@ def write_file(path: Path, content: str | bytes) -> None:
         path.write_bytes(content)
     else:
         path.write_text(content)
+    if path.suffix == ".sh":
+        path.chmod(0o755)
