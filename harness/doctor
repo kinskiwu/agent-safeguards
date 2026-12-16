@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,10 @@ TESTS = ("guards/tests", "harness/tests/test_parity.py")
 CLAUDE_MINIMUM = (2, 1, 295)
 
 
+def run_fix(*words: object) -> str:
+    return f"; run: {shlex.join(map(str, words))}"
+
+
 def loaded(path: Path, parse: Callable[[str], object], kind: str) -> dict[str, Any] | str:
     try:
         data = parse(path.read_text()) if path.exists() else {}
@@ -42,12 +47,25 @@ def claude_problems(config_dir: Path) -> Iterator[str]:
         return
 
     if settings.get("enabledPlugins", {}).get(PLUGIN) is not True:
-        yield f"{settings_file}: does not enable {PLUGIN}"
+        select = f"CLAUDE_CONFIG_DIR={config_dir}"
+        install = run_fix("env", select, "claude", "plugin", "install", PLUGIN, "--scope", "user")
+        yield f"{settings_file}: does not enable {PLUGIN}{install}"
     if settings.get("env", {}).get("DISABLE_AUTOUPDATER") != "1":
-        yield f'{settings_file}: env.DISABLE_AUTOUPDATER is not "1"'
+        installer = run_fix(
+            "python3", KIT_DIR / "harness/claude/install", "--config-dir", config_dir
+        )
+        yield f'{settings_file}: env.DISABLE_AUTOUPDATER is not "1"{installer}'
 
 
 def codex_problems(codex_home: Path, agents_home: Path) -> Iterator[str]:
+    installer = run_fix(
+        "python3",
+        KIT_DIR / "harness/codex/install",
+        "--codex-home",
+        codex_home,
+        "--agents-home",
+        agents_home,
+    )
     hooks = codex_home / "hooks.json"
     rendered = wiring.merge_hooks({}, *wiring.codex_entries(KIT_DIR))
     installed = loaded(hooks, json.loads, "JSON")
@@ -55,22 +73,21 @@ def codex_problems(codex_home: Path, agents_home: Path) -> Iterator[str]:
         yield installed
     elif removed := wiring.dropped_guards(installed, rendered):
         yield (
-            f"{hooks}: entries for guards this kit no longer has: {', '.join(removed)};"
-            " rerun harness/codex/install"
+            f"{hooks}: entries for guards this kit no longer has: {', '.join(removed)}{installer}"
         )
     elif kit_hooks(installed) != kit_hooks(rendered):
-        yield f"{hooks}: the kit's entries differ from the Codex installer's"
+        yield f"{hooks}: the kit's entries differ from the Codex installer's{installer}"
 
     config = codex_home / "config.toml"
     settings = loaded(config, tomllib.loads, "TOML")
     if isinstance(settings, str):
         yield settings
     elif settings.get("check_for_update_on_startup") is not False:
-        yield f"{config}: check_for_update_on_startup is not false"
+        yield f"{config}: check_for_update_on_startup is not false{installer}"
 
     unlinked = skills.unlinked(KIT_DIR, agents_home / "skills")
     if unlinked:
-        yield f"{agents_home / 'skills'}: kit skills not linked: {', '.join(unlinked)}"
+        yield f"{agents_home / 'skills'}: kit skills not linked: {', '.join(unlinked)}{installer}"
 
 
 def kit_hooks(config: Mapping[str, Any]) -> list[str]:
@@ -86,7 +103,7 @@ def kit_hooks(config: Mapping[str, Any]) -> list[str]:
 def test_problems(environ: Mapping[str, str]) -> Iterator[str]:
     uv = shutil.which("uv", path=environ.get("PATH"))
     if uv is None:
-        yield "uv is not on PATH, so the tests did not run"
+        yield "uv is not on PATH, so the tests did not run; install uv, then rerun doctor"
         return
 
     command = [uv, "run", "--locked", "pytest", "-q", *TESTS]
