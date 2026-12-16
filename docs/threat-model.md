@@ -55,7 +55,6 @@ A pre-exec hook cannot close these. Each was reproduced against the guards.
 
 These are not limits of the method. The guards do not cover them today.
 
-- Repository settings and secret writes through `gh`, other than branch protection and the default branch.
 - `pulumi`, `cdk`, `kubectl`, `helm`, `ansible`, CloudFormation and workflow dispatch.
 - A plain `gh pr merge`.
 
