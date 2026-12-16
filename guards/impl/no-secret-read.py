@@ -83,7 +83,7 @@ def expanded_names(
     candidate: str, glob_root: Path | None, rules: NoSecretReadDefaults
 ) -> list[str]:
     """Return `candidate` and the names the shell or a tool reads."""
-    # curl and gh read the file named after `@`, as in `-d@.env`.
+    # curl and gh read the file named after `@`, as in `-d@./.env`.
     names = (
         [candidate, candidate.rpartition(AT_FILE_MARK)[2]]
         if AT_FILE_MARK in candidate
