@@ -46,6 +46,28 @@ SHELLS = frozenset({"bash", "sh", "zsh"})
 EVAL_PREFIXES = frozenset({"builtin", "command"})
 # Commands that run the command a later word names.
 WRAPPERS = frozenset({"env", "exec", "nice", "nohup", "sudo", "timeout", "xargs"})
+# Commands that run the command after them, as `sudo env` does: the
+# options that take the next word as their value, and how many plain
+# words come before the command (`timeout 5 env`).
+RUNNERS: dict[str, tuple[frozenset[str], int]] = {
+    "sudo": (
+        frozenset({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t"})
+        | {"--user", "--group", "--host", "--prompt", "--chdir", "--chroot", "--role", "--type"}
+        | {"--other-user", "--close-from", "--command-timeout"},
+        0,
+    ),
+    "doas": (frozenset({"-u", "-C", "-a"}), 0),
+    "env": (frozenset({"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}), 0),
+    "exec": (frozenset({"-a"}), 0),
+    "nohup": (frozenset(), 0),
+    "nice": (frozenset({"-n", "--adjustment"}), 0),
+    "timeout": (frozenset({"-s", "-k", "--signal", "--kill-after"}), 1),
+    "gtimeout": (frozenset({"-s", "-k", "--signal", "--kill-after"}), 1),
+    "stdbuf": (frozenset({"-i", "-o", "-e", "--input", "--output", "--error"}), 0),
+    "setsid": (frozenset(), 0),
+    "command": (frozenset(), 0),
+    "builtin": (frozenset(), 0),
+}
 SCRIPT_BUILTINS = frozenset({"eval", "trap"})
 # Commands that may read their input as a script, and every command
 # whose script a substitution may write.
@@ -777,21 +799,36 @@ def xargs_command_index(argv: tuple[str, ...], run_at: int | None) -> int | None
     for index, arg in args:
         if arg == "--":
             return next(args, (None,))[0]
-        if xargs_value_follows(arg):
+        if value_follows(arg, XARGS_OPTIONS_WITH_VALUE, XARGS_ATTACHED_VALUE):
             next(args, None)
         elif not arg.startswith("-"):
             return index
     return None
 
 
-def xargs_value_follows(arg: str) -> bool:
+def wrapped_command(runner: str, args: tuple[str, ...]) -> tuple[str, ...]:
+    """Return the command a runner runs: `ls` for `sudo -u root ls`."""
+    options_with_value, plain_words = RUNNERS[runner]
+    at = 0
+    while at < len(args) and (args[at].startswith("-") or ASSIGNMENT.fullmatch(args[at])):
+        if args[at] == "--":
+            at += 1
+            break
+        at += 2 if value_follows(args[at], options_with_value) else 1
+    return args[at + plain_words :]
+
+
+def value_follows(
+    arg: str, options_with_value: frozenset[str], attached_only: frozenset[str] = frozenset()
+) -> bool:
+    """Return whether the word after option `arg` is its value."""
     if arg.startswith("--") or not arg.startswith("-"):
-        return arg in XARGS_OPTIONS_WITH_VALUE
+        return arg in options_with_value
 
     for end, letter in enumerate(arg[1:], start=2):
-        if letter in XARGS_ATTACHED_VALUE:
+        if letter in attached_only:
             return False
-        if f"-{letter}" in XARGS_OPTIONS_WITH_VALUE:
+        if f"-{letter}" in options_with_value:
             return end == len(arg)
     return False
 

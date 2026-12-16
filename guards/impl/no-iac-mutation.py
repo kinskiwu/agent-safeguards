@@ -19,8 +19,6 @@ MANAGER_RUN = "exec"
 # A command word the shell builds may be any tool; judge as terraform.
 BUILT_TOOL = "terraform"
 BUILT_MARKERS = ("$", "`")
-# `sudo $TF apply` runs the word after these and their options.
-COMMAND_RUNNERS = frozenset({"sudo", "doas", "env", "nohup", "exec", "command", "nice"})
 # xargs puts its input where this string is; without one it appends.
 DEFAULT_REPLACE = "{"
 REPLACE_OPTIONS = ("-I", "-J", "-i", "--replace")
@@ -92,15 +90,14 @@ def invocation(argv: tuple[str, ...], start: int, run_at: int | None) -> Invocat
 
 
 def runs_word(argv: tuple[str, ...], run_at: int | None) -> int | None:
-    """Return the index of the command word, past `sudo` or `env`."""
-    if run_at is None or shellscan.command_name(argv[run_at]) not in COMMAND_RUNNERS:
-        return run_at
-    after = run_at + 1
-    while after < len(argv) and (
-        argv[after].startswith("-") or shellscan.ASSIGNMENT.fullmatch(argv[after])
-    ):
-        after += 1
-    return after
+    """Return the index of the command word, past any runners."""
+    at = run_at
+    while at is not None and at < len(argv):
+        runner = shellscan.command_name(argv[at])
+        if runner not in shellscan.RUNNERS:
+            break
+        at = len(argv) - len(shellscan.wrapped_command(runner, argv[at + 1 :]))
+    return at
 
 
 def replace_string(xargs_options: tuple[str, ...]) -> str:
