@@ -59,21 +59,28 @@ PUSH_CONFIG_SECTIONS = ("remote.", "push.", "branch.")
 # An included file can set any key.
 INCLUDE_SECTIONS = ("include.", "includeif.")
 # A `git config` write to these keys changes what a later push reads.
-# Written in the line, these let a later git call run any command.
-COMMAND_SECTIONS = (f"{ALIAS_SECTION}.", *INCLUDE_SECTIONS)
-PUSH_READ_SECTIONS = (*PUSH_CONFIG_SECTIONS, *COMMAND_SECTIONS)
+# Config sections a push reads. Written in the line, alias and include
+# sections let a later git call run any command.
+PUSH_SECTIONS = frozenset({"remote", "push", "branch"})
+COMMAND_SECTIONS = frozenset({"alias", "include", "includeif"})
 UNREAD_CONFIG = "a git alias, include or unreadable key written in a line with another git call"
+UNREAD_ALIAS_CONFIG = "a git alias that writes push config"
 CONFIG_READ_SUBCOMMANDS = frozenset({"get", "list"})
 CONFIG_WRITE_SUBCOMMANDS = frozenset({"set", "unset", "rename-section", "remove-section"})
 CONFIG_SUBCOMMANDS = CONFIG_READ_SUBCOMMANDS | CONFIG_WRITE_SUBCOMMANDS | {"edit"}
-# git accepts any unambiguous prefix of these.
-CONFIG_READ_OPTIONS = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list")
-CONFIG_WRITE_OPTIONS = ("--add", "--replace-all", "--unset", "--unset-all", "--remove-section")
-CONFIG_RENAME = "--rename-section"
-CONFIG_EDIT = "--edit"
-CONFIG_OPTIONS_WITH_VALUE = frozenset(
-    {"-f", "--file", "--blob", "--type", "--default", "--comment", "--value"}
+# The exact options whose calls the guard reads word by word. Any other,
+# such as an abbreviation or an attached value, may move the key.
+CONFIG_READ_OPTIONS = frozenset(
+    {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"}
 )
+CONFIG_WRITE_OPTIONS = frozenset({"--add", "--replace-all", "--unset", "--unset-all"})
+CONFIG_PLAIN_OPTIONS = frozenset(
+    {"--global", "--local", "--system", "--worktree", "--includes", "--no-includes"}
+    | {"--show-origin", "--show-scope", "--name-only", "--null", "-z"}
+)
+CONFIG_EDIT = "--edit"
+# -f takes the rest of its word, or the next word, as its value.
+CONFIG_SHORT_WITH_VALUE = "f"
 GLOB_MARKS = frozenset("*?[")
 MAX_ENV_CONFIG = 100
 MCP_BLOCKED_MARKERS = ("branch_protection", "ruleset")
@@ -198,7 +205,9 @@ def decide(hook: HookInput, repo: Path) -> str | None:
     written = [config_writes(found, repo) for found in commands]
     git_call_count = sum(1 for found in commands for _ in shellscan.git_calls(found))
     if git_call_count > 1 and any(
-        not key or key.lower().startswith(COMMAND_SECTIONS) for keys in written for key in keys
+        not key or key.lower().partition(".")[0] in COMMAND_SECTIONS
+        for keys in written
+        for key in keys
     ):
         raise shellscan.UnreadableCommandError(UNREAD_CONFIG)
     config_set = [
@@ -242,68 +251,60 @@ def config_writes(
             continue
         subcommand = Subcommand(call.start, call.at, call.name)
         for found in alias_commands(command, subcommand, repo, depth):
-            written += config_writes(found, repo, depth - 1)
+            if config_writes(found, repo, depth - 1):
+                raise shellscan.UnreadableCommandError(UNREAD_ALIAS_CONFIG)
     return written
 
 
 def written_keys(args: tuple[str, ...]) -> list[str]:
     """Return push-read keys that `git config <args>` writes."""
-    options, words = split_options(args, CONFIG_OPTIONS_WITH_VALUE)
+    options = [arg for arg in args if arg.startswith("-")]
+    if any(map(config_edits, options)):
+        return [""]
+    if not set(options) <= CONFIG_READ_OPTIONS | CONFIG_WRITE_OPTIONS | CONFIG_PLAIN_OPTIONS:
+        return [unread_or_key(arg) for arg in args if reads_push(arg)]
+
+    words = [arg for arg in args if not arg.startswith("-")]
     subcommand = words[0] if words[:1] and words[0] in CONFIG_SUBCOMMANDS else None
     names = words[1:] if subcommand else words
-    long_names = [option.partition("=")[0] for option in options if option.startswith("--")]
-    short_letters = "".join(option[1:] for option in options if not option.startswith("--"))
-    if (
-        subcommand == "edit"
-        or "e" in short_letters
-        or any(long_option(name, [CONFIG_EDIT]) for name in long_names)
-    ):
+    if subcommand == "edit":
         return [""]
-
-    renames = subcommand == "rename-section" or any(
-        long_option(name, [CONFIG_RENAME]) for name in long_names
-    )
+    writes = subcommand in CONFIG_WRITE_SUBCOMMANDS or CONFIG_WRITE_OPTIONS.intersection(options)
+    # `git config <key>` with one word reads the key.
     reads = (
         subcommand in CONFIG_READ_SUBCOMMANDS
-        or "l" in short_letters
-        or any(long_option(name, CONFIG_READ_OPTIONS) for name in long_names)
+        or CONFIG_READ_OPTIONS.intersection(options)
+        or (subcommand is None and len(names) == 1)
     )
-    # `git config <key>` with one word reads the key.
-    writes = (
-        renames
-        or subcommand in CONFIG_WRITE_SUBCOMMANDS
-        or any(long_option(name, CONFIG_WRITE_OPTIONS) for name in long_names)
-        or (not reads and len(names) > 1)
-    )
-    if not writes:
+    if reads and not writes:
         return []
 
-    keys = names[:2] if renames else names[:1]
-    return [
-        "" if unreadable_key(key) else key
-        for key in keys
-        if unreadable_key(key) or key.lower().startswith(PUSH_READ_SECTIONS)
-    ]
+    keys = names[:2] if subcommand == "rename-section" else names[:1]
+    return [unread_or_key(key) for key in keys if reads_push(key)]
+
+
+def config_edits(option: str) -> bool:
+    if option.startswith("--"):
+        return long_option(option.partition("=")[0], [CONFIG_EDIT])
+    for letter in option[1:]:
+        if letter in CONFIG_SHORT_WITH_VALUE:
+            return False
+        if letter == "e":
+            return True
+    return False
+
+
+def reads_push(key: str) -> bool:
+    section = key.lower().partition(".")[0]
+    return unreadable_key(key) or section in PUSH_SECTIONS | COMMAND_SECTIONS
+
+
+def unread_or_key(key: str) -> str:
+    return "" if unreadable_key(key) else key
 
 
 def unreadable_key(key: str) -> bool:
     return shell_builds(key) or bool(GLOB_MARKS.intersection(key))
-
-
-def split_options(
-    args: tuple[str, ...], options_with_value: frozenset[str]
-) -> tuple[list[str], list[str]]:
-    """Return the options and other words in `args`, past values."""
-    options, words = [], []
-    remaining = iter(args)
-    for arg in remaining:
-        if arg in options_with_value:
-            next(remaining, None)
-        elif arg.startswith("-"):
-            options.append(arg)
-        else:
-            words.append(arg)
-    return options, words
 
 
 def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> str | None:
