@@ -398,6 +398,12 @@ OWNER_MERGE_STEPS = (
     'gh api repos/o/r/pulls/5/reviews -f "$FIELD"',
     "gh api repos/o/r/pulls/5/reviews -f `echo event`=APPROVE",
     "gh api repos/o/r/pulls/5/reviews -F {event,body}=APPROVE",
+    "gh api repos/o/r/pulls/5/reviews -f {event=APPROVE,-fbody=x}",
+    "gh api repos/o/r/pulls/5/reviews --raw-field={event=APPROVE,-fbody=x}",
+    "touch event=APPROVE; gh api repos/o/r/pulls/5/reviews -f eve?t=APPROVE",
+    "gh api repos/o/r/pulls/5/reviews -f 'event'*",
+    "gh api repos/o/r/pulls/5/reviews -f [e]vent=APPROVE",
+    "gh api repos/o/r/pulls/5/reviews -f ev[e]nt=APPROVE",
     "V=e; gh api graphql -f query='mutation($e: PullRequestReviewEvent!) {"
     " addPullRequestReview(input:{event: $e}) {clientMutationId} }' -f e=COMMENT -f $V=APPROVE",
 )
@@ -1211,6 +1217,15 @@ BUILT_IN_CASES = (
     bash("no-main-push", "gh api -X PATCH repos/o/r -f default_branch=dev", blocks=True),
     bash("no-main-push", "K=default_branch; gh api -X PATCH repos/o/r -f $K=dev", blocks=True),
     bash("no-main-push", "gh api -X GET search/issues -f $K=x", blocks=False),
+    bash("no-main-push", "gh api -X PATCH repos/o/r -f {default_branch=dev,-fx=y}", blocks=True),
+    bash(
+        "no-main-push",
+        "gh api graphql -X GET -f query='mutation($e: PullRequestReviewEvent!) {"
+        " addPullRequestReview(input:{event: $e}) {clientMutationId} }'"
+        " -f e=COMMENT -f $V=APPROVE",
+        blocks=True,
+    ),
+    bash("no-main-push", "gh api repos/o/r/issues/5/labels -f 'labels[]=bug'", blocks=False),
     bash("no-main-push", "gh repo edit --default-branch dev", blocks=True),
     bash("no-main-push", "gh repo edit --default-branch=dev", blocks=True),
     bash(
