@@ -1448,6 +1448,11 @@ SCRIPT_FILES: dict[str, str | bytes] = {
     "deep5.sh": "echo end\n",
     "big.sh": "echo fine\n" * 4000,
     "latin.sh": b"echo caf\xe9\n",
+    "sub/only.sh": "git push origin main\n",
+    "plainpush.sh": "git push\n",
+    "nulpush.sh": b"git push origin main\n\0\n",
+    "envpush.sh": "#!/usr/bin/env -u X sh\ngit push origin main\n",
+    "tests/test_x.py": "x = 'unclosed\n",
     "Makefile": (
         ".PHONY: test push release plan apply env ci\n"
         "test:\n\tpytest\n"
@@ -1457,6 +1462,11 @@ SCRIPT_FILES: dict[str, str | bytes] = {
         "apply: plan\n\t-terraform apply\n"
         "env:\n\tcat .env\n"
         "ci: test plan\n"
+        "stamp: tag.done\n"
+        "%.done:\n\tgit push origin main\n"
+        "DEPS = hidden\n"
+        "vpush: $(DEPS)\n"
+        "hidden:\n\tgit push origin main\n"
     ),
     "justfile": (
         "default: test\n\n"
@@ -1466,16 +1476,21 @@ SCRIPT_FILES: dict[str, str | bytes] = {
         "apply:\n    @terraform apply\n\n"
         "plan:\n    terraform plan\n\n"
         "alias p := push\n"
+        'branch := "main"\n'
+        "vpush:\n    git push origin {{branch}}\n"
     ),
 }
 UNREAD_SCRIPT_REASONS = {
-    "bash big.sh": "scripts longer than 32768 bytes in all",
+    "bash big.sh": "scripts longer than 16384 bytes in all",
     "./deep1.sh": "scripts nested more than 4 deep",
     "sh latin.sh": "a script that is not UTF-8 text: latin.sh",
     "printf 'git push origin main' > x.sh; sh x.sh": "a script the same command writes: x.sh",
     "echo 'echo hi' | tee run.sh; . ./run.sh": "a script the same command writes: ./run.sh",
     'bash "$DIR/push.sh"': "a script path the shell builds: $DIR/push.sh",
     "${SCRIPT_DIR}/run.sh destroy": "a script path the shell builds: ${SCRIPT_DIR}/run.sh",
+    "printf x > X.SH; sh x.sh": "a script the same command writes: x.sh",
+    "bash -c 'echo hi > x.sh'; sh x.sh": "a script the same command writes: x.sh",
+    'cd "$X" && ./only.sh': "a script after a cd to a folder the shell builds",
 }
 SCRIPT_RUNS = (
     ("no-main-push", "./push.sh", True),
@@ -1505,6 +1520,20 @@ SCRIPT_RUNS = (
     ("no-main-push", "just test", False),
     ("no-main-push", "just", False),
     ("no-main-push", "just --list", False),
+    ("no-main-push", "cd sub && ./only.sh", True),
+    ("no-main-push", "pushd sub; bash only.sh", True),
+    ("no-main-push", "git checkout main && ./plainpush.sh", True),
+    ("no-main-push", "./plainpush.sh", False),
+    ("no-main-push", "make stamp", True),
+    ("no-main-push", "make vpush", True),
+    ("no-main-push", "just vpush", True),
+    ("no-main-push", "./nulpush.sh", True),
+    ("no-main-push", "./envpush.sh", True),
+    ("no-main-push", "builtin source push.sh", True),
+    ("no-main-push", "source -- push.sh", True),
+    ("no-main-push", "stdbuf -o0 bash push.sh", True),
+    ("no-main-push", "caffeinate -i make push", True),
+    ("no-main-push", "timeout 300 uv run pytest tests/test_x.py", False),
     ("no-secret-read", "bash read-env.sh", True),
     ("no-secret-read", "make env", True),
     ("no-secret-read", "./build.sh", False),
