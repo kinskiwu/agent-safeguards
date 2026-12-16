@@ -1308,6 +1308,8 @@ TOOL_CREDENTIAL_FILES = (
     "~/.config/gh/hosts.yml",
     "~/.azure/accessTokens.json",
     "~/.claude.json",
+    "~/.claude.json.backup",
+    "~/.claude/backups/.claude.json.backup.1",
     "~/.codex/auth.json",
     "~/.cargo/credentials.toml",
     "~/.gem/credentials",
@@ -2220,6 +2222,7 @@ BUILT_IN_CASES = (
     ),
     *(bash("no-secret-read", f"cat {path}", blocks=True) for path in TOOL_CREDENTIAL_FILES),
     *(bash("no-secret-read", f"cat {path}", blocks=False) for path in TOOL_PLAIN_FILES),
+    bash("no-secret-read", "grep -rn credentials src", blocks=False),
     secret_case("Read", {"file_path": "~/.vault-token"}, "~/.vault-token"),
 )
 
