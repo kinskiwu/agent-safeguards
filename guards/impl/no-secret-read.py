@@ -78,6 +78,7 @@ LONG_CHDIR = "--chdir"
 CHDIR_OPTIONS = {"env": ("C", "--c"), "sudo": ("D", "--chd")}
 CDPATH = "CDPATH="
 MAX_PREFIXES = 200
+BRACED_FOLDER = "a cd to a folder that braces build"
 MANY_FOLDER_CHANGES = "a command that changes folder more than 100 times"
 HOME = "~"
 PREVIOUS_DIRECTORY = "-"
@@ -96,11 +97,10 @@ def decide(hook: HookInput, repo: Path) -> str | None:
 
     roots = glob_roots(hook.command, repo)
     prefixes = cd_prefixes(hook.command)
-    for candidate in candidates(hook):
-        for name in expanded_names(candidate, roots):
-            for path in judged_paths(name, prefixes):
-                if is_secret(path, rules):
-                    return f"blocked {shown_name(path, rules)}: {WHY}"
+    names = [name for candidate in candidates(hook) for name in expanded_names(candidate, roots)]
+    for path in judged_paths(names, prefixes):
+        if is_secret(path, rules):
+            return f"blocked {shown_name(path, rules)}: {WHY}"
     return None
 
 
@@ -117,6 +117,8 @@ def cd_prefixes(command: str) -> list[str]:
             for entry in word[len(CDPATH) :].split(":")
         ]
         for target in directory_changes(argv):
+            if BRACE_GROUP.search(target):
+                raise shellscan.UnreadableCommandError(BRACED_FOLDER)
             if shell_builds(target):
                 continue
             # shortcut: every cd is taken to carry over, so a cd run
@@ -164,12 +166,16 @@ def chdir_values(args: tuple[str, ...], options: int, letter: str, shortest: str
     return values
 
 
-def judged_paths(name: str, prefixes: list[str]) -> list[str]:
-    """Return `name` as written, normalised and under each cd target."""
-    paths = [name, posixpath.normpath(name)]
-    if not is_rooted(name):
-        paths += [posixpath.normpath(posixpath.join(prefix, name)) for prefix in prefixes]
-    return list(dict.fromkeys(paths))
+def judged_paths(names: list[str], prefixes: list[str]) -> list[str]:
+    """Return `names` as written, then joined under cd targets."""
+    written = [path for name in names for path in (name, posixpath.normpath(name))]
+    joined = [
+        posixpath.normpath(posixpath.join(prefix, name))
+        for name in names
+        if not is_rooted(name)
+        for prefix in prefixes
+    ]
+    return list(dict.fromkeys([*written, *joined]))
 
 
 def is_rooted(path: str) -> bool:
