@@ -1203,6 +1203,9 @@ SECRET_FOLDER_NEIGHBOURS = (
     "; ".join(["cd d"] * 40 + [f"ls f{n}" for n in range(30)]),
 )
 TAG_WRITE_REASON = "blocked a tag or release write: the owner tags and releases"
+FOLLOW_TAGS_REASON = (
+    "blocked a push under push.followTags, which pushes tags: add --no-follow-tags"
+)
 CREATE_REF = (
     'gh api graphql -f query=\'mutation {{ createRef(input: {{repositoryId: "R",'
     ' name: {name}, oid: "a"}}) {{ clientMutationId }} }}\'{fields}'
@@ -2184,6 +2187,13 @@ BUILT_IN_CASES = (
     *(bash("no-main-push", command, blocks=False, repo=repo) for command, repo in TAG_READS),
     bash(
         "no-main-push", "git push --tags", blocks=True, repo=Repo.FEATURE, reason=TAG_WRITE_REASON
+    ),
+    bash(
+        "no-main-push",
+        "git -c push.followTags=true push origin agent/fix",
+        blocks=True,
+        repo=Repo.FEATURE,
+        reason=FOLLOW_TAGS_REASON,
     ),
 )
 
