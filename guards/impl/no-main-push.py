@@ -116,6 +116,9 @@ HIDDEN_TAG_CONFIG_REASON = (
     "blocked a push under git config the guard cannot read, which may push tags:"
     " add --no-follow-tags"
 )
+FOLLOW_TAGS_REASON = (
+    "blocked a push under push.followTags, which pushes tags: add --no-follow-tags"
+)
 RELEASE_READS = frozenset({"list", "ls", "view", "download", "verify", "verify-asset"})
 TAG_WRITING_COMMANDS = frozenset({"tag", "update-ref"})
 DELETE_OPTION = ("--delete",)
@@ -1053,8 +1056,10 @@ def one_push_reason(
             return f"blocked a push that can reach the default branch {default}: open a PR instead"
 
     refspecs = [*words[1:], *config.get(f"remote.{remote}.push", ())]
-    if line.created_tag or pushes_tags(args, refspecs, config, target_repo):
+    if line.created_tag or pushes_tags(args, refspecs, target_repo):
         return TAG_WRITE_REASON
+    if follows_tags(config) and NO_FOLLOW_TAGS not in args:
+        return FOLLOW_TAGS_REASON
     if may_rewrite_remote_tag(args, refspecs, remote, target_repo):
         return REMOTE_TAG_REASON
     if hides_destination(command, at, words, args):
@@ -1068,15 +1073,14 @@ def one_push_reason(
     return None if NO_FOLLOW_TAGS in args else HIDDEN_TAG_CONFIG_REASON
 
 
-def pushes_tags(
-    args: Iterable[str], refspecs: Iterable[str], config: Mapping[str, list[str]], repo: Path
-) -> bool:
+def pushes_tags(args: Iterable[str], refspecs: Iterable[str], repo: Path) -> bool:
     if any(long_option(arg, TAG_PUSH_OPTIONS) for arg in args):
         return True
-    if any(refspec == TAG_KEYWORD or names_tag(refspec, repo) for refspec in refspecs):
-        return True
-    follows = config.get(FOLLOW_TAGS_KEY, ["false"])[-1].lower() not in FALSE_VALUES
-    return follows and NO_FOLLOW_TAGS not in args
+    return any(refspec == TAG_KEYWORD or names_tag(refspec, repo) for refspec in refspecs)
+
+
+def follows_tags(config: Mapping[str, list[str]]) -> bool:
+    return config.get(FOLLOW_TAGS_KEY, ["false"])[-1].lower() not in FALSE_VALUES
 
 
 def may_rewrite_remote_tag(
