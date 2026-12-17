@@ -1445,7 +1445,27 @@ SCRIPT_FILES: dict[str, str | bytes] = {
     "deep3.sh": "./deep4.sh\n",
     "deep4.sh": "./deep5.sh\n",
     "deep5.sh": "echo end\n",
-    "big.sh": "echo fine\n" * 4000,
+    "big.sh": "echo fine\n" * 7000,
+    "long.sh": "echo fine\n" * 3000,
+    ".venv/pyvenv.cfg": "home = /usr/bin\n",
+    ".venv/bin/activate": (
+        '# This file must be used with "source bin/activate" *from bash*\n'
+        "# you cannot run it directly\n"
+        'if [ -n "${ZSH_VERSION:+x}" ] ; then\n'
+        '    SCRIPT_PATH="${(%):-%x}"\n'
+        "fi\n"
+        "deactivate () {\n"
+        "    # reset old environment variables\n"
+        "    # ! [ -z ${VAR+_} ] returns true if VAR is declared at all\n"
+        '    if ! [ -z "${_OLD_VIRTUAL_PATH:+_}" ] ; then\n'
+        '        PATH="$_OLD_VIRTUAL_PATH"\n'
+        "    fi\n"
+        "}\n"
+        "# we made sure of the source'dness of this script\n"
+        "VIRTUAL_ENV='/x/.venv'\n"
+    ),
+    "tools/bin/activate": "git push origin main\n",
+    "depinc/Makefile": "-include $(DEPS)\nbuild:\n\techo hi\n",
     "latin.sh": b"echo caf\xe9\n",
     "sub/only.sh": "git push origin main\n",
     "ansi.sh": "echo $'a\\nb'\n",
@@ -1457,7 +1477,7 @@ SCRIPT_FILES: dict[str, str | bytes] = {
     "inc4/Makefile": "Makefile: FORCE\n\tgit push origin main\nFORCE:\nbuild:\n\techo hi\n",
     "wd3/justfile": '[working-directory: """sub"""]\nwd:\n    ./only.sh\n',
     "inc/Makefile": "include gen.mk\nbuild:\n\techo hi\ngen.mk:\n\tgit push origin main\n",
-    "big/Makefile": "".join(f"{goal}:\n\techo {goal * 2900}\n" for goal in "abcde"),
+    "big/Makefile": "".join(f"{goal}:\n\techo {goal * 11000}\n" for goal in "abcde"),
     "only.sh": "echo clean\n",
     "np.cmd": "git push origin main\n",
     "late-nul.sh": b"git push origin main" + b" " * 100 + b"\0\n",
@@ -1509,13 +1529,14 @@ SCRIPT_FILES: dict[str, str | bytes] = {
     ),
 }
 UNREAD_SCRIPT_REASONS = {
-    "bash big.sh": "scripts longer than 16384 bytes in all",
+    "bash big.sh": "scripts longer than 65536 bytes in all",
+    "make -C depinc build": "a make include the guard cannot name: $(DEPS); name the include",
     "./ansi.sh": "$'...' quoting with backslash escapes in ./ansi.sh",
     "make -C mkpwd deploy": "a script path the shell builds: ${MAKE_VALUE}/push.sh",
     "cd wd3 && just wd": "a script after a cd to a folder the shell builds",
     'HOME=/tmp; bash "$HOME/push.sh"': "a script path the shell builds: $HOME/push.sh",
     "make -C big a b c d e; make -C big e d c b a; make -C big c a e b d": (
-        "script text longer than 32768 bytes to judge"
+        "script text longer than 131072 bytes to judge"
     ),
     "./deep1.sh": "scripts nested more than 4 deep",
     "sh latin.sh": "a script that is not UTF-8 text: latin.sh",
@@ -1594,6 +1615,9 @@ SCRIPT_RUNS = (
     ("no-main-push", "make -C inc build", True),
     ("no-main-push", "just --choose --chooser 'echo push'", True),
     ("no-main-push", "coproc ./push.sh", True),
+    ("no-main-push", "bash long.sh", False),
+    ("no-main-push", "source .venv/bin/activate", False),
+    ("no-main-push", "source tools/bin/activate", True),
     ("no-main-push", "./chmodder.sh && ./np.cmd", True),
     ("no-main-push", "make -C inc2 build", True),
     ("no-main-push", "make -C inc3 build", True),
