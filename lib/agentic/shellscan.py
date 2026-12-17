@@ -144,9 +144,10 @@ SCRIPT_RUNNERS = SHELLS | SCRIPT_BUILTINS
 SCRIPT_BREAKS = CODE_BREAKS | {"{", "}"}
 # A substitution or parameter in double quotes that holds no quote,
 # escape, comment or nesting, so bash reads it as the flat text does.
+# A `(` in `${` opens nothing, as in zsh's `${(%):-%x}`.
 PLAIN_EXPANSION = re.compile(
     r"""\$\((?:[^'"`\\$()#<]|<(?!<)|\$[\w@*#?!$-])*\)"""
-    r"""|\$\{(?:[^'"`\\$(){}]|\$[\w@*#?!$-])*\}"""
+    r"""|\$\{(?:[^'"`\\${}]|\$[\w@*#?!$-])*\}"""
 )
 
 
