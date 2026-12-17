@@ -244,6 +244,12 @@ def test_tokens_expose_paths_inside_options_and_refs() -> None:
             ["clone", "push"],
             id="argument-ending-in-git",
         ),
+        pytest.param(
+            'echo "${(%):-%x}" # it\'s\ngit push origin main',
+            [("echo", "${(%):-%x}"), ("git", "push", "origin", "main")],
+            ["push"],
+            id="zsh-flags-then-comment",
+        ),
     ],
 )
 def test_commands_and_git_subcommands(
