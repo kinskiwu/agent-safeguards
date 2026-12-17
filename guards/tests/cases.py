@@ -1382,11 +1382,26 @@ SETTINGS_WRITES = (
     GRAPHQL_REPO_MUTATION.format(name="archiveRepository"),
     GRAPHQL_REPO_MUTATION.format(name="unarchiveRepository"),
     GRAPHQL_REPO_MUTATION.format(name="updateRepositoryWebCommitSignoffSetting"),
+    "gh api repos/o/r/hooks -f name=web -f config[url]=x",
+    "gh api -X DELETE repos/o/r/keys/1",
+    "gh api repos/o/r/pages -f build_type=workflow",
+    "gh api repos/o/r/autolinks -f key_prefix=X- -f url_template=x",
+    "gh api -X PUT repos/o/r/actions/permissions -F enabled=false",
+    "gh repo deploy-key add key.pub",
+    "gh repo deploy-key delete 1",
+)
+BUILT_PATH_REASON = (
+    "blocked an API write to a repo or path the shell builds:"
+    " write it out literally, or use gh issue comment / gh pr comment"
+)
+# A built repo or path segment may name any setting.
+BUILT_REPO_PATHS = (
     "gh api -X PATCH repos/$R -f a=b",
     "R=o/r; gh api -X DELETE repos/$R",
     "gh api -X DELETE repos/o/$(echo r)",
     "gh api -X DELETE repos/o/r/$P",
     "gh api -X PUT repositories/$ID/collaborators/bob",
+    "gh api repos/o/r/issues/$N/comments -f body=x",
 )
 # Reading settings, secrets' names and variables stays allowed.
 SETTINGS_READS = (
@@ -1408,6 +1423,10 @@ SETTINGS_READS = (
     "gh api repos/o/r/issues -f title=$T",
     "gh api -X PUT repos/o/r/contents/docs/secrets/a.md -f branch=agent/fix -f content=eA==",
     "gh api -X DELETE repos/o/r/git/refs/heads/transfer",
+    "gh api repos/o/pages/issues -f title=x",
+    "gh api repos/o/keys/issues -f title=x",
+    "gh repo deploy-key list",
+    "gh repo deploy-key ls",
     'gh api graphql -f query=\'{ repository(owner: "o", name: "r") { name } }\'',
 )
 
@@ -2321,6 +2340,10 @@ BUILT_IN_CASES = (
     *(bash("no-main-push", command, blocks=True) for command in SETTINGS_WRITES),
     *(bash("no-main-push", command, blocks=False) for command in SETTINGS_READS),
     bash("no-main-push", "gh secret set FOO", blocks=True, reason=SETTINGS_WRITE_REASON),
+    *(
+        bash("no-main-push", command, blocks=True, reason=BUILT_PATH_REASON)
+        for command in BUILT_REPO_PATHS
+    ),
     bash(
         "no-main-push",
         "gh repo edit --default-branch dev",
