@@ -151,11 +151,19 @@ GH_SETTING_READS = {
     "variable": frozenset({"list", "ls", "get"}),
 }
 GH_REPO_SETTING_WRITES = frozenset({"delete", "archive", "unarchive", "edit", "rename"})
+DEPLOY_KEY_READS = frozenset({"list", "ls"})
+BUILT_PATH_REASON = (
+    "blocked an API write to a repo or path the shell builds:"
+    " write it out literally, or use gh issue comment / gh pr comment"
+)
 # Path segments whose writes change access, secrets or the owner.
 REPO_PATH_ROOTS = frozenset({"repos", "repositories"})
 SETTINGS_SEGMENTS = frozenset(
     {"collaborators", "invitations", "secrets", "variables", "transfer", "topics", "environments"}
 )
+# Matched only right below the repo, which may itself be named pages.
+REPO_SETTINGS_SEGMENTS = frozenset({"hooks", "keys", "pages", "autolinks"})
+ACTIONS_PERMISSIONS = ["actions", "permissions"]
 # A team's access to a repo: orgs/{o}/teams/{t}/repos/{o}/{r}.
 TEAM_REPO_SEGMENTS = frozenset({"teams", "repos"})
 GRAPHQL_ENDPOINT = "graphql"  # gh moves fields into variables for this exact path
@@ -449,6 +457,8 @@ def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path)
             return "blocked a default-branch change: the owner sets it"
         case ["repo", subcommand] if subcommand in GH_REPO_SETTING_WRITES:
             return SETTINGS_WRITE_REASON
+        case ["repo", "deploy-key"] if not DEPLOY_KEY_READS.issuperset(words[2:3]):
+            return SETTINGS_WRITE_REASON
         case ["api", *_]:
             call = parse_api(args[args.index("api") + 1 :])
             return api_reason(call, request_hosts(call, argv[:at], assigned), repo)
@@ -510,6 +520,8 @@ def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str |
         call.reads_input and is_repo_root(path)
     ):
         return "blocked a possible default-branch change: the owner sets it"
+    if builds_repo_path(path):
+        return BUILT_PATH_REASON
     if writes_settings(path):
         return SETTINGS_WRITE_REASON
     if writes_default_branch(path, call, repo, reaches_origin_host(endpoint, hosts, repo)):
@@ -595,22 +607,37 @@ def is_repo_root(path: str) -> bool:
     return False
 
 
-def writes_settings(path: str) -> bool:
+def settings_parts(path: str) -> list[str]:
     parts = path.split("/")
     # Past a repo's contents or git segment, a path names a file or ref.
     match parts:
         case ["repos", _, _, "contents" | "git", *_]:
-            parts = parts[:3]
+            return parts[:3]
         case ["repositories", _, "contents" | "git", *_]:
-            parts = parts[:2]
+            return parts[:2]
+    return parts
+
+
+def builds_repo_path(path: str) -> bool:
+    """Return whether the shell builds a repo or path segment."""
+    parts = settings_parts(path)
+    return parts[0] in REPO_PATH_ROOTS and any(map(shell_builds, parts))
+
+
+def writes_settings(path: str) -> bool:
+    parts = settings_parts(path)
     segments = set(parts)
-    # A repo or path segment the shell builds may name any setting.
-    built = parts[0] in REPO_PATH_ROOTS and any(map(shell_builds, parts))
+    match parts:
+        case ["repos", _, _, *below] | ["repositories", _, *below]:
+            pass
+        case _:
+            below = []
     return (
-        built
-        or is_repo_root(path)
+        is_repo_root(path)
         or bool(SETTINGS_SEGMENTS & segments)
         or segments >= TEAM_REPO_SEGMENTS
+        or bool(REPO_SETTINGS_SEGMENTS.intersection(below[:1]))
+        or below[:2] == ACTIONS_PERMISSIONS
     )
 
 

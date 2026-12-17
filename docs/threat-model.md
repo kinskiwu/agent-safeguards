@@ -57,6 +57,7 @@ These are not limits of the method. The guards do not cover them today.
 
 - `pulumi`, `cdk`, `kubectl`, `helm`, `ansible`, CloudFormation and workflow dispatch.
 - A plain `gh pr merge`.
+- Repository settings and secret writes through MCP tools, organization settings under `orgs/` other than secrets and variables, and workflow dispatch.
 
 ## Reporting a miss or a false block
 
