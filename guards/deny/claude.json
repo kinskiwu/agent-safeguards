@@ -27,7 +27,6 @@
   "Read(//**/.vault-token)",
   "Read(//**/.claude.json*)",
   "Read(//**/auth.json)",
-  "Read(//**/credentials.toml)",
   "Read(//**/.s3cfg)",
   "Read(//**/.boto)",
   "Read(//**/.databrickscfg)",
@@ -50,8 +49,10 @@
   "Read(//**/.azure/**)",
   "Read(//**/.config/gh)",
   "Read(//**/.config/gh/**)",
-  "Read(//**/.gem)",
-  "Read(//**/.gem/**)",
-  "Read(//**/.heroku)",
-  "Read(//**/.heroku/**)"
+  "Read(//**/.gem/credentials)",
+  "Read(//**/.gem/credentials/**)",
+  "Read(//**/.heroku/credentials)",
+  "Read(//**/.heroku/credentials/**)",
+  "Read(//**/.cargo/credentials.toml)",
+  "Read(//**/.cargo/credentials.toml/**)"
 ]
