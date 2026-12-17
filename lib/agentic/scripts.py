@@ -14,7 +14,7 @@ from agentic.shellscan import UnreadableCommandError
 
 # Each guard reads about 30 microseconds a byte, and judges the text
 # twice, so this keeps a call inside the 10-second hook timeout.
-MAX_BYTES = 16 * 1024
+MAX_BYTES = 64 * 1024
 # A Makefile read once may be judged for many goals.
 MAX_JUDGED_BYTES = 2 * MAX_BYTES
 MAX_DEPTH = 4
@@ -354,6 +354,8 @@ class ScriptReader:
         executable = any_text or self.mode_changed
         for folder in folders.known:
             path = folder / Path(word).expanduser()
+            if is_venv_activate(path):
+                continue
             text = self.read(
                 path, word, depth, any_text=any_text, executable=executable, once=True
             )
@@ -519,7 +521,7 @@ class ScriptReader:
 
     def make_include(self, name: str, folder: Path, depth: int) -> str:
         if BUILT & set(name) or "(" in name:
-            raise UnreadableCommandError(f"{BUILT_INCLUDE}: {name}")
+            raise UnreadableCommandError(f"{BUILT_INCLUDE}: {name}; name the include")
         return self.read(folder / name, name, depth + 1) or ""
 
     def justfile_recipes(
@@ -867,6 +869,16 @@ def builds(target: str, name: str) -> bool:
     # shortcut: a built target such as `$(BIN):` is taken not to remake
     # a makefile; match it too if one is found hiding a command so.
     return False
+
+
+def is_venv_activate(path: Path) -> bool:
+    # shortcut: a virtualenv's activate script is trusted unread, since
+    # the reader refuses the one uv writes; read it if one hides a push.
+    return (
+        path.name.split(".")[0] == "activate"
+        and path.parent.name == "bin"
+        and (path.parent.parent / "pyvenv.cfg").is_file()
+    )
 
 
 def is_goal(target: str) -> bool:
