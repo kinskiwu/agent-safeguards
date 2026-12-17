@@ -6,6 +6,32 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 
 ## Unreleased
 
+## 0.16.0 - 2026-12-16
+
+### Added
+
+- `guards/learn-case` runs a guard on a command and adds a regression case to `guards/tests/cases.py`, so a guard miss or false block stays fixed.
+- `pr-evidence --body-file` checks a PR body before it is posted.
+- `private-data-scan` runs in `just check` and as a pre-commit hook.
+- `docs/threat-model.md` states what the guards promise, their accepted limits and what they leave out of scope.
+
+### Changed
+
+- `no-main-push` blocks more actions that `AGENTS.md` already forbids agents: PR approval and arming auto-merge; tag pushes and release writes; and repository-settings, collaborator, secret and variable writes. It covers `git`, `gh`, REST, GraphQL and MCP. An agent that did any of these now stops at the guard.
+- The bash guards read the shell scripts and the make and just recipes a command runs, and judge their text. A script they cannot read blocks, as do scripts over 64 KiB in all and a script path the shell builds, such as `"$DIR/run.sh"`. `docs/machine-safeguards.md` lists the limits.
+- `no-secret-read` blocks environment dumps that name no variable. It and the Claude deny rules name more credential files as secrets: git's and Chef's credential stores, and the token files of Vault, gh, Azure, Claude, Codex, Cargo, RubyGems, Composer, S3, Boto, Databricks, Docker and Heroku.
+- `harness/doctor` ends each problem with its fix command, and the session-start drift warning prints the exact update commands.
+- The README keeps to the quickstart, with install steps for each harness.
+
+### Fixed
+
+- `no-main-push` reads a push whose destination the shell builds, `heads/main`, `-c` and `GIT_CONFIG_*` settings, git aliases, and earlier checkouts and config writes in the same command. An API write whose field name the shell builds blocks.
+- `no-secret-read` judges secret names that globs, brace expansions, interpreter strings, `@` names, `cd` and `..` reach.
+- `no-iac-mutation` judges IaC commands built by variables, substitutions, `xargs`, aliases, version managers, container images, and runners with options such as `sudo -u x` or `timeout 600`.
+- `no-secret-read` lets a jq filter such as `.environments[]` pass.
+- `private-data-scan` no longer flags a dot-led domain such as `x@.env`.
+- `learn-case` escapes non-ASCII text in the case it writes.
+
 ## 0.15.0 - 2026-12-13
 
 ### Changed

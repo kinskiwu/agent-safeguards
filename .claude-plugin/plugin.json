@@ -1,6 +1,6 @@
 {
   "name": "agent-safeguards",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Safeguards for AI coding agents: checks and guards that judge what agents produce, and skills that guide how they write code, tests and PRs.",
   "author": {
     "name": "Kinski Wu"
