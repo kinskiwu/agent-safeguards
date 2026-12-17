@@ -1326,6 +1326,8 @@ TOOL_PLAIN_FILES = (
     "inventory/hosts.yml",
     "~/.codex/config.toml",
     "~/.cargo/config.toml",
+    "~/.gem/ruby/3.2.0/gems/rake-13.0/lib/rake.rb",
+    "tests/fixtures/credentials.toml",
 )
 
 BUILT_IN_CASES = (
@@ -2222,8 +2224,11 @@ BUILT_IN_CASES = (
     ),
     *(bash("no-secret-read", f"cat {path}", blocks=True) for path in TOOL_CREDENTIAL_FILES),
     *(bash("no-secret-read", f"cat {path}", blocks=False) for path in TOOL_PLAIN_FILES),
-    bash("no-secret-read", "grep -rn credentials src", blocks=False),
+    bash("no-secret-read", "ls ~/.gem", blocks=False),
     bash("no-secret-read", "grep -rn token auth.json", blocks=True),
+    # A file named in a grep pattern blocks too: a disclosed over-block.
+    bash("no-secret-read", "grep auth.json README.md", blocks=True),
+    Case("no-secret-read", "Grep", {"pattern": "token", "glob": "auth.json"}, True),
     *(Case("no-secret-read", "Read", {"file_path": path}, True) for path in TOOL_CREDENTIAL_FILES),
     *(
         Case("no-secret-read", "Grep", {"pattern": "token", "path": path}, True)
