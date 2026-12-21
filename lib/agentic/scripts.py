@@ -157,8 +157,7 @@ class Folders(NamedTuple):
     """Where a relative path in a command may point."""
 
     known: tuple[Path, ...]
-    # Too many cds, or a folder a recipe or a variable sets, leave any
-    # relative path unknown.
+    # Past MAX_FOLDERS cds, a relative path is unknown.
     unknown: bool = False
 
 
