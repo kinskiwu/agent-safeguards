@@ -58,7 +58,11 @@ def dropped_entries(harness: str) -> str | None:
 def ci_pin(project: Path) -> str | None:
     # Matches `uses: OWNER/agent-safeguards@<sha> # <tag>`.
     for workflow in sorted((project / WORKFLOWS).glob("*.y*ml")):
-        for line in workflow.read_text().splitlines():
+        try:
+            lines = workflow.read_text().splitlines()
+        except OSError, UnicodeDecodeError:
+            continue
+        for line in lines:
             _, uses, value = line.partition("uses:")
             action, _, comment = value.partition("#")
             repo = action.strip().strip("'\"").partition("@")[0]
@@ -102,7 +106,8 @@ def main() -> int:
     try:
         skew = pin_skew(project)
     except Exception as error:
-        print(f"agent-safeguards: the pin check failed: {type(error).__name__}: {error}")
+        # The message can hold a file name the repository chose.
+        print(f"agent-safeguards: the pin check failed: {type(error).__name__}")
     else:
         if skew:
             print(f"agent-safeguards: {skew}")
