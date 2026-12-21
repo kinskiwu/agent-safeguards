@@ -289,7 +289,8 @@ def write_outcome(
     out: TextIO, check: Check, outcome: Outcome, seconds: float, line_cap: int
 ) -> None:
     if not outcome.problems:
-        report.write(out, check.name, "PASS", seconds, "", report.PASSED)
+        detail = "" if check.is_repo_command else passing_detail(check.name, outcome.output)
+        report.write(out, check.name, "PASS", seconds, detail, report.PASSED)
         return
 
     report.write(out, check.name, "FAIL", seconds, "; ".join(outcome.problems), report.FAILED)
@@ -299,6 +300,15 @@ def write_outcome(
 
     if len(lines) > line_cap:
         out.write(f"  | ... {len(lines) - line_cap} more lines\n")
+
+
+def passing_detail(name: str, output: str) -> str:
+    # agentic.report ends a kit check's output with this line.
+    last_line = output.rstrip("\n").rpartition("\n")[2]
+    words = last_line.split(" ", 3)  # <name> PASS <seconds> <detail>
+    if len(words) == 4 and words[:2] == [name, "PASS"]:
+        return words[3]
+    return ""
 
 
 if __name__ == "__main__":
