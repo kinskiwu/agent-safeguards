@@ -1,6 +1,6 @@
 ---
 name: conventions
-description: Rules for issues, PRs, commits, code style, comments, docs, Python, tests, shell and CI. Use before writing or reviewing code, tests, docs, workflows, commits, issues or PRs.
+description: Rules for flawed requests, library reuse, issues, PRs, commits, code style, comments, docs, Python, tests, shell and CI. Use before acting on a change request, and before writing or reviewing code, tests, docs, workflows, commits, issues or PRs.
 ---
 
 # Conventions
@@ -19,6 +19,17 @@ Module design is in `codebase-design`, test writing in `tdd`, agent docs in `wri
 - When cases differ only in their values, drive them from data: a table, a dict or a config entry.
 - Name each fixed value once, as a module constant. Values that vary by run or environment, such as paths, URLs, limits and ids, come in through arguments, config or the environment.
 - Give each kind of object its own block, separated by one blank line: apps, app groups, zones and policies are four blocks of constants, variables or resources, not one run of lines. Formatters do not split groups this way, so review checks it.
+- Reuse before you build. Check in order: the project's own code, the standard library, a maintained library already installed, then a new reputable one, meaning a release in the last 12 months, active maintainers, no open security advisory and a compatible license. Hand-roll only where that saves a dependency for a few lines or the repo forbids one, and say in one line what you checked.
+
+## Flawed requests
+
+Before acting on a request, check its premise against the code. When the code contradicts it, the premise is false, or an existing rule or helper already covers it:
+
+- cite the evidence: the file and line, or a command and its output;
+- name the trade-off of doing it anyway;
+- propose an alternative, and act on the original request only once the requester confirms it.
+
+Act on a sound request without arguing it.
 
 ## Issues, PRs, commits
 
@@ -34,10 +45,7 @@ Module design is in `codebase-design`, test writing in `tdd`, agent docs in `wri
 1. Write the body to a file and check it: `python3 <kit>/checks/pr-evidence/check --body-file <file>`. `<kit>` is two folders above this skill's resolved folder, or `.` in the kit itself. Fix the body until the check passes, and check it again before every `gh pr edit --body-file`.
 2. Open the PR as a draft: `gh pr create --draft --assignee @me --body-file <file>`, no labels.
 3. Wait for CI. If it fails, fix and push until it passes.
-4. Self-review at the depth set by the riskiest change in the PR. A round is a review in a fresh context given the PR and its issue, never the author's reasoning: `/code-review <PR URL>` in Claude Code, or a new Codex session.
-   - Security controls, guards, agent hooks, CI gate code and CI workflows: two rounds.
-   - Other code, agent instructions such as skills and `AGENTS.md`, templates: one round.
-   - Docs, version bumps, changelog entries, gate-only config: no agent review; go to step 7.
+4. Run `python3 <kit>/checks/review-depth/check` and self-review in at least the rounds it prints; raise the depth for a risky change, never lower it. It gives two rounds for guards, checks, hooks, harness adapters, `lib/`, CI code and workflows; none for `docs/**/*.md`, `README.md` and `CHANGELOG.md`; and one for anything else, gate-only config included. With none, go to step 7. A round is a review in a fresh context given the PR and its issue, never the author's reasoning: `/code-review <PR URL>` in Claude Code, or a new Codex session.
 5. Decide each finding: fix it in this PR if it falls within the PR's change, open an issue if it is valid but outside, or reject it. After any fix, pass CI again.
 6. In a two-round PR, if anything was fixed, review only the fix commits, once. Fix or list what that second round raises; there is no third round.
 7. Post one PR comment covering every round: each finding with its outcome (fixed with its commit, issue opened, or rejected with the reason), "No findings", or "No agent review: <class>". Keep it minimal: one bold count line across all rounds, such as **Review: 3 findings, 2 fixed.**, or the "No findings" or "No agent review" line alone; then one line per finding: the defect in a few words and its outcome, `Fixed`, the issue number, or `Rejected` with a reason of a few words. No explanation of the logic; the diff and commits hold it.

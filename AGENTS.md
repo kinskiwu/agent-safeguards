@@ -27,7 +27,6 @@ These add to `conventions` in this repo:
 
 - Python is 3.14, in the PEP 8 style that the ruff rules in `pyproject.toml` set; the pre-commit hook fixes it and CI checks it. Anything a consuming repo runs uses only the standard library; dev tools run through `uv run --locked`.
 - Import test helpers from `tests/support.py`. Keep `just test` under 60 seconds, and mark `timing` a test whose result depends on wall-clock time, which then runs serially.
-- For review depth, `checks/`, `ci/` and harness adapters count as CI gate code.
 - Pin tools in `.tool-versions` and `uv.lock`, and pin mise to its newest release at least 14 days old.
 - The kit is public only so the owner's public repos can pin it, and it keeps working with the owner's private repos. Only the owner contributes: no outside issues, PRs or collaborators, and forks are fine. Put no employer or personal content in the public tree or history.
 - Build for the owner's own projects, not general reuse: no core and add-on splits, adopter docs or settings for every rule. Add no contributor-facing docs, `SECURITY.md` or issue templates unless asked.
