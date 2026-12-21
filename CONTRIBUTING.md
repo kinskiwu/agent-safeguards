@@ -35,9 +35,9 @@ Put a check or guard change in a pull request of its own. The kit's check code i
 
 ## Skill evals
 
-Each skill the kit wrote has a suite in `evals/<skill>/evals.json` and a committed result in `evals/<skill>/result.json`. `skills-lint` fails when the result is missing, when its hash no longer matches the skill folder and suite, when the skill does not beat the no-skill baseline on Claude Code or on Codex, or when the result records a provider error or a delta its arms' pass rates do not give. It also fails a symlink in the skill folder or suite, because the hash reads files only. Vendored skills, the ones with an `UPSTREAM` file, are exempt. CI only compares hashes, so it needs no secret.
+Each skill the kit wrote has a suite in `evals/<skill>/evals.json` and a committed result in `evals/<skill>/result.json`. `skills-lint` fails when the skill does not beat the no-skill baseline on Claude Code or on Codex, or when the result records a provider error or a delta its arms' pass rates do not give. It also fails a symlink in the skill folder or suite, because the hash reads files only. A missing result, or one whose hash no longer matches the skill folder and suite, only warns. `skills-lint --release` fails it. Vendored skills, the ones with an `UPSTREAM` file, are exempt. CI only compares hashes, so it needs no secret.
 
-Run the evals on your own machine whenever a change touches `skills/<skill>/` or `evals/<skill>/`, and commit the new result in the same pull request:
+A skill pull request needs no eval run. Before a release, run the evals on your own machine for each skill `skills-lint --release` names:
 
 ```bash
 uv run --locked python evals/run.py <skill> [<skill> ...]
@@ -48,6 +48,8 @@ The runner needs Node 22.22 or newer, a Claude Code login and a Codex login (`co
 If a skill does not beat its baseline on a harness, report the result to the owner. Do not tune the skill or its suite just to make it pass.
 
 ## Release
+
+Before the release pull request, run `python3 checks/skills-lint/check --release`. For each missing or stale result it names, run the evals and commit the new results in their own pull request.
 
 A release is one gate-only pull request and then the owner's tag. `CHANGELOG.md`, `VERSION`, `pyproject.toml`, `uv.lock` and `.claude-plugin/plugin.json` are protected paths, and the release pull request changes only them:
 
