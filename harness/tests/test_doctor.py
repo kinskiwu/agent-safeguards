@@ -535,7 +535,14 @@ SECRET_URL = f"https://me:not-a-secret@github.com/{REPO}.git"
                 "https://github.com:443",
                 "https://*.com",
                 "github.com",
+                "https://",
+                "/o/r.git",
             )
+        ),
+        pytest.param(
+            f'[remote "origin"]\n\tpushurl = http://me:not-a-secret@github.com/{REPO}.git\n',
+            f"origin pushes to http://github.com/{REPO}.git, which skips the App",
+            id="password-in-http-push-url",
         ),
         pytest.param(
             f'[remote "origin"]\n\tpushurl = {HTTPS_ORIGIN}\n'
