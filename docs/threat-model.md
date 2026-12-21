@@ -28,6 +28,7 @@ Each guard is a hook that reads a tool call's text before it runs. It exits 0 to
 - **Branch protection or a ruleset** on the default branch stops pushes on the server. The guard stops the mistake earlier and explains it.
 - **A read-only cloud identity** for agents stops infrastructure changes.
 - **Secrets kept outside the working directory** stop secret reads that no name matches.
+- **The owner's approval of each merge.** `no-main-push` allows a plain `gh pr merge` and blocks `--admin` and `--auto`. An agent merges a PR only after the owner approves it, in chat or at the permission prompt. A ruleset that requires an approval stops a merge without one.
 
 ## Rules the guards keep
 
@@ -57,7 +58,6 @@ A pre-exec hook cannot close these. Each was reproduced against the guards.
 These are not limits of the method. The guards do not cover them today.
 
 - `pulumi`, `cdk`, `kubectl`, `helm`, `ansible`, CloudFormation and workflow dispatch.
-- A plain `gh pr merge`.
 - Repository settings and secret writes through MCP tools, and organization settings under `orgs/` other than secrets and variables.
 
 ## Reporting a miss or a false block
