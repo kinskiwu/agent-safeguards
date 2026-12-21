@@ -1,6 +1,6 @@
 ---
 name: retro
-description: "Conduct a retrospective on a coding session."
+description: "Conduct a retrospective on the current session and recent sessions."
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,12 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 
 1. Call the Skill tool with `writing-for-agents` for the writing style guide.
 
-2. Run `python3 <kit>/harness/mine-sessions --since <first day of the period>` and read its summary instead of raw session logs: guard blocks by reason, skill loads and CI failures in the repos `~/.config/agent-safeguards/learn.toml` allows. `<kit>` is two folders above this skill's resolved folder. With no allowlist it collects nothing; say so and ask the user to add the repo. Open one session's log only for the turns behind a count you cite. Leave learn-case candidates for guard blocks to the owner.
+2. Gather evidence from the current session, which is in your context, and from the session miner's counts across recent sessions:
+   - Check that `~/.config/agent-safeguards/learn.toml` exists and its `include` list names this repo's folder. If not, the miner prints zeros; say so, ask the user to add the repo, and use the current session alone.
+   - Run `python3 <kit>/harness/mine-sessions --since <date>`, where `<date>` is the first day of the period the user names, or seven days ago. `<kit>` is two folders above this skill's resolved folder.
+   - Read its summary instead of raw session logs: guard blocks by reason, skill loads and CI failures. Skill loads and CI failures count Claude Code sessions only.
+   - Open another session's log only for the turns behind a count you cite; the `Records:` file it prints gives each event's session.
+   - Leave learn-case candidates for guard blocks to the owner.
 
 3. Look for candidates for improvement in these categories.
 

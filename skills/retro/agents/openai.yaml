@@ -1,5 +1,5 @@
 interface:
   display_name: "Retro"
-  short_description: "Conduct a retrospective on a coding session."
+  short_description: "Conduct a retrospective on the current session and recent sessions."
 policy:
   allow_implicit_invocation: false
