@@ -12,7 +12,7 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 
 1. Call the Skill tool with `writing-for-agents` for the writing style guide.
 
-2. Read the primary sources for the session the user specifies. This may mean searching through session logs on this machine. If the user doesn't specify a session, default to the current one.
+2. Run `python3 <kit>/harness/mine-sessions --since <first day of the period>` and read its summary instead of raw session logs: guard blocks by reason, skill loads and CI failures in the repos `~/.config/agent-safeguards/learn.toml` allows. `<kit>` is two folders above this skill's resolved folder. With no allowlist it collects nothing; say so and ask the user to add the repo. Open one session's log only for the turns behind a count you cite. Leave learn-case candidates for guard blocks to the owner.
 
 3. Look for candidates for improvement in these categories.
 

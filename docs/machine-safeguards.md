@@ -118,6 +118,8 @@ harness/mine-sessions --since 2026-12-01 --candidates
 
 The first prints blocks by guard and reason code, and each guard's unjudged share: blocks the guard could not read or crashed on. The second also prints a `guards/learn-case ... --allows` command for each unjudged block. Records go to `~/.local/state/agent-safeguards/` with mode 0600, never into a repo.
 
+The `retro` skill runs it and reads this summary instead of raw session logs.
+
 Rewrite each candidate in a generic form before running it, with no private project, person, host or path, because `cases.py` is public.
 
 ## Guard timeouts
