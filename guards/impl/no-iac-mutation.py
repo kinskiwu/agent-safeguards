@@ -1,6 +1,5 @@
 """Block tofu, terraform and terragrunt commands that change state."""
 
-import shlex
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -24,10 +23,8 @@ DEFAULT_REPLACE = "{"
 REPLACE_OPTIONS = ("-I", "-J", "-i", "--replace")
 # An image such as hashicorp/terraform:light runs the tool it names.
 IMAGE_TAG = ":"
-ALIAS_BUILTIN = "alias"
 UNREAD_SUBCOMMAND = "an IaC subcommand hidden by $, braces or a backtick"
 UNREAD_XARGS = "an IaC tool run by xargs, which adds words to it"
-UNREAD_ALIAS = "an alias that does not parse"
 # Terraform and OpenTofu insert these variables' words into the command.
 CLI_ARGS_VARIABLE = "TF_CLI_ARGS"
 WHY = "agents prepare IaC changes as plans; the owner applies them"
@@ -44,10 +41,7 @@ class Invocation(NamedTuple):
 def decide(hook: HookInput, repo: Path) -> str | None:
     rules = defaults.load().no_iac_mutation
 
-    aliases: dict[str, tuple[str, ...]] = {}
-    for written in shellscan.shell_commands(hook.command):
-        argv = with_alias(written, aliases)
-        aliases.update(defined_aliases(argv))
+    for argv in shellscan.shell_commands(hook.command):
         injected = cli_args_reason(argv, rules)
         if injected is not None:
             return f"blocked {injected}: {WHY}"
@@ -137,29 +131,6 @@ def refuse_hidden_subcommand(
 def shell_builds(word: str) -> bool:
     braces = "{" in word and "," in word
     return braces or any(marker in word for marker in BUILT_MARKERS)
-
-
-def defined_aliases(argv: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
-    if not argv or shellscan.command_name(argv[0]) != ALIAS_BUILTIN:
-        return {}
-
-    aliases = {}
-    for word in argv[1:]:
-        name, equals, value = word.partition("=")
-        if not equals:
-            continue
-        try:
-            aliases[name] = tuple(shlex.split(value))
-        except ValueError as error:
-            raise shellscan.UnreadableCommandError(UNREAD_ALIAS) from error
-    return aliases
-
-
-def with_alias(argv: tuple[str, ...], aliases: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
-    run_at = shellscan.command_index(argv)
-    if run_at is None or argv[run_at] not in aliases:
-        return argv
-    return (*argv[:run_at], *aliases[argv[run_at]], *argv[run_at + 1 :])
 
 
 def mutation(tool: str, args: tuple[str, ...], rules: NoIacMutationDefaults) -> str | None:

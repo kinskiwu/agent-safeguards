@@ -644,8 +644,9 @@ def after_cd(
 
     operands = [arg for arg in argv[at + 1 :] if not arg.startswith("-") or arg == "-"]
     target = in_script_folder(operands[0], script_folder) if operands else HOME
+    # An accepted limit: see docs/threat-model.md.
     if target == PREVIOUS_DIRECTORY or BUILT & set(target.removeprefix("~/")):
-        return Folders(folders.known, unknown=True)
+        return folders
 
     # A cd in a subshell leaves its caller where it was: keep both.
     moved = (Path(os.path.normpath(f / Path(target).expanduser())) for f in folders.known)

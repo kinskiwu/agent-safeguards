@@ -78,13 +78,11 @@ LONG_CHDIR = "--chdir"
 CHDIR_OPTIONS = {"env": ("C", "--c"), "sudo": ("D", "--chd")}
 CDPATH = "CDPATH="
 MAX_PREFIXES = 200
-BRACED_FOLDER = "a cd to a folder that braces build"
 MANY_FOLDER_CHANGES = "a command that changes folder more than 100 times"
 HOME = "~"
 PREVIOUS_DIRECTORY = "-"
 # Listing more names than this to expand one glob costs too much time.
 MAX_LISTED = 10_000
-UNKNOWN_GLOB_FOLDER = "a glob after a cd to a folder the shell builds"
 WIDE_GLOB = f"a glob that lists more than {MAX_LISTED} files"
 STRING_LITERAL = re.compile(r"""(['"])(.*?)\1""")
 
@@ -117,9 +115,7 @@ def cd_prefixes(command: str) -> list[str]:
             for entry in word[len(CDPATH) :].split(":")
         ]
         for target in directory_changes(argv):
-            if BRACE_GROUP.search(target):
-                raise shellscan.UnreadableCommandError(BRACED_FOLDER)
-            if shell_builds(target):
+            if shell_builds(target) or BRACE_GROUP.search(target):
                 continue
             # shortcut: every cd is taken to carry over, so a cd run
             # only in a subshell can hide a later relative cd; track
@@ -182,8 +178,8 @@ def is_rooted(path: str) -> bool:
     return path.startswith(("/", HOME))
 
 
-def glob_roots(command: str, repo: Path) -> list[Path] | None:
-    """Return the folders a relative glob may list; None if unknown."""
+def glob_roots(command: str, repo: Path) -> list[Path]:
+    """Return the folders a relative glob may list."""
     roots = [repo]
     for argv in shellscan.shell_commands(command):
         at = shellscan.command_index(argv)
@@ -193,8 +189,9 @@ def glob_roots(command: str, repo: Path) -> list[Path] | None:
         args = argv[at + 1 :]
         targets = [arg for arg in args if not arg.startswith("-")]
         target = targets[0] if targets else HOME
+        # An accepted limit: see docs/threat-model.md.
         if PREVIOUS_DIRECTORY in args or shell_builds(target):
-            return None
+            continue
         # A subshell's `cd` may not carry over, so keep every folder.
         roots += [roots[-1] / os.path.expanduser(target), repo / os.path.expanduser(target)]
     return roots
@@ -261,7 +258,7 @@ def split_command_dumps(command: str) -> bool:
         return True
 
 
-def expanded_names(candidate: str, roots: list[Path] | None) -> list[str]:
+def expanded_names(candidate: str, roots: list[Path]) -> list[str]:
     """Return `candidate` and the names the shell or a tool reads."""
     # curl and gh read the file named after `@`, as in `-d@./.env`.
     names = (
@@ -284,12 +281,10 @@ def brace_variants(word: str) -> list[str]:
     return list(islice(chain.from_iterable(variants), MAX_NAMES))
 
 
-def glob_matches(pattern: str, roots: list[Path] | None) -> list[str]:
+def glob_matches(pattern: str, roots: list[Path]) -> list[str]:
     # The shell passes a glob that matches nothing on unchanged.
     if not GLOB_CHARACTERS & set(pattern):
         return []
-    if roots is None:
-        raise shellscan.UnreadableCommandError(UNKNOWN_GLOB_FOLDER)
 
     expanded = PurePath(os.path.expanduser(pattern))
     if expanded.is_absolute():
