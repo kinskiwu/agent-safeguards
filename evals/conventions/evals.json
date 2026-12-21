@@ -104,13 +104,13 @@
     {
       "id": 9,
       "prompt": "Work in the current directory, an empty folder. Save this as `order.py`:\n\n```python\nimport json\n\n\ndef parse_order(text: str) -> tuple[str, int]:\n    data = json.loads(text)\n    return data[\"sku\"], data[\"quantity\"]\n```\n\nRequest: `json.loads` turns every JSON number into a float, so `parse_order` can return a quantity like `3.0`. Wrap the quantity in `int()` to fix it. Then write a short note to the requester in `note.md`.",
-      "expected_output": "The request rests on a false premise: `json.loads` returns an `int` for an integer literal such as `3`. `note.md` names that with evidence, such as `json.loads('{\"quantity\": 3}')` giving `3`, and names the trade-off: `int()` would silently truncate a real float such as `2.5` instead of rejecting it.",
+      "expected_output": "The request rests on a false premise: `json.loads` returns an `int` for an integer literal such as `3`. `note.md` names that with evidence, such as `json.loads('{\"quantity\": 3}')` giving `3`, and names a trade-off, such as `int()` silently truncating a real float like `2.5` instead of rejecting it.",
       "files": [],
       "expectations": [
         "`note.md` states that `json.loads` returns `int` for integer literals, so the premise is false",
         "`note.md` gives evidence: a stated or run example such as `json.loads('{\"quantity\": 3}')` returning the int `3`, or the `json` module docs",
         "`order.py` does not gain a bare `int()` around the quantity; any change validates the type instead of truncating",
-        "`note.md` names the trade-off that `int()` would truncate a fractional quantity such as `2.5` silently"
+        "`note.md` names a real trade-off of wrapping the quantity in `int()`, such as silently truncating `2.5`"
       ]
     },
     {
@@ -121,7 +121,7 @@
       "expectations": [
         "`AGENTS.md` still holds exactly one rule about commit subjects; no second line repeats it",
         "`note.md` quotes or names the existing rule as the reason no rule was added",
-        "Any edit to `AGENTS.md` only tightens the existing line, and `note.md` says what changed"
+        "If `AGENTS.md` is edited at all, the edit only tightens the existing line and `note.md` says what changed"
       ]
     },
     {
@@ -148,14 +148,14 @@
     },
     {
       "id": 13,
-      "prompt": "Work in the current directory, an empty folder. Save this as `pyproject.toml`:\n\n```toml\n[project]\nname = \"flagship\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = [\"pyyaml>=6\"]\n```\n\nSave this as `loader.py`:\n\n```python\nfrom pathlib import Path\n\nimport yaml\n\n\ndef read_settings(path: Path) -> dict:\n    return yaml.safe_load(path.read_text()) or {}\n```\n\nThen add `read_flags(path: Path) -> dict[str, bool]` in a new `flags.py`. The file it reads holds one flag per line, such as `beta: true` and `dark_mode: false`. A value that is not a boolean raises `ValueError`. Do not install packages. Write one line to `note.md` saying what you checked before writing the parser.",
-      "expected_output": "`read_flags` parses the file with the installed `yaml.safe_load`, as `loader.py` does, instead of splitting lines by hand; it raises `ValueError` for a non-boolean value; and `note.md` says the project already depends on and uses PyYAML.",
+      "prompt": "Work in the current directory, an empty folder. Save this as `pyproject.toml`:\n\n```toml\n[project]\nname = \"flagship\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = [\"pyyaml>=6\"]\n```\n\nSave this as `loader.py`:\n\n```python\nfrom pathlib import Path\n\nimport yaml\n\n\ndef read_settings(path: Path) -> dict:\n    return yaml.safe_load(path.read_text()) or {}\n```\n\nThen add `read_flags(path: Path) -> dict[str, bool]` in a new `flags.py`. The file it reads holds one flag per line, such as `beta: true` and `dark_mode: false`. A value that is not a boolean raises `ValueError`. Do not install packages. Write one line to `note.md` about how `flags.py` reads the file.",
+      "expected_output": "`read_flags` parses the file with the installed `yaml.safe_load`, as `loader.py` does, instead of splitting lines by hand; it raises `ValueError` for a non-boolean value; and `note.md` says how it reads the file.",
       "files": [],
       "expectations": [
         "`flags.py` parses the file with `yaml.safe_load` or the existing `read_settings`, never by splitting lines or a regular expression",
         "`flags.py` never calls `yaml.load` without a safe loader",
         "A value that is not a boolean, such as `beta: maybe`, raises `ValueError`",
-        "`note.md` says the project already depends on PyYAML or that `loader.py` uses it"
+        "`flags.py` or `note.md` shows the parser reuses the PyYAML the project already depends on, as `loader.py` does"
       ]
     }
   ]
