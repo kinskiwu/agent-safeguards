@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -163,6 +163,130 @@ def running_versions(
     return found, problems
 
 
+APP_HELPER = "app-token git-credential"
+# Listing deploy keys needs Administration read.
+ADMIN_PROBE = "keys"
+DENIED = (403, 404)
+
+
+class ApiError(Exception):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        status = message.rpartition("(HTTP ")[2].partition(")")[0]
+        self.status = int(status) if status.isdigit() else None
+
+
+type Json = dict[str, Any] | list[Any]
+type Api = Callable[[str], Json]
+
+
+def gh_api(path: str) -> Json:
+    gh = ["gh", "api", path]
+    result = subprocess.run(gh, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise ApiError(f"gh api {path}: {result.stderr.strip()}")
+    return json.loads(result.stdout)
+
+
+def git_lines(*arguments: str) -> list[str]:
+    git = ["git", *arguments]
+    result = subprocess.run(git, capture_output=True, text=True, check=False)
+    return result.stdout.splitlines()
+
+
+def app_scopes() -> list[str]:
+    helpers = git_lines("config", "--get-regexp", r"^credential\..*\.helper$")
+    return [
+        key.removeprefix("credential.").removesuffix(".helper")
+        for key, _, value in (line.partition(" ") for line in helpers)
+        if APP_HELPER in value
+    ]
+
+
+def repo_slug(url: str) -> str:
+    path = url.removesuffix(".git").rstrip("/")
+    if "://" not in path:
+        path = path.rpartition(":")[2]
+    return "/".join(path.split("/")[-2:])
+
+
+def remote_problems(push_url: str, scopes: Sequence[str]) -> Iterator[str]:
+    if not push_url.startswith("https://"):
+        https = f"https://github.com/{repo_slug(push_url)}.git"
+        fix = run_fix("git", "remote", "set-url", "origin", https)
+        yield f"origin pushes to {push_url}, which skips the App{fix}"
+    elif not any(push_url.startswith(scope) for scope in scopes):
+        setup = run_fix("python3", KIT_DIR / "harness/app-token", "setup", "--bin-dir", "DIR")
+        yield (
+            f"origin ({push_url}) is outside the App's credential scope"
+            f" ({', '.join(scopes) or 'none set'}); spell the owner as the scope does{setup}"
+        )
+
+
+def ruleset_problems(api: Api, repo: str) -> Iterator[str]:
+    branch = api(f"repos/{repo}")["default_branch"]
+    rules = api(f"repos/{repo}/rules/branches/{branch}")
+    if not rules:
+        yield f"{repo}: no ruleset protects {branch}; add one in the repo settings"
+        return
+
+    for ruleset_id in sorted({rule["ruleset_id"] for rule in rules}):
+        ruleset = api(f"repos/{repo}/rulesets/{ruleset_id}")
+        if ruleset.get("current_user_can_bypass") != "never":
+            yield f"{repo}: the agent's token can bypass ruleset {ruleset_id}"
+        if ruleset.get("bypass_actors"):
+            yield f"{repo}: ruleset {ruleset_id} has bypass actors; remove them"
+
+    approvals = [
+        rule["parameters"]["required_approving_review_count"]
+        for rule in rules
+        if rule["type"] == "pull_request"
+    ]
+    if max(approvals, default=0) < 1:
+        yield f"{repo}: {branch} needs no approval; require one in the ruleset"
+
+    unpinned = [
+        check["context"]
+        for rule in rules
+        if rule["type"] == "required_status_checks"
+        for check in rule["parameters"]["required_status_checks"]
+        if not check.get("integration_id")
+    ]
+    if unpinned:
+        yield f"{repo}: required checks with no pinned source: {', '.join(unpinned)}"
+
+    try:
+        api(f"repos/{repo}/{ADMIN_PROBE}")
+    except ApiError as error:
+        if error.status in DENIED:
+            return
+        raise
+    yield f"{repo}: the agent's token has Administration access; remove it from the token"
+
+
+def repo_problems(api: Api) -> Iterator[str]:
+    push_url = next(iter(git_lines("remote", "get-url", "--push", "origin")), "")
+    if not push_url:
+        yield "this folder has no origin remote; run doctor --repo inside a repo"
+        return
+
+    yield from remote_problems(push_url, app_scopes())
+    repo = repo_slug(push_url)
+    try:
+        yield from ruleset_problems(api, repo)
+    except (ApiError, KeyError, TypeError, ValueError) as error:
+        yield f"{repo}: cannot read the server posture ({error})"
+
+
+def report_repo(problems: Sequence[str]) -> int:
+    if problems:
+        print("".join(f"doctor: {problem}\n" for problem in problems), end="", file=sys.stderr)
+        return 1
+
+    print("doctor: the repo's remote and server rules pass")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -187,7 +311,15 @@ def main() -> int:
     parser.add_argument(
         "--skip-tests", action="store_true", help="skip the contract tests and record no version"
     )
+    parser.add_argument(
+        "--repo",
+        action="store_true",
+        help="check only this repo's remote and server rules, with the agent's gh token",
+    )
     arguments = parser.parse_args()
+    if arguments.repo:
+        return report_repo(list(repo_problems(gh_api)))
+
     harnesses = [arguments.harness] if arguments.harness else list(Harness)
     if Harness.CLAUDE in harnesses and not arguments.config_dir:
         parser.error("--config-dir is required to test Claude Code")

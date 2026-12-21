@@ -307,3 +307,185 @@ def test_each_setup_problem_names_its_fix(
     tag = (KIT_ROOT / "VERSION").read_text().strip()
     expected = fix.format(kit=KIT_ROOT, home=tmp_path, plugin=PLUGIN, tag=tag)
     assert f"doctor: {problem}{expected}" in result.stderr.splitlines()
+
+
+REPO = "o/r"
+HTTPS_ORIGIN = f"https://github.com/{REPO}.git"
+FORBIDDEN = "gh: Resource not accessible by integration (HTTP 403)"
+PROTECTED_RULES = [
+    {"type": "deletion", "ruleset_id": 1},
+    {
+        "type": "pull_request",
+        "parameters": {"required_approving_review_count": 1},
+        "ruleset_id": 1,
+    },
+    {
+        "type": "required_status_checks",
+        "parameters": {"required_status_checks": [{"context": "check", "integration_id": 15368}]},
+        "ruleset_id": 1,
+    },
+]
+# Each endpoint answers with this JSON, or fails with this gh error.
+SERVER: dict[str, object] = {
+    f"repos/{REPO}": {"default_branch": "main"},
+    f"repos/{REPO}/rules/branches/main": PROTECTED_RULES,
+    f"repos/{REPO}/rulesets/1": {"current_user_can_bypass": "never", "bypass_actors": []},
+    f"repos/{REPO}/keys": FORBIDDEN,
+}
+FAKE_GH = """#!/bin/sh
+answer="$HOME/api/$(echo "$2" | tr / _)"
+if [ -f "$answer.error" ]; then cat "$answer.error" >&2; exit 1; fi
+cat "$answer"
+"""
+
+
+def serve(home: Path, endpoint: str, answer: object) -> None:
+    file = home / "api" / endpoint.replace("/", "_")
+    file.with_suffix(".error").unlink(missing_ok=True)
+    if isinstance(answer, str):
+        file.with_name(file.name + ".error").write_text(answer)
+        file.unlink(missing_ok=True)
+    else:
+        file.write_text(json.dumps(answer))
+
+
+def protected_repo(home: Path, origin: str = HTTPS_ORIGIN) -> tuple[Path, dict[str, str]]:
+    (home / "api").mkdir()
+    for endpoint, answer in SERVER.items():
+        serve(home, endpoint, answer)
+    bin_dir = home / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text(FAKE_GH)
+    (bin_dir / "gh").chmod(0o755)
+
+    global_config = home / "gitconfig"
+    helper = f"{KIT_ROOT}/harness/app-token git-credential"
+    global_config.write_text(f'[credential "https://github.com/o/"]\n\thelper = {helper}\n')
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(home),
+        "GIT_CONFIG_GLOBAL": str(global_config),
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    repo = home / "repo"
+    subprocess.run(["git", "init", "-q", repo], env=env, check=True)
+    subprocess.run(["git", "-C", repo, "remote", "add", "origin", origin], env=env, check=True)
+    return repo, env
+
+
+def test_protected_repo_passes(tmp_path: Path) -> None:
+    repo, env = protected_repo(tmp_path)
+
+    result = run_script(DOCTOR, "--repo", cwd=repo, env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "doctor: the repo's remote and server rules pass\n"
+
+
+def rules_without(rule_type: str) -> list[dict[str, object]]:
+    return [rule for rule in PROTECTED_RULES if rule["type"] != rule_type]
+
+
+@pytest.mark.parametrize(
+    ("origin", "endpoint", "answer", "problem"),
+    [
+        pytest.param(
+            "git@github.com:o/r.git",
+            None,
+            None,
+            "origin pushes to git@github.com:o/r.git, which skips the App;"
+            f" run: git remote set-url origin {HTTPS_ORIGIN}",
+            id="ssh-remote",
+        ),
+        pytest.param(
+            "https://github.com/O/r.git",
+            None,
+            None,
+            "origin (https://github.com/O/r.git) is outside the App's credential scope"
+            " (https://github.com/o/)",
+            id="owner-case-escapes-scope",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/rules/branches/main",
+            [],
+            "o/r: no ruleset protects main",
+            id="no-ruleset",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/rulesets/1",
+            {"current_user_can_bypass": "always", "bypass_actors": []},
+            "o/r: the agent's token can bypass ruleset 1",
+            id="token-can-bypass",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/rulesets/1",
+            {"bypass_actors": []},
+            "o/r: the agent's token can bypass ruleset 1",
+            id="bypass-unknown",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/rulesets/1",
+            {"current_user_can_bypass": "never", "bypass_actors": [{"actor_id": 5}]},
+            "o/r: ruleset 1 has bypass actors",
+            id="bypass-actors",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/rules/branches/main",
+            rules_without("pull_request"),
+            "o/r: main needs no approval",
+            id="no-approval",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/rules/branches/main",
+            [
+                *rules_without("required_status_checks"),
+                {
+                    "type": "required_status_checks",
+                    "parameters": {"required_status_checks": [{"context": "check"}]},
+                    "ruleset_id": 1,
+                },
+            ],
+            "o/r: required checks with no pinned source: check",
+            id="unpinned-check",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/keys",
+            [],
+            "o/r: the agent's token has Administration access",
+            id="admin-token",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/rules/branches/main",
+            "gh: Server Error (HTTP 500)",
+            f"o/r: cannot read the server posture (gh api repos/{REPO}/rules/branches/main:",
+            id="server-error",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/keys",
+            "gh: Server Error (HTTP 500)",
+            f"o/r: cannot read the server posture (gh api repos/{REPO}/keys:",
+            id="probe-error",
+        ),
+    ],
+)
+def test_each_repo_weakness_fails(
+    tmp_path: Path, origin: str | None, endpoint: str | None, answer: object, problem: str
+) -> None:
+    repo, env = protected_repo(tmp_path, origin or HTTPS_ORIGIN)
+    if endpoint:
+        serve(tmp_path, endpoint, answer)
+
+    result = run_script(DOCTOR, "--repo", cwd=repo, env=env)
+
+    assert result.returncode == 1
+    lines = result.stderr.splitlines()
+    assert any(line.startswith(f"doctor: {problem}") for line in lines), result.stderr
