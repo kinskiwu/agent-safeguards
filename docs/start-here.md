@@ -66,7 +66,7 @@ flowchart TB
     subgraph repo["A downstream repo"]
         workflow[".github/workflows/agentic.yml<br/>runs the kit's action on each PR"]
         precommit[".pre-commit-config.yaml<br/>runs the kit's hooks on each commit"]
-        settings[".claude/settings.json<br/>enables the plugin; holds copied deny rules"]
+        settings[".claude/settings.json<br/>holds copied deny rules"]
         renovate["renovate.json<br/>extends the kit's preset"]
         config[".agent-safeguards.toml<br/>written by the repo: work types, fast and full lists, repo commands"]
         agents["AGENTS.md and generated CLAUDE.md<br/>include the AGENTS.kit.md rules"]
@@ -89,7 +89,6 @@ flowchart TB
 
     workflow -->|"pins SHA"| action
     precommit -->|"pins rev"| hookdefs
-    settings -->|"pins tag"| plugin
     renovate -->|"pins tag"| preset
     config -->|"read by"| runner
     templates -.->|"copied once"| repo
