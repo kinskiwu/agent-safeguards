@@ -9,9 +9,11 @@ from support import KIT_ROOT
 # Consuming repos and machines run these with no packages installed.
 CONSUMER_RUN_DIRS = ("checks", "guards", "harness", "lib/agentic", "ci")
 FIRST_PARTY = frozenset({"agentic"})
+PYTHON_SHEBANG_WORDS = (b"python", b"uv run")
 
 
 def outside_stdlib(source: str) -> set[str]:
+    # shortcut: import statements only, not importlib; add on first use.
     modules: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         match node:
@@ -27,7 +29,10 @@ def outside_stdlib(source: str) -> set[str]:
 def is_python(path: Path) -> bool:
     with path.open("rb") as file:
         first_line = file.readline()
-    return path.suffix == ".py" or (first_line.startswith(b"#!") and b"python" in first_line)
+    is_shebang = first_line.startswith(b"#!")
+    return path.suffix == ".py" or (
+        is_shebang and any(word in first_line for word in PYTHON_SHEBANG_WORDS)
+    )
 
 
 def consumer_run_sources() -> Iterator[Path]:
