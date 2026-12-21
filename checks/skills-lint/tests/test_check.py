@@ -341,6 +341,28 @@ def test_kit_skill_needs_a_fresh_winning_result(
     assert list(load_script(CHECK).findings(repo.path)) == expected
 
 
+@pytest.mark.parametrize(
+    ("arguments", "returncode", "verdict"),
+    [
+        pytest.param((), 0, "PASS", id="pull-request-warns"),
+        pytest.param(("--release",), 1, "FAIL", id="release-fails"),
+    ],
+)
+def test_a_stale_result_fails_only_a_release(
+    git_repo: GitRepoFactory, arguments: tuple[str, ...], returncode: int, verdict: str
+) -> None:
+    repo = git_repo(KIT)
+    write_result(repo.path, GAIN, {})
+    (repo.path / "evals/fine-skill/evals.json").write_text('{"evals": []}\n')
+
+    result = run_script(CHECK, *arguments, cwd=repo.path, env=repo.env)
+
+    stale = f"skills/fine-skill: eval result is stale: {RUN}"
+    assert result.returncode == returncode, result.stdout
+    assert result.stdout.startswith(f"skills-lint {verdict} ")
+    assert stale in result.stdout + result.stderr
+
+
 def test_a_symlink_in_a_kit_skill_fails(git_repo: GitRepoFactory) -> None:
     repo = git_repo({**KIT, "shared/rules.md": "Rule one.\n"})
     (repo.path / "skills/fine-skill/references").symlink_to(repo.path / "shared")

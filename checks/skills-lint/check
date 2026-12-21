@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Lint skills: frontmatter, evals, results and invocation parity."""
 
+import argparse
 import json
 import math
 import string
@@ -9,6 +10,7 @@ import time
 from collections.abc import Iterator
 from itertools import takewhile
 from pathlib import Path
+from typing import TextIO
 
 KIT_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(KIT_DIR / "lib"))
@@ -34,14 +36,27 @@ NO_INTERFACE = (
 )
 
 
+class ReleaseOnly(str):
+    """A finding that fails `--release` and otherwise only warns."""
+
+
 def findings(root: Path) -> Iterator[str]:
     folders = [folder for skills in SKILL_ROOTS for folder in skill_folders(root / skills)]
     if not folders:
         raise report.Skipped("no skills")
 
     for folder in folders:
-        problems_found = problems(root, folder)
-        yield from (f"{folder.relative_to(root)}: {problem}" for problem in problems_found)
+        for problem in problems(root, folder):
+            finding = f"{folder.relative_to(root)}: {problem}"
+            yield ReleaseOnly(finding) if isinstance(problem, ReleaseOnly) else finding
+
+
+def pull_request_findings(root: Path, warnings: TextIO) -> Iterator[str]:
+    for finding in findings(root):
+        if isinstance(finding, ReleaseOnly):
+            warnings.write(f"warning: {finding}\n")
+        else:
+            yield finding
 
 
 def skill_folders(skills: Path) -> list[Path]:
@@ -91,7 +106,7 @@ def result_problems(root: Path, folder: Path, evals: Path) -> Iterator[str]:
     rerun = "run `" + skill_evals.RUN_COMMAND.format(skill=folder.name) + "`"
     path = evals / skill_evals.RESULT_FILE
     if not path.is_file():
-        yield f"no eval result: {rerun}"
+        yield ReleaseOnly(f"no eval result: {rerun}")
         return
 
     try:
@@ -108,7 +123,7 @@ def result_problems(root: Path, folder: Path, evals: Path) -> Iterator[str]:
         return
 
     if result.get("hash") != skill_evals.content_hash(root, folder, evals):
-        yield f"eval result is stale: {rerun}"
+        yield ReleaseOnly(f"eval result is stale: {rerun}")
         return
 
     arms = result.get("arms")
@@ -217,5 +232,20 @@ def is_valid_name(name: str) -> bool:
     return valid and len(name) <= NAME_LIMIT
 
 
+def main(argv: list[str], root: Path) -> int:
+    parser = argparse.ArgumentParser(prog=NAME)
+    parser.add_argument(
+        "--release", action="store_true", help="fail a missing or stale eval result"
+    )
+    release = parser.parse_args(argv).release
+
+    def find() -> Iterator[str]:
+        if release:
+            return findings(root)
+        return pull_request_findings(root, sys.stderr)
+
+    return report.run_check(NAME, find, sys.stdout, time.monotonic)
+
+
 if __name__ == "__main__":
-    sys.exit(report.run_check(NAME, lambda: findings(Path.cwd()), sys.stdout, time.monotonic))
+    sys.exit(main(sys.argv[1:], Path.cwd()))
