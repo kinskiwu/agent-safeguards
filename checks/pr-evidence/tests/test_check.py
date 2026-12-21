@@ -8,7 +8,12 @@ from support import KIT_ROOT, load_script, run_script
 CHECK = KIT_ROOT / "checks/pr-evidence/check"
 TEMPLATE = (KIT_ROOT / ".github/pull_request_template.md").read_text()
 DROP = object()
-UNTICKED = "the template's 3 checkboxes are not all present and ticked"
+TITLE = "the title does not end in (#<issue>) or (<KEY-123>)"
+EMPTY_WHAT = "**What:** is empty"
+EMPTY_WHY = "**Why:** is empty"
+NO_TICKET = "no Closes or Refs line names a ticket"
+CLOSES_12 = "no Closes or Refs line names #12"
+REFS = "no Closes or Refs line names ENG-123"
 BODY = """**What:** Adds a retry limit to the client.
 **Why:** Unbounded retries kept failing jobs running for hours.
 
@@ -80,22 +85,21 @@ def test_skips_events_it_does_not_judge(
     assert result.stdout.rstrip().endswith(f"skipped: {reason}")
 
 
+LINEAR_BODY = BODY.replace("Closes #12", "Refs ENG-123")
+LONG_WHAT = BODY.replace("**What:** ", f"**What:** {'word ' * 30}")
+
+
 @pytest.mark.parametrize(
     ("body", "verdict", "detail", "expected"),
     [
         pytest.param(BODY, "PASS", "", [], id="filled"),
-        pytest.param(
-            BODY.replace("**What:** ", f"**What:** {'word ' * 20}"),
-            "FAIL",
-            "1 finding",
-            ["**What:** must be 1-20 words, not 27"],
-            id="long-what",
-        ),
+        pytest.param(LINEAR_BODY, "PASS", "", [], id="linear-key"),
+        pytest.param(LONG_WHAT, "PASS", "", [], id="long-what"),
         pytest.param(
             BODY.replace("Closes #12", "Closes #"),
             "FAIL",
             "1 finding",
-            ["the last checkbox is not Closes #<issue>"],
+            [NO_TICKET],
             id="closes-blank",
         ),
         pytest.param(None, "FAIL", "error: FileNotFoundError", [], id="missing-file"),
@@ -132,66 +136,52 @@ def findings(tmp_path: Path, pull: dict[str, object]) -> list[str]:
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
-        *(
-            pytest.param({"title": title}, ["the title does not end in (#<issue>)"], id=case)
-            for case, title in [
-                ("no-issue", "Feat: Cap retries"),
-                ("unclosed-issue", "Feat: Cap retries (#12"),
-                ("empty-issue", "Feat: Cap retries (#)"),
-            ]
-        ),
-        *(
-            pytest.param(
-                {"body": BODY.replace(f"**{label}:** ", f"**{label}:** {'word ' * 20}")},
-                [f"**{label}:** must be 1-20 words, not {words}"],
-                id=f"long-{label.lower()}",
-            )
-            for label, words in [("What", 27), ("Why", 28)]
+        pytest.param({"body": LONG_WHAT}, [], id="long-what"),
+        pytest.param(
+            {"title": "Feat: Cap retries (ENG-123)", "body": LINEAR_BODY}, [], id="linear-key"
         ),
         pytest.param(
-            {"body": TEMPLATE},
-            [
-                "**What:** must be 1-20 words, not 0",
-                "**Why:** must be 1-20 words, not 0",
-                UNTICKED,
-                "the last checkbox is not Closes #12",
-            ],
-            id="empty-template",
-        ),
-        pytest.param(
-            {"body": None},
-            [
-                "**What:** must be 1-20 words, not 0",
-                "**Why:** must be 1-20 words, not 0",
-                UNTICKED,
-                "the last checkbox is not Closes #12",
-            ],
-            id="null-body",
-        ),
-        pytest.param(
-            {"body": DROP},
-            [
-                "**What:** must be 1-20 words, not 0",
-                "**Why:** must be 1-20 words, not 0",
-                UNTICKED,
-                "the last checkbox is not Closes #12",
-            ],
-            id="no-body-key",
+            {"body": BODY.replace("- [x] Closes", "Closes")}, [], id="closes-without-box"
         ),
         pytest.param(
             {"body": BODY.replace("- [X] The description", "- [ ] The description")},
-            [UNTICKED],
+            [],
             id="unticked-box",
         ),
-        pytest.param(
-            {"body": BODY.split("- [x] This PR")[0] + "- [x] Closes #12\n"},
-            [UNTICKED],
-            id="boxes-deleted",
+        pytest.param({"assignees": []}, [], id="no-assignee"),
+        *(
+            pytest.param({"title": title}, [TITLE], id=case)
+            for case, title in [
+                ("no-ticket", "Feat: Cap retries"),
+                ("unclosed-ticket", "Feat: Cap retries (#12"),
+                ("empty-ticket", "Feat: Cap retries (#)"),
+                ("lowercase-key", "Feat: Cap retries (eng-123)"),
+                ("key-without-number", "Feat: Cap retries (ENG-)"),
+            ]
         ),
-        pytest.param(
-            {"body": BODY + "\nSee:\n- [RFC](https://example.com)\n"},
-            [],
-            id="link-list-item",
+        *(
+            pytest.param({"body": body}, [EMPTY_WHAT, EMPTY_WHY, CLOSES_12], id=case)
+            for case, body in [
+                ("empty-template", TEMPLATE),
+                ("null-body", None),
+                ("no-body-key", DROP),
+            ]
+        ),
+        *(
+            pytest.param({"title": "Feat: Cap retries (ENG-123)", "body": body}, [REFS], id=case)
+            for case, body in [
+                ("key-in-prose", BODY.replace("Closes #12", "See ENG-123 later")),
+                ("key-after-closes-word", BODY.replace("Closes #12", "Closes this, see ENG-123")),
+                ("other-key", LINEAR_BODY.replace("ENG-123", "ENG-124")),
+            ]
+        ),
+        *(
+            pytest.param({"body": BODY.replace("Closes #12", closes)}, [CLOSES_12], id=case)
+            for case, closes in [
+                ("closes-blank", "Closes #"),
+                ("closes-other-issue", "Closes #13"),
+                ("issue-in-prose", "Fixes the bug in #12"),
+            ]
         ),
         pytest.param(
             {"body": BODY.replace("**Why:**", "Template:\n```\n- [ ] Closes #\n```\n**Why:**")},
@@ -202,33 +192,8 @@ def findings(tmp_path: Path, pull: dict[str, object]) -> list[str]:
             {"body": BODY.replace("Closes #12", "Closes #12 ")}, [], id="closes-trailing-space"
         ),
         pytest.param(
-            {"body": BODY + "- [x] Follow-up\n"},
-            ["the last checkbox is not Closes #12"],
-            id="box-after-closes",
-        ),
-        *(
-            pytest.param(
-                {"body": BODY.replace("Closes #12", closes)},
-                ["the last checkbox is not Closes #12"],
-                id=case,
-            )
-            for case, closes in [
-                ("closes-blank", "Closes #"),
-                ("closes-other-issue", "Closes #13"),
-            ]
-        ),
-        *(
-            pytest.param(
-                {"assignees": assignees}, ["the assignees are not exactly the author"], id=case
-            )
-            for case, assignees in [
-                ("no-assignee", []),
-                ("someone-else", [{"login": "reviewer"}]),
-            ]
-        ),
-        pytest.param(
-            {"user": {"login": "claude[bot]"}},
-            ["the assignees are not exactly the author"],
+            {"title": "Feat: Cap retries", "user": {"login": "claude[bot]"}},
+            [TITLE],
             id="other-bot-judged",
         ),
     ],
