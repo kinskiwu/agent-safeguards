@@ -8,6 +8,7 @@ at a time on four arms; the run writes evals/<skill>/result.json for
 skills-lint. Needs Node, and existing Claude Code and Codex logins.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -53,6 +54,7 @@ GRADER_USD_PER_TOKEN = {"prompt": 4.0 / 1e6, "completion": 10.0 / 1e6}
 GRADER_CALL_BOUND_FACTOR = 2
 CONCURRENCY = 4
 DIGITS = 3
+BASELINE_KEY = "baseline_key"
 
 CLAUDE_TOOLS = ["Write", "Edit", "Bash"]
 SKILL_DIRS = {"claude": ".claude/skills", "codex": ".agents/skills"}
@@ -187,10 +189,6 @@ class Summary:
     @property
     def errors(self) -> int:
         return sum(arm.errors for arm in self.arms.values())
-
-    def delta(self, harness: Harness) -> float:
-        gained = self.arms[Arm(harness, True).name].pass_rate
-        return round(gained - self.arms[Arm(harness, False).name].pass_rate, DIGITS)
 
 
 NOTHING = Summary({arm.name: ArmResult() for arm in ARMS}, 0.0, 0)
@@ -353,21 +351,63 @@ def grader_failed(component: dict[str, Any]) -> bool:
     return (component.get("metadata") or {}).get("graderError") is True
 
 
-def result(skill: str, digest: str, run: Run, today: date) -> dict[str, Any]:
+def result(
+    skill: str, digest: str, key: str, run: Run, cached: dict[str, Any], today: date
+) -> dict[str, Any]:
     summary = run.summary
+    arms = {name: cached.get(name) or stored(arm) for name, arm in summary.arms.items()}
     return {
         "skill": skill,
         "hash": digest,
+        BASELINE_KEY: key,
         "date": today.isoformat(),
         "promptfoo": PROMPTFOO_VERSION,
         "sdks": list(SDK_PACKAGES),
         "models": {"claude": CLAUDE_MODEL, "codex": CODEX_MODEL, "grader": GRADER_MODEL},
         "effort": EFFORT,
         "repeats": run.repeats,
-        "arms": {name: stored(arm) for name, arm in summary.arms.items()},
-        "delta": {harness.value: summary.delta(harness) for harness in Harness},
+        "arms": arms,
+        "delta": {harness.value: delta(summary, cached, harness) for harness in Harness},
         "cost_usd": round(summary.cost_usd, 4),
     }
+
+
+def delta(summary: Summary, cached: dict[str, Any], harness: Harness) -> float:
+    def pass_rate(arm: Arm) -> float:
+        if arm.name in cached:
+            return cached[arm.name]["pass_rate"]
+        return summary.arms[arm.name].pass_rate
+
+    return round(pass_rate(Arm(harness, True)) - pass_rate(Arm(harness, False)), DIGITS)
+
+
+def baseline_key(kit: Path, evals: Path) -> str:
+    # A without-skill arm sees only the suite and the tools.
+    inputs = [
+        skill_evals.suite_hash(kit, evals),
+        PROMPTFOO_VERSION,
+        *SDK_PACKAGES,
+        CLAUDE_MODEL,
+        CODEX_MODEL,
+        GRADER_MODEL,
+        EFFORT,
+    ]
+    return hashlib.sha256("\0".join(inputs).encode()).hexdigest()
+
+
+def cached_baseline(path: Path, key: str) -> dict[str, Any]:
+    try:
+        previous = json.loads(path.read_text())
+    except FileNotFoundError, json.JSONDecodeError:
+        return {}
+    if not isinstance(previous, dict) or previous.get(BASELINE_KEY) != key:
+        return {}
+
+    arms = previous.get("arms")
+    names = [arm.name for arm in ARMS if not arm.with_skill]
+    if not isinstance(arms, dict) or not all(name in arms for name in names):
+        return {}
+    return {name: arms[name] for name in names}
 
 
 def stored(arm: ArmResult) -> dict[str, Any]:
@@ -379,8 +419,10 @@ def stored(arm: ArmResult) -> dict[str, Any]:
     }
 
 
-def budgeted_run(skill: str, suite: dict[str, Any], root: Path, evaluate: Evaluate) -> Run:
-    first = [Unit(skill, case, arm, 0) for case in suite["evals"] for arm in ARMS]
+def budgeted_run(
+    skill: str, suite: dict[str, Any], arms: Iterable[Arm], root: Path, evaluate: Evaluate
+) -> Run:
+    first = [Unit(skill, case, arm, 0) for case in suite["evals"] for arm in arms]
     budget = budget_usd(skill)
     spent = spend(skill, first, root, evaluate, NOTHING)
 
@@ -470,9 +512,13 @@ def record(kit: Path, skill: str, root: Path, evaluate: Evaluate, today: date) -
 
     suite = json.loads((evals / "evals.json").read_text())
     digest = skill_evals.content_hash(kit, folder, evals)
-    run = budgeted_run(skill, suite, root, evaluate)
+    path = evals / skill_evals.RESULT_FILE
+    key = baseline_key(kit, evals)
+    cached = cached_baseline(path, key)
+    arms = [arm for arm in ARMS if arm.name not in cached]
+    run = budgeted_run(skill, suite, arms, root, evaluate)
 
-    outcome = result(skill, digest, run, today)
+    outcome = result(skill, digest, key, run, cached, today)
     if run.summary.cost_usd > (budget := budget_usd(skill)):
         raise BudgetError(f"{skill}: ${run.summary.cost_usd:.2f} is over ${budget:.2f}")
     if errors := run.summary.errors:
@@ -480,7 +526,6 @@ def record(kit: Path, skill: str, root: Path, evaluate: Evaluate, today: date) -
         arms = json.dumps(outcome["arms"])
         raise RunError(f"{skill}: {errors} provider error(s), so no result: {arms}")
 
-    path = kit / "evals" / skill / skill_evals.RESULT_FILE
     path.write_text(json.dumps(outcome, indent=2) + "\n")
     return outcome
 
