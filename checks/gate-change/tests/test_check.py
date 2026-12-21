@@ -72,6 +72,37 @@ def test_single_kind_changes_pass(git_repo: GitRepoFactory, change: dict[str, st
     assert list(load_script(CHECK).findings(repo.path, {})) == []
 
 
+GATE = {"justfile": "check:\n\techo\n"}
+
+
+@pytest.mark.parametrize(
+    "docs", ["docs/threat-model.md", "docs/guides/setup.md", "README.md", "CHANGELOG.md"]
+)
+def test_gate_files_carry_markdown_docs(git_repo: GitRepoFactory, docs: str) -> None:
+    repo = branch_with(git_repo, GATE | {docs: "x\n"})
+
+    assert list(load_script(CHECK).findings(repo.path, {})) == []
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "skills/conventions/SKILL.md",
+        "AGENTS.md",
+        "templates/repo/AGENTS.kit.md",
+        "src/README.md",
+        "docs/notes.txt",
+        "docs/build.py",
+        "tools/run.py",
+    ],
+)
+def test_gate_files_with_other_markdown_or_code_fail(git_repo: GitRepoFactory, other: str) -> None:
+    repo = branch_with(git_repo, GATE | {"docs/threat-model.md": "x\n", other: "x\n"})
+
+    check = load_script(CHECK)
+    assert list(check.findings(repo.path, {})) == [f"justfile: {check.MIXED}"]
+
+
 def test_no_changes_is_a_skipped_pass(git_repo: GitRepoFactory) -> None:
     repo = branch_with(git_repo, {})
 
