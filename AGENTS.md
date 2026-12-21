@@ -32,6 +32,10 @@ These add to `conventions` in this repo:
 - The kit is public only so the owner's public repos can pin it, and it keeps working with the owner's private repos. Only the owner contributes: no outside issues, PRs or collaborators, and forks are fine. Put no employer or personal content in the public tree or history.
 - Build for the owner's own projects, not general reuse: no core and add-on splits, adopter docs or settings for every rule. Add no contributor-facing docs, `SECURITY.md` or issue templates unless asked.
 
+## Standing permissions
+
+- Merge a simple release PR with `gh pr merge <n> --rebase` once CI passes and it is ready for review. A simple release PR changes only `VERSION`, `.claude-plugin/plugin.json`, `pyproject.toml`, `uv.lock` and `CHANGELOG.md`. Feature and gate PRs are not covered. The owner pushes the release tag; agents never tag.
+
 ## Code Review Rules
 
 When reviewing code:
