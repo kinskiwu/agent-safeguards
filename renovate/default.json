@@ -1,20 +1,9 @@
 {
   "extends": ["helpers:pinGitHubActionDigests", ":enablePreCommit"],
-  "customManagers": [
-    {
-      "customType": "jsonata",
-      "fileFormat": "json",
-      "managerFilePatterns": ["/^\\.claude/settings\\.json$/"],
-      "matchStrings": [
-        "extraKnownMarketplaces.`agent-safeguards`.source.{\"depName\": repo, \"currentValue\": ref}"
-      ],
-      "datasourceTemplate": "github-tags"
-    }
-  ],
   "packageRules": [
     {
       "groupName": "agent-safeguards",
-      "matchManagers": ["github-actions", "pre-commit", "custom.jsonata", "renovate-config"],
+      "matchManagers": ["github-actions", "pre-commit", "renovate-config"],
       "matchDepNames": ["*/agent-safeguards"]
     }
   ]
