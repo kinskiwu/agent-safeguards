@@ -22,17 +22,17 @@ Module design is in `codebase-design`, test writing in `tdd`, agent docs in `wri
 
 ## Issues, PRs, commits
 
-- Open the issue first: a bold **Problem:** line, a bold **Outcome:** line, then **Acceptance criteria** as testable checkboxes. The title names the outcome. For planned work, run the `spec-check` skill first and add its **Plan check:** line.
+- Open the issue first on a personal repo: a bold **Problem:** line, a bold **Outcome:** line, then **Acceptance criteria** as testable checkboxes. The title names the outcome. For planned work, run the `spec-check` skill first and add its **Plan check:** line. On a work repo that tracks work in Linear or Jira, its ticket stands in for the issue.
 - One core change per PR: one outcome that works and can be tested, with the small changes it needs; split it only where `gate-change` forces gate files (workflows, the kit config, pins and the config's `protected_paths`) into their own PR, which may also change Markdown docs under `docs/` other than plans, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`.
-- PR title says what it does, type and description capitalized, ending in its issue: `Build: Set up Python project tooling (#2)`.
-- PR body is the repo template: **What:**, **Why:**, then three ticked boxes ending in `Closes #<issue>`. Start a line with each marker and put its 1-20 words on the same line as the marker: `pr-evidence` counts no other line.
+- PR title says what it does, type and description capitalized, ending in its ticket: `Build: Set up Python project tooling (#2)`, or `(ENG-123)` for a Linear or Jira key.
+- PR body is the repo template: **What:**, **Why:**, then three ticked boxes ending in `Closes #<issue>`. Start a line with each marker and put its text on the same line as the marker: `pr-evidence` reads no other line. On a work repo, the last box reads `Closes ENG-123` or `Refs ENG-123`; a key only in prose does not count.
 - A commit you write on a branch is all lowercase: an imperative subject of 50 characters or fewer with a lowercase type, `fix: skip empty plans`, and a body only for a non-obvious why, wrapped at 72. File names, code identifiers and literal tokens keep their own case (`AGENTS.md`, `FAIL`). Every branch commit lands on the default branch as written, so each one follows this rule and says what it changes. No `Co-Authored-By`, `Agent-*` or other attribution lines on commits or PRs, whatever the harness suggests.
 - Merge by rebase only.
 
 ## PR flow
 
 1. Write the body to a file and check it: `python3 <kit>/checks/pr-evidence/check --body-file <file>`. `<kit>` is two folders above this skill's resolved folder, or `.` in the kit itself. Fix the body until the check passes, and check it again before every `gh pr edit --body-file`.
-2. Open the PR as a draft: `gh pr create --draft --assignee @me --body-file <file>`, no labels. Keep yourself as the only assignee.
+2. Open the PR as a draft: `gh pr create --draft --assignee @me --body-file <file>`, no labels.
 3. Wait for CI. If it fails, fix and push until it passes.
 4. Self-review at the depth set by the riskiest change in the PR. A round is a review in a fresh context given the PR and its issue, never the author's reasoning: `/code-review <PR URL>` in Claude Code, or a new Codex session.
    - Security controls, guards, agent hooks, CI gate code and CI workflows: two rounds.
