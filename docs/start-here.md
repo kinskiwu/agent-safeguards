@@ -41,7 +41,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 | gate file | A path that `gate-change` protects: a PR that changes one together with any other file fails. Gate files wire the gate, hold a kit pin, or change how the checks run. | [work types](work-types.md#gate-files) |
 | gate-only PR | A PR that changes only gate files, the one way to change them. A kit pin bump and a kit release are both gate-only PRs. | [work types](work-types.md#gate-files), [CONTRIBUTING](../CONTRIBUTING.md#release) |
 | guard | A hook the harness runs before a tool call. It reads the hook JSON on stdin, exits 0 to allow or 2 to block, and blocks on its own errors. | [`guards/run`](../guards/run) |
-| harness | The agent CLI the kit supports: Claude Code or Codex. `harness/` holds each one's installer and the shared `doctor`, `session-start` and `app-token`. | [`harness/`](../harness/) |
+| harness | The agent CLI the kit supports: Claude Code or Codex. `harness/` holds each one's installer and the shared `doctor`, `session-start`, `app-token` and `mine-sessions`. | [`harness/`](../harness/) |
 | kit | This repository, `agent-safeguards`, released as `v*` tags: the checks, guards, skills, harness tools and templates other repos pin. | [README](../README.md) |
 | learned case | A guard test case, in `LEARNED_CASES`, that records a real miss or false block. `guards/learn-case` appends it, and `just test` fails until the guard decides the way the case says. | [machine safeguards](machine-safeguards.md#learn-from-a-guard-miss-or-false-block) |
 | mandatory check | `instructions-lint`, `gate-change` and `pr-evidence`. `full` always runs them, whether or not the list names them. | [work types](work-types.md#how-the-lists-run) |

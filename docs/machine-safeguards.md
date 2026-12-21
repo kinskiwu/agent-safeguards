@@ -92,6 +92,25 @@ Two things are not built, because the cases already carry what they would add:
 - A log of block events cannot see a miss, and cannot tell a false block from a correct one. It would also add a write path to a guard that must fail closed.
 - Release notes come from the fix pull requests, as [CONTRIBUTING](../CONTRIBUTING.md#release) describes. `CHANGELOG.md` is a gate file, so a case never edits it.
 
+### Find false blocks in past sessions
+
+[`harness/mine-sessions`](../harness/mine-sessions) reads Claude Code transcripts and Codex session logs. It counts guard blocks, skill loads and CI failures. It reads only sessions from repos that `~/.config/agent-safeguards/learn.toml` lists by folder name:
+
+```toml
+include = ["agent-safeguards", "my-app"]
+```
+
+With no file it collects nothing, and a session in any other repo leaves no record.
+
+```bash
+harness/mine-sessions --since 2026-12-01
+harness/mine-sessions --since 2026-12-01 --candidates
+```
+
+The first prints blocks by guard and reason code, and each guard's unjudged share: blocks the guard could not read or crashed on. The second also prints a `guards/learn-case ... --allows` command for each unjudged block. Records go to `~/.local/state/agent-safeguards/` with mode 0600, never into a repo.
+
+Rewrite each candidate in a generic form before running it, with no private project, person, host or path, because `cases.py` is public.
+
 ## Guard timeouts
 
 A guard that runs past its 10-second timeout blocks the call in Claude Code. The hook's `"onFailure": "block"` does this and needs [Claude Code 2.1.295 or later](https://code.claude.com/docs/en/hooks). Codex has no such setting and [lets the call through](https://github.com/openai/codex/blob/7194b2177643f3c639cfc5b29f6398c545b0e7e2/codex-rs/hooks/src/events/pre_tool_use.rs#L211-L217).
