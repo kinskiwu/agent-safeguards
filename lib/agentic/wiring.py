@@ -16,6 +16,8 @@ NAME_LIST_CHARACTERS = NAME_CHARACTERS | frozenset(" ,|")
 MARKER = "# agent-safeguards:"
 PLUGIN_ROOT = '"${CLAUDE_PLUGIN_ROOT}"'
 PLUGIN_DESCRIPTION = "agent-safeguards guards, one entry per guard and matcher"
+# SessionStart matches its source; resume reruns it otherwise.
+NEW_SESSION = "startup"
 # Escapes JavaScript accepts under its `u` flag; Rust accepts them too.
 REGEX_ESCAPES = str.maketrans({char: "\\" + char for char in r"\^$.*+?()[]{}|/"})
 
@@ -131,7 +133,8 @@ def codex_matcher(tool_classes: tuple[ToolClass, ...]) -> str:
 def session_start_entry(kit: str, harness: Harness) -> HookEntry:
     command = f"{kit}/harness/session-start {harness} {MARKER}session-start"
     timeout = defaults.load().wiring.session_start_timeout_seconds
-    return HookEntry("SessionStart", {"hooks": [command_hook(command, timeout)]})
+    group = {"matcher": NEW_SESSION, "hooks": [command_hook(command, timeout)]}
+    return HookEntry("SessionStart", group)
 
 
 def dropped_guards(installed: dict[str, Any], current: dict[str, Any]) -> list[str]:

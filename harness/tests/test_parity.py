@@ -36,6 +36,7 @@ TOOLS = {
     Harness.CODEX: ("Bash", "apply_patch"),
 }
 BLOCK = 2
+SESSION_SOURCES = ("startup", "resume", "clear", "compact", "fork")
 
 
 @dataclass(frozen=True)
@@ -177,6 +178,22 @@ def test_missing_files_block(harness: Harness, tmp_path: Path) -> None:
     for guard, result in results.items():
         assert result.returncode == BLOCK
         assert f"{kit}/guards/hooks/{guard}" in result.stderr
+
+
+@pytest.mark.parametrize("harness", list(Harness))
+def test_session_start_runs_only_for_a_new_session(harness: Harness, tmp_path: Path) -> None:
+    hooks_json = KIT_ROOT / "hooks/hooks.json"
+    if harness is Harness.CODEX:
+        hooks_json = install_codex(KIT_ROOT, tmp_path)
+
+    groups = json.loads(hooks_json.read_text())["hooks"]["SessionStart"]
+    sources = [
+        source
+        for source in SESSION_SOURCES
+        for group in groups
+        if wiring.matches(group.get("matcher"), source)
+    ]
+    assert sources == ["startup"]
 
 
 def test_same_skills(tmp_path: Path) -> None:
