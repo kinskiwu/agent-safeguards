@@ -363,10 +363,12 @@ def test_a_stale_result_fails_only_a_release(
     assert stale in result.stdout + result.stderr
 
 
-def test_a_symlink_in_a_kit_skill_fails(git_repo: GitRepoFactory) -> None:
+@pytest.mark.parametrize("has_result", [True, False])
+def test_a_symlink_in_a_kit_skill_fails(git_repo: GitRepoFactory, has_result: bool) -> None:
     repo = git_repo({**KIT, "shared/rules.md": "Rule one.\n"})
     (repo.path / "skills/fine-skill/references").symlink_to(repo.path / "shared")
-    write_result(repo.path, GAIN, {})
+    if has_result:
+        write_result(repo.path, GAIN, {})
 
     assert list(load_script(CHECK).findings(repo.path)) == [
         "skills/fine-skill: skills/fine-skill/references is a symlink, which the eval hash"
