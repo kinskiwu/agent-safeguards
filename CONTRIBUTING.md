@@ -31,7 +31,7 @@ mise exec -- just check
 
 Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, complete the independent review defined in `conventions`, then mark it ready.
 
-Put a check or guard change in a pull request of its own. The kit's check code is not a protected path, so `gate-change` cannot enforce this. The owner holds it in review.
+Put a check, guard, eval or `lib/` change in a pull request of its own, with only the Markdown docs that describe it. `gate-change` enforces this, because the kit config protects `guards/`, `checks/`, `evals/` and `lib/`.
 
 ## Skill evals
 
