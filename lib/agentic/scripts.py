@@ -130,7 +130,7 @@ TOO_DEEP = f"scripts nested more than {MAX_DEPTH} deep"
 TOO_MUCH = f"script text longer than {MAX_JUDGED_BYTES} bytes to judge"
 WRITTEN = "a script the same command writes"
 BUILT_PATH = "a script path the shell builds"
-UNKNOWN_FOLDER = "a script after a cd to a folder the shell builds"
+UNKNOWN_FOLDER = "a script in a folder the guard cannot name"
 NOT_TEXT = "a script that is not UTF-8 text"
 NOT_OPENED = "a script the guard cannot open"
 RECIPE_PREFIX_SET = "a Makefile that sets .RECIPEPREFIX"
@@ -157,7 +157,8 @@ class Folders(NamedTuple):
     """Where a relative path in a command may point."""
 
     known: tuple[Path, ...]
-    # A cd to a folder the shell builds makes any relative path unknown.
+    # Too many cds, or a folder a recipe or a variable sets, leave any
+    # relative path unknown.
     unknown: bool = False
 
 
