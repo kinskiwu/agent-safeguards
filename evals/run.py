@@ -60,6 +60,7 @@ CLAUDE_TOOLS = ["Write", "Edit", "Bash"]
 SKILL_DIRS = {"claude": ".claude/skills", "codex": ".agents/skills"}
 CODEX_LOGIN = "auth.json"
 SHOW_WORKSPACE = Path(__file__).with_name("show-workspace.js")
+RUNNER_FILES = (Path(__file__), SHOW_WORKSPACE)
 PASSED_ENV = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "TERM")
 PROMPTFOO_ENV = {
     "PROMPTFOO_DISABLE_TELEMETRY": "1",
@@ -382,9 +383,10 @@ def delta(summary: Summary, cached: dict[str, Any], harness: Harness) -> float:
 
 
 def baseline_key(kit: Path, evals: Path) -> str:
-    # A without-skill arm sees only the suite and the tools.
+    # A without-skill arm sees the suite and runner, never the skill.
     inputs = [
         skill_evals.suite_hash(kit, evals),
+        *(hashlib.sha256(path.read_bytes()).hexdigest() for path in RUNNER_FILES),
         PROMPTFOO_VERSION,
         *SDK_PACKAGES,
         CLAUDE_MODEL,
