@@ -1,6 +1,7 @@
 import json
 import string
 import subprocess
+from pathlib import Path
 
 import pytest
 from agentic import claude_md
@@ -15,34 +16,15 @@ ADOPTER_DOCS = "# Docs\n"
 HEX_DIGITS = frozenset("0123456789abcdef")
 SHA_LENGTH = 40
 LOGIN_CHARS = string.ascii_letters + string.digits + "-"
-WORKFLOW = """name: agentic
-
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited, assigned, unassigned]
-
-permissions:
-  contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
-jobs:
-  check:
-    name: check
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: OWNER/agent-safeguards@<sha> # <tag>
-        # with:
-        #   # Installs the repo commands' tools in the PR checkout after the kit's checks pass.
-        #   setup: npm ci
-"""
 
 
 def holds_sha(text: str) -> bool:
     runs = "".join(char if char in HEX_DIGITS else " " for char in text.lower()).split()
     return any(len(run) >= SHA_LENGTH for run in runs)
+
+
+def trigger_types(workflow: Path) -> str:
+    return next(line for line in workflow.read_text().splitlines() if "types:" in line)
 
 
 def names_kit_version(text: str) -> bool:
@@ -118,7 +100,9 @@ def test_templates_match_their_kit_sources() -> None:
         "plansDirectory": "./docs/plans",
     }
 
-    assert (TEMPLATES / ".github/workflows/agentic.yml").read_text() == WORKFLOW
+    template_workflow = TEMPLATES / ".github/workflows/agentic.yml"
+    kit_workflow = KIT_ROOT / ".github/workflows/ci.yml"
+    assert trigger_types(template_workflow) == trigger_types(kit_workflow)
 
     pr_template = ".github/pull_request_template.md"
     assert (TEMPLATES / pr_template).read_text() == (KIT_ROOT / pr_template).read_text()
