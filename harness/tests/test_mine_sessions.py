@@ -93,6 +93,8 @@ def home(tmp_path: Path) -> Path:
     worktree = kit_repo / ".claude/worktrees/x"
     write_jsonl(claude / "kit/resumed.jsonl", claude_lines(worktree, "claude-2"))
     write_jsonl(claude / "other/session.jsonl", claude_lines(vendored, "claude-3"))
+    # A deleted folder may have been a repo of its own.
+    write_jsonl(claude / "gone/session.jsonl", claude_lines(kit_repo / "gone/inner", "claude-4"))
     write_jsonl(tmp_path / ".codex/sessions/2026/12/18/rollout-1.jsonl", codex_lines(linked))
     return tmp_path
 
@@ -137,6 +139,7 @@ def test_records_allowlisted_sessions_once_and_lists_candidates(home: Path) -> N
     }
     assert len(records) == 5
     assert {r["repo"] for r in records} == {"kit-repo"}
+    assert {r["session_id"] for r in records} == {"claude-1", "codex-1"}
     candidates = read_jsonl(state_file(home, "learn-candidates.jsonl"))
     assert {c["command"] for c in candidates} == {
         "echo 'open",
@@ -173,6 +176,10 @@ def test_records_allowlisted_sessions_once_and_lists_candidates(home: Path) -> N
         (
             "blocked a command the guard cannot read (a glob after a cd in /tmp/e2e.sh): run it",
             "unreadable:a glob after a cd",
+        ),
+        (
+            "blocked a command the guard cannot read (a git alias in a line in scripts/x.sh in b)",
+            "unreadable:a git alias in a line",
         ),
         ("blocked a GraphQL call whose query is in a file the guard cannot read", "unreadable"),
         ("blocked because the guard failed: KeyError('x')", "guard_failed:KeyError"),

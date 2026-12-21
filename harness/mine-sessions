@@ -48,7 +48,7 @@ CONSTRUCTS = sorted(
 )
 CI_COMMAND = re.compile(r"\bgh (?:run watch|run view|pr checks)\b")
 # A script a guard names after a construct the parser does not export.
-NAMED_PATH = re.compile(r" in [./~].*")
+NAMED_PATH = re.compile(r"(?: in \S+(?:, \S+)*)+$")
 EXIT_CODE = re.compile(r"Exit code (\d+)")
 # `gh pr checks` exits 8 while checks are pending.
 PENDING = ("gh pr checks", 8)
@@ -239,7 +239,9 @@ def codex_command(payload: dict) -> str | None:
 def repo_name(cwd: str) -> str | None:
     """Return the name of the main checkout that holds `cwd`, if any."""
     start = Path(cwd.partition(WORKTREES)[0])
-    for folder in (start, *start.parents) if start.is_absolute() else ():
+    # A folder that is gone may have held a repo of its own.
+    readable = start.is_absolute() and start.is_dir()
+    for folder in (start, *start.parents) if readable else ():
         git = folder / ".git"
         if git.is_dir():
             return folder.name
