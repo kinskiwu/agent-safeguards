@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Print a branch's minimum review rounds and the path setting them."""
+
+import argparse
+import os
+import sys
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import TextIO
+
+KIT_DIR = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import defaults, gitrange, report  # noqa: E402
+
+NAME = "review-depth"
+GATE_CODE_FOLDERS = (
+    "guards/",
+    "checks/",
+    "ci/",
+    "hooks/",
+    "harness/",
+    "lib/",
+    ".github/workflows/",
+)
+GATE_CODE_ROUNDS = 2
+DOCS_PATTERNS = ("docs/**/*.md", "README.md", "CHANGELOG.md")
+DOCS_ROUNDS = 0
+OTHER_ROUNDS = 1
+
+
+@dataclass(frozen=True)
+class Depth:
+    rounds: int
+    path: str | None
+
+
+def required_depth(paths: Sequence[str]) -> Depth:
+    depths = [Depth(rounds_for(path), path) for path in paths]
+    return max(depths, key=lambda depth: depth.rounds, default=Depth(DOCS_ROUNDS, None))
+
+
+def rounds_for(path: str) -> int:
+    # A case-insensitive checkout runs Guards/ as guards/.
+    if path.lower().startswith(GATE_CODE_FOLDERS):
+        return GATE_CODE_ROUNDS
+    if any(PurePosixPath(path).full_match(pattern) for pattern in DOCS_PATTERNS):
+        return DOCS_ROUNDS
+    return OTHER_ROUNDS
+
+
+def describe(depth: Depth) -> str:
+    if depth.path is None:
+        return f"{depth.rounds} rounds: no changes"
+    noun = "round" if depth.rounds == 1 else "rounds"
+    return f"{depth.rounds} {noun}, set by {depth.path}"
+
+
+def main(
+    argv: Sequence[str],
+    root: Path,
+    environ: Mapping[str, str],
+    out: TextIO,
+    clock: Callable[[], float],
+) -> int:
+    parser = argparse.ArgumentParser(prog=NAME)
+    parser.add_argument("--base", help="judge the changes since this ref's merge base")
+    args = parser.parse_args(argv)
+    started = clock()
+
+    try:
+        if args.base:
+            base = gitrange.merge_base(root, args.base)
+        else:
+            default_branch = defaults.load().commit_range.default_branch
+            base = gitrange.base_commit(root, environ, default_branch)
+        depth = required_depth(gitrange.changed_files(root, base))
+    except gitrange.GitError as error:
+        detail = f"cannot read the changed paths: {error}"
+        return report.write(out, NAME, "FAIL", clock() - started, detail, report.FAILED)
+
+    return report.write(out, NAME, "PASS", clock() - started, describe(depth), report.PASSED)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], Path.cwd(), os.environ, sys.stdout, time.monotonic))
