@@ -360,7 +360,10 @@ def protected_repo(home: Path, origin: str = HTTPS_ORIGIN) -> tuple[Path, dict[s
 
     global_config = home / "gitconfig"
     helper = f"{KIT_ROOT}/harness/app-token git-credential"
-    global_config.write_text(f'[credential "https://github.com/o/"]\n\thelper = {helper}\n')
+    global_config.write_text(
+        "[credential]\n\thelper = owner\n"
+        f'[credential "https://github.com/o/"]\n\thelper =\n\thelper = {helper}\n'
+    )
     env = {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(home),
@@ -401,9 +404,15 @@ def rules_without(rule_type: str) -> list[dict[str, object]]:
             "https://github.com/O/r.git",
             None,
             None,
-            "origin (https://github.com/O/r.git) is outside the App's credential scope"
-            " (https://github.com/o/)",
+            "origin (https://github.com/O/r.git) reaches the credential helper 'owner' first",
             id="owner-case-escapes-scope",
+        ),
+        pytest.param(
+            None,
+            None,
+            None,
+            f"origin ({HTTPS_ORIGIN}) reaches the credential helper 'gh-login' first",
+            id="later-reset-drops-the-app",
         ),
         pytest.param(
             None,
@@ -483,6 +492,9 @@ def test_each_repo_weakness_fails(
     repo, env = protected_repo(tmp_path, origin or HTTPS_ORIGIN)
     if endpoint:
         serve(tmp_path, endpoint, answer)
+    if "gh-login" in problem:
+        with (tmp_path / "gitconfig").open("a") as config:
+            config.write('[credential "https://github.com"]\n\thelper =\n\thelper = gh-login\n')
 
     result = run_script(DOCTOR, "--repo", cwd=repo, env=env)
 
