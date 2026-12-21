@@ -42,7 +42,7 @@ Module design is in `codebase-design`, test writing in `tdd`, agent docs in `wri
 6. In a two-round PR, if anything was fixed, review only the fix commits, once. Fix or list what that second round raises; there is no third round.
 7. Post one PR comment covering every round: each finding with its outcome (fixed with its commit, issue opened, or rejected with the reason), "No findings", or "No agent review: <class>". Keep it minimal: one bold count line across all rounds, such as **Review: 3 findings, 2 fixed.**, or the "No findings" or "No agent review" line alone; then one line per finding: the defect in a few words and its outcome, `Fixed`, the issue number, or `Rejected` with a reason of a few words. No explanation of the logic; the diff and commits hold it.
 8. Mark the PR ready (`gh pr ready`) and ask the owner to merge it.
-9. Merge only after the owner approves this PR, in chat or at the `gh pr merge` permission prompt: `gh pr merge <PR> --rebase`, never `--admin` or `--auto`. One approval covers one PR.
+9. Merge only after the owner approves this PR, in chat or at the `gh pr merge` permission prompt: `gh pr merge <PR> --rebase`, never `--admin` or `--auto`. If your harness does not prompt for `gh pr merge`, wait for approval in chat. One approval covers one PR; a push after it needs a new one.
 
 ## Python
 
