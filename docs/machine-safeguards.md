@@ -8,7 +8,7 @@ The Claude Code installer:
 
 - keeps existing settings and the owner's deny rules;
 - installs the kit's current deny rules and removes ones a later kit drops;
-- disables auto-updates;
+- disables auto-updates and, by default, plugin auto-updates (see [plugin updates](#plugin-updates));
 - lists the kit's rules in `settings.agent-safeguards.json` beside each `settings.json`. For a symlink, the record sits beside the target and takes its name.
 
 The Codex installer keeps existing configuration, adds the guards, disables the update check and links the kit's skills.
@@ -126,24 +126,29 @@ A guard that runs past its 10-second timeout blocks the call in Claude Code. The
 
 ## Kit versions
 
-The user-scope plugin stays on the tag installed on the machine. Renovate updates only repository pins.
+`harness/update` moves a machine to a kit release. Repositories pin the kit only in their CI action and pre-commit hook.
 
-Mixing kit versions at machine and repository scope is untested. Each Claude Code session in a
-repository that pins the kit warns when the running plugin's version differs from that pin.
+Each session warns when the repository's CI action pin differs from the running kit. For a newer pin, the warning names the `harness/update` command. For an older pin, it asks you to update the repository's pins.
 
 ### Update the machine safeguards
 
-`claude plugin marketplace update` keeps the marketplace on the tag it was added at. To move to
-a new tag, remove the marketplace and add it again. Run these commands in the kit clone at the
-new release tag. Do not run them in a repository that pins the kit: its `.claude/settings.json`
-also declares the marketplace. Replace `OWNER` and `<tag>` with the kit owner and new tag.
+Run `harness/update` with the new release tag from any kit clone:
 
 ```bash
-claude plugin marketplace remove agent-safeguards --scope user
-claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
-claude plugin install agent-safeguards@agent-safeguards --scope user
-python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+python3 harness/update <tag>
 ```
 
-Removing the marketplace also uninstalls the plugin; the install step restores it.
+It runs these steps and stops at the first that fails:
+
+1. It checks out the tag in `${XDG_DATA_HOME:-~/.local/share}/agent-safeguards/<tag>`. It refuses a folder at another commit or with local changes.
+2. It points the user-scope `agent-safeguards` marketplace at that folder, then installs and updates the plugin at user scope.
+3. It removes the kit's project-scope plugin installs. It names and skips each project whose `.claude/settings.json` still enables the plugin.
+4. It runs that folder's Claude Code and Codex installers, then `doctor` for both harnesses.
+
+`--config-dir` selects a Claude Code config folder; repeat it for each folder. The default is `$CLAUDE_CONFIG_DIR`, or `~/.claude`.
+
+### Plugin updates
+
+The Claude Code installer sets `DISABLE_AUTOUPDATER=1`, which stops Claude Code and plugin auto-updates. Pass `--no-freeze-plugins` to `harness/update` or `harness/claude/install` to set `FORCE_AUTOUPDATE_PLUGINS=1` as well. Plugins then update again, while Claude Code stays frozen.
+
+Frozen is the default. An updated plugin can add hooks that run beside the guards, and `doctor` never tested them.
