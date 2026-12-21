@@ -99,6 +99,8 @@ def test_gate_files_carry_markdown_docs(git_repo: GitRepoFactory, docs: str) -> 
         "docs/AGENTS.md",
         "docs/guides/CLAUDE.md",
         "docs/plans/next.md",
+        "docs/Agents.md",
+        "docs/Plans/next.md",
         "templates/repo/AGENTS.kit.md",
         "src/README.md",
         "docs/notes.txt",
