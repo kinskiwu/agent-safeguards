@@ -40,7 +40,7 @@ EFFORT = "high"
 REPEATS = 3
 BUDGET_USD = 5.0
 # Owner decision 2026-11-14: one round of conventions costs about $5.50.
-SKILL_BUDGET_USD = {"conventions": 10.0}
+SKILL_BUDGET_USD = {"conventions": 50.0}
 CLAUDE_CALL_BUDGET_USD = 0.75
 # promptfoo's Codex provider has no spend cap; going over stops a run.
 CODEX_CALL_BOUND_USD = 0.75
