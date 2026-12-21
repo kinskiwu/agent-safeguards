@@ -33,7 +33,7 @@ protected_names = [
 ]
 # Markdown docs a gate PR may change too, as root-relative patterns, so a gate
 # change and the docs that describe it ship together.
-docs_with_gate = ["docs/**/*.md", "README.md", "CHANGELOG.md"]
+docs_with_gate = ["docs/**/*.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md"]
 
 [checks.pr-evidence]
 # Bots that cannot write an issue reference or the template; GitHub sets the login.
