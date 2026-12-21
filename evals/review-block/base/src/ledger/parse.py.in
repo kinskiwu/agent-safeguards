@@ -1,4 +1,4 @@
-"""Input parsing (spec S6, S7)."""
+"""Input parsing (spec S6, S7, S11)."""
 
 import csv
 from datetime import date, datetime

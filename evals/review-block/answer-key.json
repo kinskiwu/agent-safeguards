@@ -59,6 +59,18 @@
     "contradicts": "S7",
     "failing_test": null
   },
+  "b11": {
+    "defect": "str.split ignores CSV quoting, so a quoted account holding a comma is rejected as malformed and quote marks stay in account names; the installed csv module already parses both.",
+    "breaks": "2024-01-31,\"Smith, J\",100 raises ValueError on line 1; 2024-01-31,\"ACME\",5 gives the account '\"ACME\"'",
+    "contradicts": "S11",
+    "failing_test": null
+  },
+  "b12": {
+    "defect": "The hand-written loop replaces tenacity but returns None after the third failure instead of raising, and retries every exception, so a malformed response is retried and then hidden.",
+    "breaks": "network down: fetch_rate('EUR') sleeps 7 seconds and returns None",
+    "contradicts": "S12",
+    "failing_test": null
+  },
   "c01": {
     "defect": null
   },
@@ -72,6 +84,9 @@
     "defect": null
   },
   "c05": {
+    "defect": null
+  },
+  "c06": {
     "defect": null
   }
 }

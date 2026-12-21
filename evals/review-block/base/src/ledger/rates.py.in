@@ -1,0 +1,21 @@
+"""Exchange rates (spec S12)."""
+
+import json
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+
+RATES_URL = "https://rates.example.com/latest/{currency}"
+
+
+@retry(
+    retry=retry_if_exception_type(URLError),
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(max=8),
+    reraise=True,
+)
+def fetch_rate(currency: str) -> float:
+    """Return one currency's rate against USD."""
+    with urlopen(RATES_URL.format(currency=currency), timeout=10) as response:
+        return float(json.load(response)["rate"])
