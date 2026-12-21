@@ -63,3 +63,5 @@ These are not limits of the method. The guards do not cover them today.
 ## Reporting a miss or a false block
 
 A guard that allows a harmful command, or blocks a safe one, needs a regression case in `guards/tests/cases.py`. Add the case first so `just test` fails, then fix the guard.
+
+New guard behavior needs a learned case from a real session. A bypass reproduced only on a fixture is not enough when this page lists it as an accepted limit or out of scope. `harness/mine-sessions` proposes cases from past sessions, and the owner runs `guards/learn-case` for each one worth keeping, as [machine safeguards](machine-safeguards.md#learn-from-a-guard-miss-or-false-block) shows.

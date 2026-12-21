@@ -87,6 +87,8 @@ The command runs the guard on the text in the current directory and prints today
 
 `just test` now fails on that case until the guard decides the other way. Commit the failing case first, then the fix. A guard fix goes in a pull request of its own. Keep the case afterwards, because a known-bad case is never deleted.
 
+Only the owner runs `guards/learn-case`, on a command from a real session; `harness/mine-sessions --candidates` proposes them. The [threat model](threat-model.md#reporting-a-miss-or-a-false-block) says why a guard changes only on such a case.
+
 Two things are not built, because the cases already carry what they would add:
 
 - A log of block events cannot see a miss, and cannot tell a false block from a correct one. It would also add a write path to a guard that must fail closed.
