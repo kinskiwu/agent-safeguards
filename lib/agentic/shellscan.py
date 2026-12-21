@@ -101,9 +101,12 @@ CHAIN_OPERATORS = frozenset({"&&", "||", ";", "\n"})
 # Characters that could route a heredoc's text into a command, in an
 # operator token: one that is all separators.
 ROUTING = frozenset("|&()`")
-# Pipes and redirections, which act only within their own command.
+# Pipes and redirections, which act only within their own command; a
+# bare `&` runs a background job beside the next one.
 STREAM_OPERATORS = frozenset("|&<>")
-GROUP_OPENER = "{"
+BACKGROUND = "&"
+# Words that open a group, loop or branch, which may hold a later line.
+COMPOUND_OPENERS = frozenset({"{", "do", "then", "else", "elif", "in"})
 # What an unquoted heredoc body expands into commands with.
 BODY_EXPANSIONS = ("$(", "${", "`")
 HEREDOC_MARK = "\0heredoc"
@@ -141,9 +144,7 @@ CONDITIONAL_OPENERS = ("[[ ", "[[\t", "[[\n", "[[(")
 # What may end a word before code that a scan of nested quotes reads.
 CODE_BREAKS = WORD_BREAKS | {")"}
 CASE = ("case ", "case\t", "case\n")
-# Commands that parse a quoted script again, and what splits words
-# where a scan of nested quotes looks for one.
-SCRIPT_RUNNERS = SHELLS | SCRIPT_BUILTINS
+# What splits words where a scan of nested quotes looks for a command.
 SCRIPT_BREAKS = CODE_BREAKS | {"{", "}"}
 # A substitution or parameter in double quotes that holds no quote,
 # escape, comment or nesting, so bash reads it as the flat text does.
@@ -594,10 +595,12 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
         elif char in QUOTES:
             quote = char
         elif char == "\n":
-            line = "".join(script)[line_start:] if pending else ""
+            so_far = "".join(script) if pending else ""
+            line = so_far[line_start:]
+            opened = bool(pending) and opens_compound(so_far)
             for heredoc in pending:
                 body, index, closed = read_body(command, index, heredoc)
-                if not (closed and writes_text(line, heredoc, body)):
+                if not (closed and writes_text(line, heredoc, body, opened=opened)):
                     bodies.append(body)
                 # A shell reads an unquoted body without its escapes.
                 unescaped = SHELL_ESCAPE.sub(r"\1", body)
@@ -643,20 +646,20 @@ def text_substitution(command: str, index: int, quote: str) -> tuple[str, int] |
     return " ".join(shlex.quote(part) for part in text.split()), close.end()
 
 
-def writes_text(line: str, heredoc: Heredoc, body: str) -> bool:
+def writes_text(line: str, heredoc: Heredoc, body: str, *, opened: bool) -> bool:
     """Whether the heredoc only feeds a command that reads it as text.
 
     That is `cat` or `tee` writing it out, or `gh pr` or `gh issue`
     reading a quoted body. The body must not expand to commands, and
     nothing on its line may pipe it on or run a substitution. A pipe or
     redirection in a command chained before the heredoc's ends there,
-    unless a `{` group on the line may hold both.
+    unless the command so far `opened` a group, loop or branch.
     """
     if not heredoc.quoted and any(marker in body for marker in BODY_EXPANSIONS):
         return False
 
     tokens = line_tokens(line, heredoc)
-    start = 0 if GROUP_OPENER in tokens else segment_start(tokens)
+    start = 0 if opened else segment_start(tokens)
     if any(routes_before(token) for token in tokens[:start]):
         return False
     if any(not chains(token) and routes(token) for token in tokens[start:]):
@@ -708,7 +711,18 @@ def segment_start(tokens: list[str]) -> int:
 
 def routes_before(token: str) -> bool:
     # A group or substitution opened before may still hold the heredoc.
-    return not chains(token) and routes(token) and not set(token) <= STREAM_OPERATORS
+    if chains(token) or not routes(token):
+        return False
+    return token == BACKGROUND or not set(token) <= STREAM_OPERATORS
+
+
+def opens_compound(script: str) -> bool:
+    # Unlexable text counts as open, so the heredoc check fails closed.
+    try:
+        tokens = lex(script)
+    except ValueError:
+        return True
+    return any(token in COMPOUND_OPENERS or "(" in token for token in tokens)
 
 
 def chains(token: str) -> bool:
@@ -1214,7 +1228,7 @@ def every_dollar_quote(text: str) -> set[str]:
 def runs_script(text: str) -> bool:
     # Bash drops quotes and backslashes from a word such as `b""ash`.
     spaced = "".join(" " if char in SCRIPT_BREAKS else char for char in unquote(text))
-    return any(command_name(word) in SCRIPT_RUNNERS for word in spaced.split())
+    return any(command_name(word) in PRINT_RUNNERS for word in spaced.split())
 
 
 def scan_nested(rest: str, index: int, stack: list[Nesting]) -> int | None:
