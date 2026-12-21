@@ -51,7 +51,8 @@ def test_learned_case_joins_cases_and_shows_todays_decision(
     assert status == 0
     assert "today the guard blocks" in output
     module = load_script(cases_copy)
-    (learned,) = module.LEARNED_CASES
+    *earlier, learned = module.LEARNED_CASES
+    assert len(earlier) == len(load_script(KIT_CASES).LEARNED_CASES)
     assert (learned.guard, learned.tool_input, learned.blocks) == (
         "no-secret-read",
         {"command": command},
