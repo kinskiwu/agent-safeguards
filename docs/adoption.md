@@ -10,7 +10,7 @@ the full order, including repository settings and the cases that need different 
    Until the base branch has this file, CI warns and uses the pull request's copy. CI runs the
    kit's checks, then the optional `setup` script, then the repository commands.
 2. Copy `templates/repo/`. Replace `OWNER` with the kit owner's GitHub name, `<tag>` with the
-   newest release tag, and `<sha>` with that tag's commit. The four pins and their files are in
+   newest release tag, and `<sha>` with that tag's commit. The three pins and their files are in
    the [README](../README.md#adopt-the-kit-in-a-repository).
 3. Merge the rules in `AGENTS.kit.md` into the repository's `AGENTS.md`. The copy also holds the
    pull request template and an empty `docs/plans/` folder for agents' plans.
@@ -25,17 +25,14 @@ the full order, including repository settings and the cases that need different 
    `- id: sync-claude-md` from `.pre-commit-config.yaml`, because the hook would replace the
    symlink with a copy.
 
-The plugin pin needs a trusted repository folder. Without a GitHub SSH key, set
-`CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`.
-
 ## Merge in two pull requests
 
 Open the instructions pull request first. It adds the pull request template, `docs/plans/`,
 `AGENTS.md` and `CLAUDE.md`.
 
-After it merges, open a gate-only pull request with `.agent-safeguards.toml` and the four pin
-files. `gate-change` rejects a pull request that mixes these files, or any path in
-`protected_paths`, with changes other than Markdown docs.
+After it merges, open a gate-only pull request with `.agent-safeguards.toml`,
+`.claude/settings.json` and the three pin files. `gate-change` rejects a pull request that
+mixes these files, or any path in `protected_paths`, with changes other than Markdown docs.
 
 ## Set the repository policy
 
@@ -49,14 +46,17 @@ Require the `agentic` workflow's `check` job on the default branch.
 
 ## Set up each clone
 
-After trusting the repository folder, each developer installs the project plugin and pre-commit
-hooks once per clone:
+Each developer installs the pre-commit hooks once per clone. The guards come from the
+[machine safeguards](../README.md#install-the-machine-safeguards), not from the repository.
 
 ```bash
-claude plugin install agent-safeguards@agent-safeguards --scope project
 pre-commit install
 ```
 
 The hooks run the fast checks and regenerate `CLAUDE.md` on each commit. Renovate proposes one
-pull request per kit release and updates all four pins. It does not update the deny rules copied
+pull request per kit release and updates all three pins. It does not update the deny rules copied
 into `.claude/settings.json`.
+
+A repository adopted earlier also declares the plugin in `.claude/settings.json`. Remove
+`extraKnownMarketplaces` and `enabledPlugins` from it in a gate-only pull request. The next
+`harness/update` on each machine then removes that repository's project-scope plugin install.

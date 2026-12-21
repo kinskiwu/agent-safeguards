@@ -29,7 +29,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 
 | Term | Meaning | Source |
 |---|---|---|
-| adopter, downstream repo | A repository that uses the kit. It owns a `.agent-safeguards.toml`, pins the kit in four files and copies the rest of `templates/repo/` once. | [repository adoption](adoption.md) |
+| adopter, downstream repo | A repository that uses the kit. It owns a `.agent-safeguards.toml`, pins the kit in three files and copies the rest of `templates/repo/` once. | [repository adoption](adoption.md) |
 | `always_protected` | The kit's default gate files, as root-relative paths. Every repo gets them whatever its config says. | [`defaults.toml`](../lib/agentic/defaults.toml), [work types](work-types.md#gate-files) |
 | `app-token` | `harness/app-token` makes git and `gh` act as the agents' GitHub App in the owner's repos, with no fallback to another login there. | [machine safeguards](machine-safeguards.md#agent-identity) |
 | base-branch config | The CI gate runs the `full` list with the `.agent-safeguards.toml` from the PR's base branch, so a PR that edits its own checks is judged by the list it started from. When the base has no config yet, the gate warns and uses the PR's own. | [work types](work-types.md#how-the-lists-run), [`ci/gate`](../ci/gate) |
@@ -46,7 +46,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 | kit | This repository, `agent-safeguards`, released as `v*` tags: the checks, guards, skills, harness tools and templates other repos pin. | [README](../README.md) |
 | learned case | A guard test case, in `LEARNED_CASES`, that records a real miss or false block. `guards/learn-case` appends it, and `just test` fails until the guard decides the way the case says. | [machine safeguards](machine-safeguards.md#learn-from-a-guard-miss-or-false-block) |
 | mandatory check | `instructions-lint`, `gate-change` and `pr-evidence`. `full` always runs them, whether or not the list names them. | [work types](work-types.md#how-the-lists-run) |
-| pin | An exact kit version a downstream repo references. The four pins are the CI action by commit SHA, the pre-commit hooks by `rev`, the Claude Code plugin by tag and the Renovate preset by tag; Renovate bumps all four in one PR. | [README](../README.md#adopt-the-kit-in-a-repository) |
+| pin | An exact kit version a downstream repo references. The three pins are the CI action by commit SHA, the pre-commit hooks by `rev` and the Renovate preset by tag; Renovate bumps all three in one PR. | [README](../README.md#adopt-the-kit-in-a-repository) |
 | plan | A short plan an agent commits to `docs/plans/` before the code it plans, naming the goal, the files and the checks that prove it. The work type sets when one is needed, and the PR that finishes the work deletes it, or the next PR when that one may hold only gate files. | [work types](work-types.md#starting-sets) |
 | promotion | The four steps by which agents earn autonomy for one change class within one work type, from interactive only to auto-merge. A revert drops a step; the owner decides each promotion. | [promotion](promotion.md) |
 | `protected_names` | File names protected in every folder, such as `conftest.py` and the pytest, ruff and ShellCheck config files, because those tools read the nearest copy. | [`defaults.toml`](../lib/agentic/defaults.toml), [work types](work-types.md#gate-files) |
@@ -76,7 +76,7 @@ flowchart TB
         action["action.yml and ci/gate<br/>CI gate: full list, base-branch config"]
         hookdefs[".pre-commit-hooks.yaml<br/>fast list and CLAUDE.md sync"]
         plugin[".claude-plugin/<br/>plugin and marketplace manifests"]
-        preset["renovate/default.json<br/>preset that bumps all four pins"]
+        preset["renovate/default.json<br/>preset that bumps all three pins"]
         runner["checks/run<br/>runs the fast or full list"]
         checks["checks/#lt;name#gt;/check<br/>kit checks"]
         hooks["hooks/hooks.json<br/>Claude Code guard and session-start wiring"]
