@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail a branch that changes gate files together with other files."""
+"""Fail a branch that mixes gate files with files other than docs."""
 
 import os
 import sys
@@ -13,7 +13,7 @@ sys.path.insert(0, str(KIT_DIR / "lib"))
 from agentic import config, defaults, gitrange, report  # noqa: E402
 
 NAME = "gate-change"
-MIXED = "gate file changed together with other files; move it to its own PR"
+MIXED = "gate file changed together with files other than docs; move it to its own PR"
 
 
 def findings(root: Path, environ: Mapping[str, str]) -> Iterator[str]:
@@ -36,7 +36,13 @@ def findings(root: Path, environ: Mapping[str, str]) -> Iterator[str]:
         or path.lower() in kit_defaults.any_case_protected
         or PurePosixPath(path).name in kit_defaults.protected_names
     ]
-    if len(gate) < len(changed):
+    others = [
+        path
+        for path in changed
+        if path not in gate
+        and not any(PurePosixPath(path).full_match(docs) for docs in kit_defaults.docs_with_gate)
+    ]
+    if gate and others:
         yield from (f"{path}: {MIXED}" for path in gate)
 
 
