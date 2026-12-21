@@ -140,8 +140,9 @@ def findings(tmp_path: Path, pull: dict[str, object]) -> list[str]:
         pytest.param(
             {"title": "Feat: Cap retries (ENG-123)", "body": LINEAR_BODY}, [], id="linear-key"
         ),
-        pytest.param(
-            {"body": BODY.replace("- [x] Closes", "Closes")}, [], id="closes-without-box"
+        *(
+            pytest.param({"body": BODY.replace("- [x] Closes", closes)}, [], id=case)
+            for case, closes in [("closes-without-box", "Closes"), ("closes-bullet", "- Closes")]
         ),
         pytest.param(
             {"body": BODY.replace("- [X] The description", "- [ ] The description")},
