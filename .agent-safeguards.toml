@@ -8,7 +8,7 @@ protected_paths = [
 fast = ["lint", "tests-fast"]
 full = [
     "lint", "tests-fast", "tests", "skills-lint",
-    "instructions-lint", "gate-change", "pr-evidence", "zizmor", "private-data",
+    "instructions-lint", "gate-change", "pr-evidence", "review-depth", "zizmor", "private-data",
 ]
 
 [commands]
