@@ -12,6 +12,7 @@ import tomllib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 KIT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KIT_DIR / "lib"))
@@ -167,6 +168,10 @@ APP_HELPER = "app-token git-credential"
 # Listing deploy keys needs Administration read.
 ADMIN_PROBE = "keys"
 DENIED = (403, 404)
+RATE_LIMITED = "rate limit"
+# More rules than one page holds would hide some from the checks.
+RULES_PAGE = 100
+PROBE_KEY = "doctorprobe"
 
 
 class ApiError(Exception):
@@ -194,12 +199,24 @@ def git_lines(*arguments: str) -> list[str]:
     return result.stdout.splitlines()
 
 
+def context_matches(context: str, url: str) -> bool:
+    if not context:
+        return True
+
+    # A context with no scheme matches any protocol.
+    probe = context if "://" in context else f"https://{context}"
+    key = f"credential.{PROBE_KEY}"
+    return git_lines(
+        "-c", f"credential.{probe}.{PROBE_KEY}=1", "config", "--get-urlmatch", key, url
+    ) == ["1"]
+
+
 def credential_helpers(url: str) -> list[str]:
     helpers: list[str] = []
     for line in git_lines("config", "--get-regexp", r"^credential\.(.*\.)?helper$"):
         key, _, value = line.partition(" ")
         context = key.removeprefix("credential.").removesuffix("helper").removesuffix(".")
-        if context and url != context and not url.startswith(context.rstrip("/") + "/"):
+        if not context_matches(context, url):
             continue
         # An empty helper clears the list (gitcredentials(7)).
         helpers = [*helpers, value] if value else []
@@ -213,31 +230,48 @@ def repo_slug(url: str) -> str:
     return "/".join(path.split("/")[-2:])
 
 
+def without_userinfo(url: str) -> str:
+    parts = urlsplit(url)
+    return parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
+
+
 def remote_problems(push_url: str, helpers: Sequence[str]) -> Iterator[str]:
+    https = f"https://github.com/{repo_slug(push_url)}.git"
+    shown = without_userinfo(push_url)
     if not push_url.startswith("https://"):
-        https = f"https://github.com/{repo_slug(push_url)}.git"
         fix = run_fix("git", "remote", "set-url", "origin", https)
         yield f"origin pushes to {push_url}, which skips the App{fix}"
+    elif urlsplit(push_url).password is not None:
+        fix = run_fix("git", "remote", "set-url", "--push", "origin", https)
+        yield f"origin ({shown}) holds a password in its URL, which skips the App{fix}"
     elif not helpers or APP_HELPER not in helpers[0]:
         setup = run_fix("python3", KIT_DIR / "harness/app-token", "setup", "--bin-dir", "DIR")
         first = helpers[0] if helpers else "none"
         yield (
-            f"origin ({push_url}) reaches the credential helper {first!r} first, not the App's;"
+            f"origin ({shown}) reaches the credential helper {first!r} first, not the App's;"
             f" spell the owner as the App's scope does{setup}"
         )
 
 
 def ruleset_problems(api: Api, repo: str) -> Iterator[str]:
     branch = api(f"repos/{repo}")["default_branch"]
-    rules = api(f"repos/{repo}/rules/branches/{branch}")
+    rules = api(f"repos/{repo}/rules/branches/{branch}?per_page={RULES_PAGE}")
     if not rules:
         yield f"{repo}: no ruleset protects {branch}; add one in the repo settings"
+        return
+    if len(rules) >= RULES_PAGE:
+        yield f"{repo}: {branch} has {RULES_PAGE} or more rules, more than doctor reads"
         return
 
     for ruleset_id in sorted({rule["ruleset_id"] for rule in rules}):
         ruleset = api(f"repos/{repo}/rulesets/{ruleset_id}")
-        if ruleset.get("current_user_can_bypass") != "never":
-            yield f"{repo}: the agent's token can bypass ruleset {ruleset_id}"
+        match ruleset.get("current_user_can_bypass"):
+            case "never":
+                pass
+            case None:
+                yield f"{repo}: GitHub did not say if the token can bypass ruleset {ruleset_id}"
+            case _:
+                yield f"{repo}: the agent's token can bypass ruleset {ruleset_id}"
         if ruleset.get("bypass_actors"):
             yield f"{repo}: ruleset {ruleset_id} has bypass actors; remove them"
 
@@ -262,23 +296,24 @@ def ruleset_problems(api: Api, repo: str) -> Iterator[str]:
     try:
         api(f"repos/{repo}/{ADMIN_PROBE}")
     except ApiError as error:
-        if error.status in DENIED:
+        if error.status in DENIED and RATE_LIMITED not in str(error).lower():
             return
         raise
     yield f"{repo}: the agent's token has Administration access; remove it from the token"
 
 
 def repo_problems(api: Api) -> Iterator[str]:
-    push_url = next(iter(git_lines("remote", "get-url", "--push", "origin")), "")
-    if not push_url:
+    push_urls = git_lines("remote", "get-url", "--push", "--all", "origin")
+    if not push_urls:
         yield "this folder has no origin remote; run doctor --repo inside a repo"
         return
 
-    yield from remote_problems(push_url, credential_helpers(push_url))
-    repo = repo_slug(push_url)
+    for push_url in push_urls:
+        yield from remote_problems(push_url, credential_helpers(push_url))
+    repo = repo_slug(push_urls[0])
     try:
         yield from ruleset_problems(api, repo)
-    except (ApiError, KeyError, TypeError, ValueError) as error:
+    except (ApiError, AttributeError, KeyError, TypeError, ValueError) as error:
         yield f"{repo}: cannot read the server posture ({error})"
 
 
