@@ -29,7 +29,7 @@ Each guard is a hook that reads a tool call's text before it runs. It exits 0 to
 - **A separate agent identity.** Agents act as a GitHub App with no admin and no status writes. Every PR needs one approval from the owner, given in the browser. [Machine safeguards](machine-safeguards.md#agent-identity) shows the setup.
 - **A read-only cloud identity** for agents stops infrastructure changes.
 - **Secrets kept outside the working directory** stop secret reads that no name matches.
-- **The owner's approval of each merge.** `no-main-push` allows a plain `gh pr merge` and blocks `--admin` and `--auto`. An agent merges a PR only after the owner approves it, in chat or at the permission prompt. A ruleset that requires an approval stops a merge without one.
+- **The owner's approval of each merge.** `no-main-push` allows a plain `gh pr merge` and blocks `--admin` and `--auto`. An agent merges a PR only after the owner approves it, in chat or at the permission prompt. When agents act as the GitHub App, a ruleset requiring an approval stops a merge the owner has not approved.
 
 ## Rules the guards keep
 
