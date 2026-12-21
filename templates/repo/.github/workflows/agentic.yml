@@ -2,7 +2,7 @@ name: agentic
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, assigned, unassigned]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
