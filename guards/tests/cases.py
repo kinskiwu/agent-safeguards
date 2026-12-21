@@ -1533,7 +1533,7 @@ UNREAD_SCRIPT_REASONS = {
     "make -C depinc build": "a make include the guard cannot name: $(DEPS); name the include",
     "./ansi.sh": "$'...' quoting with backslash escapes in ./ansi.sh",
     "make -C mkpwd deploy": "a script path the shell builds: ${MAKE_VALUE}/push.sh",
-    "cd wd3 && just wd": "a script after a cd to a folder the shell builds",
+    "cd wd3 && just wd": "a script in a folder the guard cannot name",
     'HOME=/tmp; bash "$HOME/push.sh"': "a script path the shell builds: $HOME/push.sh",
     "make -C big a b c d e; make -C big e d c b a; make -C big c a e b d": (
         "script text longer than 131072 bytes to judge"
