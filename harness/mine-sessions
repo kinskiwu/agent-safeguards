@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""Count guard blocks, skill loads and CI failures in allowed repos."""
+
+import argparse
+import json
+import os
+import re
+import shlex
+import sys
+import tomllib
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, date, datetime
+from enum import StrEnum
+from pathlib import Path
+
+KIT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import versions  # noqa: E402
+
+ALLOWLIST = Path(".config/agent-safeguards/learn.toml")
+RECORDS_FILE = "sessions.jsonl"
+CANDIDATES_FILE = "learn-candidates.jsonl"
+GUARDS = sorted(
+    path.name for path in (KIT_DIR / "guards/hooks").iterdir() if not path.name.startswith(".")
+)
+GUARD_LINE = re.compile(rf"\b({'|'.join(map(re.escape, GUARDS))}): (blocked[^\n]*)")
+CLAUDE_HOOK_ERROR = "PreToolUse:"
+CODEX_HOOK_BLOCK = "blocked by PreToolUse hook: "
+GUARD_FAILED = re.compile(r"blocked because the guard failed: (\w+)")
+UNREADABLE = re.compile(r"cannot read \(([^)]*)\)")
+# Codes leave out the script or path a guard names, so they group.
+NAMED_SOURCE = re.compile(r": .*| in \S+$")
+CI_COMMAND = re.compile(r"\bgh (?:run watch|run view|pr checks)\b")
+WORKTREES = "/.claude/worktrees/"
+CODEX_SHELL_TOOLS = {"exec_command", "shell", "shell_command"}
+SHELL_FLAGS = {"-c", "-lc"}
+# Lines without these hold no tool call, failure or session header.
+LINE_MARKERS = ('"tool_use"', '"is_error":true', '"is_error": true', '"session_meta"', "_call")
+
+
+class Kind(StrEnum):
+    GUARD_BLOCK = "guard_block"
+    SKILL_LOAD = "skill_load"
+    CI_FAILURE = "ci_failure"
+
+
+@dataclass(frozen=True)
+class Event:
+    harness: str
+    session_id: str
+    cwd: str
+    call_id: str
+    kind: Kind
+    guard: str | None
+    reason_code: str
+    time: str
+    command: str | None
+
+
+@dataclass(frozen=True)
+class Record:
+    harness: str
+    session_id: str
+    repo: str
+    kind: Kind
+    guard: str | None
+    reason_code: str
+    time: str
+
+
+def reason_code(reason: str) -> str:
+    if failed := GUARD_FAILED.match(reason):
+        return f"guard_failed:{failed[1]}"
+    if "cannot read" not in reason:
+        return "policy"
+
+    unreadable = UNREADABLE.search(reason)
+    return f"unreadable:{NAMED_SOURCE.sub('', unreadable[1])}" if unreadable else "unreadable"
+
+
+def is_unjudged(code: str) -> bool:
+    return code.startswith(("unreadable", "guard_failed"))
+
+
+def text_of(content: object) -> str:
+    match content:
+        case str():
+            return content
+        case list():
+            return "\n".join(map(text_of, content))
+        case {"text": str() as text}:
+            return text
+        case {"content": inner}:
+            return text_of(inner)
+    return ""
+
+
+def guard_blocks(text: str) -> list[tuple[str, str]]:
+    return [(guard, reason_code(reason)) for guard, reason in GUARD_LINE.findall(text)]
+
+
+def json_lines(path: Path) -> Iterator[dict]:
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if not any(marker in line for marker in LINE_MARKERS):
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(entry, dict):
+                yield entry
+
+
+def claude_events(path: Path) -> Iterator[Event]:
+    calls: dict[str, dict] = {}
+    for entry in json_lines(path):
+        content = (entry.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else ():
+            if not isinstance(block, dict):
+                continue
+            match block.get("type"):
+                case "tool_use":
+                    calls[str(block.get("id"))] = block
+                    if block.get("name") == "Skill":
+                        yield claude_skill_load(entry, block)
+                case "tool_result" if block.get("is_error"):
+                    yield from claude_failures(entry, block, calls)
+
+
+def claude_event(entry: dict, call_id: str, kind: Kind, guard: str | None, code: str) -> Event:
+    return Event(
+        "claude",
+        str(entry.get("sessionId", "")),
+        str(entry.get("cwd", "")),
+        call_id,
+        kind,
+        guard,
+        code,
+        str(entry.get("timestamp", "")),
+        None,
+    )
+
+
+def claude_skill_load(entry: dict, block: dict) -> Event:
+    skill = str((block.get("input") or {}).get("skill", ""))
+    return claude_event(entry, str(block.get("id")), Kind.SKILL_LOAD, None, skill)
+
+
+def claude_failures(entry: dict, block: dict, calls: dict[str, dict]) -> Iterator[Event]:
+    call_id = str(block.get("tool_use_id"))
+    call = calls.get(call_id, {})
+    command = (call.get("input") or {}).get("command") if call.get("name") == "Bash" else None
+    command = command if isinstance(command, str) else None
+    text = text_of(block.get("content"))
+
+    blocks = guard_blocks(text) if CLAUDE_HOOK_ERROR in text else []
+    for guard, code in blocks:
+        yield replace(claude_event(entry, call_id, Kind.GUARD_BLOCK, guard, code), command=command)
+
+    ci = CI_COMMAND.search(command) if command else None
+    if ci and not blocks:
+        yield claude_event(entry, call_id, Kind.CI_FAILURE, None, ci[0])
+
+
+# shortcut: Codex logs skill loads and CI failures as plain shell
+# calls, so they are not mined; add them when retro needs them.
+def codex_events(path: Path) -> Iterator[Event]:
+    session_id = cwd = ""
+    commands: dict[str, str | None] = {}
+    for entry in json_lines(path):
+        payload = entry.get("payload") or {}
+        match entry.get("type"), payload.get("type"):
+            case "session_meta", _:
+                session_id, cwd = str(payload.get("id", "")), str(payload.get("cwd", ""))
+            case "response_item", "function_call":
+                commands[str(payload.get("call_id"))] = codex_command(payload)
+            case "response_item", "function_call_output" | "custom_tool_call_output":
+                call_id = str(payload.get("call_id"))
+                _, found, reason = text_of(payload.get("output")).partition(CODEX_HOOK_BLOCK)
+                for guard, code in guard_blocks(reason) if found else []:
+                    yield Event(
+                        "codex",
+                        session_id,
+                        cwd,
+                        call_id,
+                        Kind.GUARD_BLOCK,
+                        guard,
+                        code,
+                        str(entry.get("timestamp", "")),
+                        commands.get(call_id),
+                    )
+
+
+def codex_command(payload: dict) -> str | None:
+    if payload.get("name") not in CODEX_SHELL_TOOLS:
+        return None
+    try:
+        arguments = json.loads(payload.get("arguments") or "{}")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(arguments, dict):
+        return None
+
+    command = arguments.get("cmd", arguments.get("command"))
+    if isinstance(command, list) and all(isinstance(word, str) for word in command):
+        runs_script = len(command) == 3 and command[1] in SHELL_FLAGS
+        return command[2] if runs_script else shlex.join(command)
+    return command if isinstance(command, str) else None
+
+
+def repo_name(cwd: str) -> str:
+    return Path(cwd.partition(WORKTREES)[0]).name
+
+
+def allowlisted_repos(home: Path) -> frozenset[str]:
+    path = home / ALLOWLIST
+    try:
+        include = tomllib.loads(path.read_text()).get("include", [])
+    except FileNotFoundError:
+        return frozenset()
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise SystemExit(f"mine-sessions: cannot read {path}: {error}") from None
+
+    if not isinstance(include, list) or not all(isinstance(name, str) for name in include):
+        raise SystemExit(f"mine-sessions: {path}: include must be a list of repo names")
+    return frozenset(include)
+
+
+def session_files(home: Path, since: datetime | None) -> Iterator[tuple[Path, str]]:
+    claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude") / "projects"
+    codex = Path(os.environ.get("CODEX_HOME") or home / ".codex") / "sessions"
+    for root, harness in ((claude, "claude"), (codex, "codex")):
+        for path in sorted(root.rglob("*.jsonl")):
+            if since is None or path.stat().st_mtime >= since.timestamp():
+                yield path, harness
+
+
+def mined_events(home: Path, since: datetime | None, repos: frozenset[str]) -> list[Event]:
+    readers = {"claude": claude_events, "codex": codex_events}
+    seen: set[tuple[str, str, Kind, str | None]] = set()
+    events = []
+    for path, harness in session_files(home, since) if repos else ():
+        for event in readers[harness](path):
+            key = (event.harness, event.call_id, event.kind, event.guard)
+            if key in seen or repo_name(event.cwd) not in repos or before(event, since):
+                continue
+            seen.add(key)
+            events.append(event)
+    return events
+
+
+def before(event: Event, since: datetime | None) -> bool:
+    if since is None:
+        return False
+    try:
+        return datetime.fromisoformat(event.time) < since
+    except ValueError:
+        return True
+
+
+def state_dir() -> Path:
+    folder = versions.state_file(os.environ).parent
+    if any((parent / ".git").exists() for parent in (folder, *folder.parents)):
+        raise SystemExit(
+            f"mine-sessions: {folder} is inside a git repo; records stay outside repos"
+        )
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return folder
+
+
+def write_private(path: Path, rows: Iterable[dict]) -> None:
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(descriptor, 0o600)
+    with os.fdopen(descriptor, "w") as file:
+        file.writelines(json.dumps(row) + "\n" for row in rows)
+
+
+def record(event: Event) -> Record:
+    return Record(
+        event.harness,
+        event.session_id,
+        repo_name(event.cwd),
+        event.kind,
+        event.guard,
+        event.reason_code,
+        event.time,
+    )
+
+
+def summary(events: list[Event]) -> Iterator[str]:
+    blocks = [event for event in events if event.kind is Kind.GUARD_BLOCK]
+    kinds = Counter(event.kind for event in events)
+    yield ", ".join(f"{kinds[kind]} {kind}" for kind in Kind)
+    for guard in sorted({event.guard for event in blocks}):
+        codes = Counter(event.reason_code for event in blocks if event.guard == guard)
+        unjudged = sum(count for code, count in codes.items() if is_unjudged(code))
+        total = codes.total()
+        yield f"{guard}: {total} blocks, {unjudged} unjudged ({unjudged / total:.0%})"
+        yield from (f"  {count:5} {code}" for code, count in codes.most_common())
+
+
+def learn_case_commands(events: list[Event]) -> list[str]:
+    candidates = sorted(
+        {
+            (event.guard, event.command)
+            for event in events
+            if event.kind is Kind.GUARD_BLOCK and event.command and is_unjudged(event.reason_code)
+        }
+    )
+    return [
+        f"guards/learn-case {guard} {shlex.quote(command)} --allows"
+        for guard, command in candidates
+    ]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--since", type=date.fromisoformat, help="first UTC date to count")
+    parser.add_argument(
+        "--candidates", action="store_true", help="print a learn-case command per unjudged block"
+    )
+    args = parser.parse_args()
+    since = (
+        datetime(args.since.year, args.since.month, args.since.day, tzinfo=UTC)
+        if args.since
+        else None
+    )
+    home = Path.home()
+
+    events = mined_events(home, since, allowlisted_repos(home))
+    folder = state_dir()
+    write_private(folder / RECORDS_FILE, (asdict(record(event)) for event in events))
+    write_private(
+        folder / CANDIDATES_FILE,
+        (
+            {"guard": event.guard, "reason_code": event.reason_code, "command": event.command}
+            for event in events
+            if event.kind is Kind.GUARD_BLOCK and event.command
+        ),
+    )
+
+    print("\n".join(summary(events)))
+    commands = learn_case_commands(events)
+    if args.candidates:
+        print("Rewrite private names, then run each that should pass:", *commands, sep="\n")
+    else:
+        print(f"{len(commands)} learn-case candidates; --candidates prints them")
+    print(f"Records: {folder / RECORDS_FILE}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
