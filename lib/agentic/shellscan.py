@@ -105,6 +105,8 @@ ROUTING = frozenset("|&()`")
 # bare `&` runs a background job beside the next one.
 STREAM_OPERATORS = frozenset("|&<>")
 BACKGROUND = "&"
+# Its redirections last for the rest of the script.
+EXEC = "exec"
 # Words that open a group, loop or branch, which may hold a later line.
 COMPOUND_OPENERS = frozenset({"{", "do", "then", "else", "elif", "in"})
 # What an unquoted heredoc body expands into commands with.
@@ -660,7 +662,7 @@ def writes_text(line: str, heredoc: Heredoc, body: str, *, opened: bool) -> bool
 
     tokens = line_tokens(line, heredoc)
     start = 0 if opened else segment_start(tokens)
-    if any(routes_before(token) for token in tokens[:start]):
+    if EXEC in tokens[:start] or any(routes_before(token) for token in tokens[:start]):
         return False
     if any(not chains(token) and routes(token) for token in tokens[start:]):
         return False
