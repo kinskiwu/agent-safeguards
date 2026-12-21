@@ -64,7 +64,10 @@ def test_update_moves_both_harnesses_and_drops_project_installs(
     unpinned.mkdir()
     (pinned / ".claude").mkdir(parents=True)
     (pinned / ".claude/settings.json").write_text(json.dumps(PIN))
-    entries = [project(gone), project(unpinned), project(pinned)]
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0o555)
+    no_path = {"id": PLUGIN, "scope": "project"}
+    entries = [project(gone), project(unpinned), project(pinned), project(locked / "wt"), no_path]
     env = update_env(tmp_path, kit, entries)
     config = tmp_path / ".claude"
 
@@ -72,11 +75,12 @@ def test_update_moves_both_harnesses_and_drops_project_installs(
         kit.path / "harness/update",
         TAG,
         "--config-dir",
-        str(config),
+        ".claude",
         *flags,
         cwd=tmp_path,
         env=env,
     )
+    locked.chmod(0o755)
 
     checkout = tmp_path / "data/agent-safeguards" / TAG
     assert result.returncode == 0, result.stderr
@@ -93,7 +97,8 @@ def test_update_moves_both_harnesses_and_drops_project_installs(
     ]
     assert kit.git("-C", str(checkout), "rev-parse", "HEAD") == kit.git("rev-parse", TAG)
     assert not (tmp_path / "gone").exists()
-    assert f"update: {pinned} still enables {PLUGIN}" in result.stderr
+    assert f"install: {pinned} still enables {PLUGIN}" in result.stderr
+    assert f"install: {locked / 'wt'} cannot be recreated" in result.stderr
 
 
 def a_branch_named_like_the_tag(kit: GitRepo, tmp_path: Path) -> str:

@@ -73,7 +73,9 @@ def project_installs(listing: str) -> list[Path]:
     return [
         Path(entry["projectPath"])
         for entry in json.loads(listing)
-        if entry.get("id") == PLUGIN and entry.get("scope") == "project"
+        if entry.get("id") == PLUGIN
+        and entry.get("scope") == "project"
+        and entry.get("projectPath")
     ]
 
 
@@ -100,22 +102,24 @@ def existing(folder: Path) -> Iterator[None]:
             parent.rmdir()
 
 
-def update_claude(checkout: Path, config_dir: Path) -> list[Path]:
+def update_claude(checkout: Path, config_dir: Path) -> list[str]:
     env = os.environ | {"CLAUDE_CONFIG_DIR": str(config_dir)}
     run("claude", "plugin", "marketplace", "add", checkout, env=env)
     run("claude", "plugin", "install", PLUGIN, "--scope", "user", env=env)
     run("claude", "plugin", "update", PLUGIN, "--scope", "user", env=env)
 
-    pinned = []
+    skipped = []
     for project in project_installs(output("claude", "plugin", "list", "--json", env=env)):
         if not project.is_absolute() or enables_plugin(project):
-            pinned.append(project)
+            skipped.append(f"{project} still enables {PLUGIN} in {PIN_SETTINGS}; remove that pin")
             continue
-        with existing(project):
-            run(
-                "claude", "plugin", "uninstall", PLUGIN, "--scope", "project", cwd=project, env=env
-            )
-    return pinned
+        try:
+            with existing(project):
+                uninstall = ("claude", "plugin", "uninstall", PLUGIN, "--scope", "project")
+                run(*uninstall, cwd=project, env=env)
+        except OSError as error:
+            skipped.append(f"{project} cannot be recreated to drop its install ({error})")
+    return skipped
 
 
 def main() -> int:
@@ -137,27 +141,27 @@ def main() -> int:
     if not RELEASE_TAG.fullmatch(arguments.tag):
         parser.error(f"{arguments.tag!r} is not a release tag such as v0.16.0")
 
-    default_config = os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"
-    config_dirs = arguments.config_dir or [Path(default_config)]
-    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    # Older installers reject --freeze-plugins, and they freeze plugins anyway.
+    default_config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    # Uninstalls run in project folders, where a relative path differs.
+    config_dirs = [folder.resolve() for folder in arguments.config_dir or [default_config]]
+    # The XDG spec says to ignore a relative XDG_DATA_HOME.
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or "")
+    if not data_home.is_absolute():
+        data_home = Path.home() / ".local/share"
+    # Older installers reject --freeze-plugins and freeze anyway.
     freeze = [] if arguments.freeze_plugins else ["--no-freeze-plugins"]
     config_options = [word for folder in config_dirs for word in ("--config-dir", folder)]
 
     try:
         checkout = release_checkout(arguments.tag, data_home / "agent-safeguards" / arguments.tag)
-        pinned = [project for folder in config_dirs for project in update_claude(checkout, folder)]
+        skipped = [note for folder in config_dirs for note in update_claude(checkout, folder)]
         run(checkout / "harness/claude/install", *config_options, *freeze)
         run(checkout / "harness/codex/install")
     except StepError as error:
         sys.exit(f"update: {error}")
 
-    for project in pinned:
-        print(
-            f"update: {project} still enables {PLUGIN} in {PIN_SETTINGS}, so its project-scope"
-            " install stays; remove that pin, then rerun update",
-            file=sys.stderr,
-        )
+    for note in skipped:
+        print(f"update: kept a project-scope install: {note}; then rerun update", file=sys.stderr)
     doctor = [checkout / "harness/doctor", *map(str, config_options)]
     return subprocess.run(doctor).returncode  # noqa: S603 - an argv list, no shell
 
