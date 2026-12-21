@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Warn about untested harness versions and plugin pin skew."""
+"""Warn about untested harness versions and kit pin skew."""
 
-import json
 import os
 import re
 import sys
@@ -13,16 +12,12 @@ sys.path.insert(0, str(KIT_DIR / "lib"))
 from agentic import versions, wiring  # noqa: E402
 from agentic.wiring import Harness  # noqa: E402
 
-MARKETPLACE = "agent-safeguards"
-PIN_SETTINGS = Path(".claude/settings.json")
-# The ref comes from the repository and this hook's output enters
+KIT_REPO_NAME = "agent-safeguards"
+WORKFLOWS = Path(".github/workflows")
+# The tag comes from the repository and this hook's output enters
 # the agent's context, so only a bounded release tag is printed.
 RELEASE_TAG = re.compile(r"v?[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
-NOT_A_TAG = f"the repository's {MARKETPLACE} pin is not a release tag"
-UPDATE_DOCS = "docs/machine-safeguards.md#update-the-machine-safeguards"
-# Like the ref, the repo comes from the repository, so only a bounded
-# owner/name is printed.
-MARKETPLACE_REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
+NOT_A_TAG = f"the repository's {KIT_REPO_NAME} pin is not a release tag"
 CLAUDE_CONFIG_DIR = '"${CLAUDE_CONFIG_DIR:-$HOME/.claude}"'
 
 
@@ -31,18 +26,6 @@ def advice(harness: str) -> str:
     if harness == Harness.CLAUDE:
         doctor += f" --config-dir {CLAUDE_CONFIG_DIR}"
     return f"run {doctor} before relying on the guards."
-
-
-def update_advice(repo: object, tag: str) -> str:
-    if not isinstance(repo, str) or not MARKETPLACE_REPO.fullmatch(repo):
-        return f"update the user-scope plugin as {UPDATE_DOCS} shows."
-
-    plugin = f"{MARKETPLACE}@{MARKETPLACE}"
-    return (
-        f"in the kit clone at {tag}, run: claude plugin marketplace remove {MARKETPLACE}"
-        f" --scope user && claude plugin marketplace add '{repo}#{tag}'"
-        f" && claude plugin install {plugin} --scope user; then follow {UPDATE_DOCS}."
-    )
 
 
 def warning(harness: str) -> str | None:
@@ -72,38 +55,36 @@ def dropped_entries(harness: str) -> str | None:
     return f"{hooks} has entries for guards this kit no longer has: {', '.join(dropped)}"
 
 
-def pinned_source(project: Path) -> dict[str, object] | None:
-    settings = project / PIN_SETTINGS
-    if not settings.is_file():
-        return None
+def ci_pin(project: Path) -> str | None:
+    # Matches `uses: OWNER/agent-safeguards@<sha> # <tag>`.
+    for workflow in sorted((project / WORKFLOWS).glob("*.y*ml")):
+        for line in workflow.read_text().splitlines():
+            _, uses, value = line.partition("uses:")
+            action, _, comment = value.partition("#")
+            repo = action.strip().strip("'\"").partition("@")[0]
+            if uses and repo.partition("/")[2] == KIT_REPO_NAME:
+                return comment.strip()
+    return None
 
-    marketplaces = json.loads(settings.read_text()).get("extraKnownMarketplaces", {})
-    if MARKETPLACE not in marketplaces:
-        return None
 
-    return marketplaces[MARKETPLACE].get("source", {})
+def release(tag: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in tag.removeprefix("v").split("."))
 
 
-def pin_skew(harness: str, project: Path) -> str | None:
-    # Codex has no repository pin for the kit.
-    if harness != Harness.CLAUDE:
-        return None
-
-    source = pinned_source(project)
-    if source is None:
-        return None
-
-    pinned = source.get("ref")
+def pin_skew(project: Path) -> str | None:
+    pinned = ci_pin(project)
     if pinned is None:
         return None
-    if not isinstance(pinned, str) or not RELEASE_TAG.fullmatch(pinned):
+    if not RELEASE_TAG.fullmatch(pinned):
         return NOT_A_TAG
 
     running = (KIT_DIR / "VERSION").read_text().strip()
-    if pinned.removeprefix("v") == running.removeprefix("v"):
+    if release(pinned) == release(running):
         return None
-    skew = f"this repository pins the kit at {pinned}, but the plugin is {running}"
-    return f"{skew}; {update_advice(source.get('repo'), pinned)}"
+    skew = f"this repository's CI runs the kit at {pinned}, but this session runs {running}"
+    if release(pinned) > release(running):
+        return f"{skew}; from a kit clone, run: harness/update v{pinned.removeprefix('v')}"
+    return f"{skew}; update the repository's kit pins to {running}"
 
 
 def main() -> int:
@@ -119,7 +100,7 @@ def main() -> int:
         print(f"agent-safeguards: {problem}; {advice(harness)}")
 
     try:
-        skew = pin_skew(harness, project)
+        skew = pin_skew(project)
     except Exception as error:
         print(f"agent-safeguards: the pin check failed: {type(error).__name__}: {error}")
     else:
