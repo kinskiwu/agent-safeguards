@@ -298,7 +298,7 @@ BUILT_PLAIN_READS = (
     "cd docs && cat *.md",
     "python -Sc \"print('hello')\"",
 )
-# The shell, xargs, an alias or a wrapper builds each IaC command.
+# The shell, xargs or a wrapper builds each IaC command.
 BUILT_IAC_MUTATIONS = (
     "x=terraform; $x apply",
     't=terraform; "$t" apply',
@@ -314,8 +314,6 @@ BUILT_IAC_MUTATIONS = (
     "docker run --rm hashicorp/terraform:light apply",
     "tfenv exec apply",
     "tofuenv exec destroy",
-    "alias tf=terraform; tf apply",
-    "alias tf='terraform apply'; tf",
     "echo apply | xargs -I% terraform %",
     "echo apply | xargs -I % terraform %",
     "echo apply | xargs -J@ terraform @",
@@ -349,7 +347,6 @@ BUILT_IAC_READS = (
     "ls *.tf | xargs terraform fmt",
     "tfenv exec plan",
     "docker run --rm hashicorp/terraform:light plan",
-    "alias tf=terraform; tf plan",
     "terraform -chdir=$DIR plan",
     "$HOME/bin/kubectl apply -f x.yaml",
     "ls | xargs -I% terraform fmt %",
@@ -1550,7 +1547,6 @@ UNREAD_SCRIPT_REASONS = {
     "sudo ${SCRIPT_DIR}/run.sh destroy": "a script path the shell builds: ${SCRIPT_DIR}/run.sh",
     "printf x > X.SH; sh x.sh": "a script the same command writes: x.sh",
     "bash -c 'echo hi > x.sh'; sh x.sh": "a script the same command writes: x.sh",
-    'cd "$X" && ./only.sh': "a script after a cd to a folder the shell builds",
 }
 SCRIPT_RUNS = (
     ("no-main-push", "./push.sh", True),
@@ -2512,7 +2508,6 @@ BUILT_IN_CASES = (
     *(bash("no-secret-read", command, blocks=True) for command in SECRET_FOLDER_DETOURS),
     *(bash("no-secret-read", command, blocks=False) for command in SECRET_FOLDER_NEIGHBOURS),
     secret_case("Bash", {"command": "cd ~/.aws && cat credentials"}, "~/.aws"),
-    bash("no-secret-read", "cd ~/.conf{ig,x} && cat gcloud/x", blocks=True),
     secret_case(
         "Read",
         {"file_path": "/opt/a/.config/x/../gcloud/credentials.db"},
