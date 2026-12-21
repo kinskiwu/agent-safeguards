@@ -35,6 +35,8 @@ select = [
     "D",       # docstring style, when a docstring exists
     "ERA",     # no commented-out code
     "S",       # flake8-bandit security rules
+    "RET505", "RET506", "RET507", "RET508",  # no else after return, raise, continue, break
+    "TD003",   # a TODO links its issue
 ]
 ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107"]  # docstrings optional
 
