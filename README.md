@@ -14,7 +14,7 @@ It isn't a library: you pin a release and copy a few files. Each release is a `v
 
 There are two installs, and you can do either one or both:
 
-1. [Adopt the kit in a repository](#adopt-the-kit-in-a-repository): CI, pre-commit and plugin pins, shared by everyone who works there.
+1. [Adopt the kit in a repository](#adopt-the-kit-in-a-repository): CI and pre-commit pins, shared by everyone who works there.
 2. [Install the machine safeguards](#install-the-machine-safeguards): the guards, once per developer machine.
 
 Definitions and the documentation map are in [start here](docs/start-here.md).
@@ -23,13 +23,12 @@ Definitions and the documentation map are in [start here](docs/start-here.md).
 
 1. Create `.agent-safeguards.toml` with the repository's work types, `fast` and `full`
    checks, and repository commands. See [work types](docs/work-types.md).
-2. Copy `templates/repo/`. Replace `OWNER` with the kit owner's GitHub name, `<tag>` with the newest release tag, and `<sha>` with that tag's commit. The copy pins the kit in four files:
+2. Copy `templates/repo/`. Replace `OWNER` with the kit owner's GitHub name, `<tag>` with the newest release tag, and `<sha>` with that tag's commit. The copy pins the kit in three files:
 
    | Pin | File |
    |---|---|
    | CI action | `.github/workflows/agentic.yml` |
    | Pre-commit hook | `.pre-commit-config.yaml` |
-   | Claude Code plugin | `.claude/settings.json` |
    | Renovate preset | `renovate.json` |
 
 3. Merge `AGENTS.kit.md` into the repository's `AGENTS.md`, then generate `CLAUDE.md`:
@@ -40,16 +39,15 @@ Definitions and the documentation map are in [start here](docs/start-here.md).
 
 4. Open the instructions pull request, then the gate-only config and pins pull request. The
    [repository adoption guide](docs/adoption.md) gives the full order, repository settings and
-   SSH and symlink exceptions.
-5. After trusting the repository folder, each developer installs the project plugin and hooks
-   once per clone:
+   the symlink exception.
+5. Each developer installs the pre-commit hooks once per clone. The guards come from the
+   [machine safeguards](#install-the-machine-safeguards).
 
    ```bash
-   claude plugin install agent-safeguards@agent-safeguards --scope project
    pre-commit install
    ```
 
-Renovate proposes one pull request per kit release and updates all four pins.
+Renovate proposes one pull request per kit release and updates all three pins.
 
 ## Install the machine safeguards
 
