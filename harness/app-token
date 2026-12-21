@@ -33,7 +33,12 @@ REPO_FLAGS = ("-R", "--repo")
 GIT_USERNAME = "x-access-token"
 # Stops git when the App helper crashes before it can answer.
 QUIT_HELPER = "!printf 'quit=1\\n'"
-SSH_PREFIXES = ("git@github.com:{owner}/", "ssh://git@github.com/{owner}/")
+# The owner's HTTPS prefix outranks a wider github.com SSH rewrite.
+REMOTE_PREFIXES = (
+    "git@github.com:{owner}/",
+    "ssh://git@github.com/{owner}/",
+    "https://github.com/{owner}/",
+)
 
 type Post = Callable[[str, Mapping[str, str]], bytes]
 
@@ -187,30 +192,26 @@ def remote_urls() -> list[str]:
     return [line.split()[1] for line in listed.stdout.splitlines() if len(line.split()) > 1]
 
 
-def gh_targets(arguments: Sequence[str], environ: Mapping[str, str]) -> list[str]:
-    chosen = repo_flag(arguments) or environ.get("GH_REPO")
-    return [chosen] if chosen else remote_urls()
-
-
 # shortcut: misses an owner named only in a GraphQL query;
 # parse queries if agents send them.
 def names_owner(argument: str, owner: str) -> bool:
-    lowered, owner = argument.lower(), owner.lower()
-    in_url = any(f"github.com{mark}{owner}/" in lowered for mark in "/:")
-    return in_url or lowered.lstrip("/").startswith(f"repos/{owner}/")
+    owner = owner.lower()
+    prefixes = (f"https://github.com/{owner}/", f"github.com/{owner}/", f"repos/{owner}/")
+    return argument.lower().lstrip("/").startswith((*prefixes, f"{owner}/"))
 
 
-def gh_environ(
-    app: App,
+def in_scope(
+    owner: str,
     arguments: Sequence[str],
-    targets: Sequence[str],
     environ: Mapping[str, str],
-    token: Callable[[], str],
-) -> dict[str, str]:
-    targeted = any(repo_owner(target) == app.owner.lower() for target in targets)
-    if targeted or any(names_owner(argument, app.owner) for argument in arguments):
-        return {**environ, "GH_TOKEN": token()}
-    return dict(environ)
+    remotes: Callable[[], list[str]],
+) -> bool:
+    chosen = repo_flag(arguments) or environ.get("GH_REPO")
+    if chosen:
+        return repo_owner(chosen) == owner.lower()
+    if any(names_owner(argument, owner) for argument in arguments):
+        return True
+    return any(repo_owner(url) == owner.lower() for url in remotes())
 
 
 def git_credential(operation: str, token: Callable[[], str]) -> int:
@@ -241,9 +242,9 @@ def replace_global(key: str, values: Sequence[str]) -> None:
 
 def setup(app: App, bin_dir: Path, environ: Mapping[str, str]) -> list[str]:
     app_helper = shlex.join([str(SCRIPT), "git-credential"])
-    ssh_remotes = [prefix.format(owner=app.owner) for prefix in SSH_PREFIXES]
+    remotes = [prefix.format(owner=app.owner) for prefix in REMOTE_PREFIXES]
     replace_global(f"credential.{app.scope}.helper", ["", app_helper, QUIT_HELPER])
-    replace_global(f"url.{app.scope}.insteadOf", ssh_remotes)
+    replace_global(f"url.{app.scope}.insteadOf", remotes)
 
     path = environ.get("PATH", "")
     real_gh = shutil.which("gh", path=without_folder(path, bin_dir.resolve()))
@@ -290,8 +291,9 @@ def main() -> int:
             case "token":
                 print(token())
             case "gh":
-                targets = gh_targets(arguments.arguments, os.environ)
-                environ = gh_environ(app, arguments.arguments, targets, os.environ, token)
+                environ = dict(os.environ)
+                if in_scope(app.owner, arguments.arguments, environ, remote_urls):
+                    environ["GH_TOKEN"] = token()
                 command = [arguments.real_gh, *arguments.arguments]
                 os.execve(arguments.real_gh, command, environ)  # noqa: S606
             case "setup":

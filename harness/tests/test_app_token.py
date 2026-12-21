@@ -198,21 +198,25 @@ def git_repo(home: Path, remote: str, env: dict[str, str]) -> Path:
 
 
 OWNER_SSH = f"git@github.com:{OWNER}/repo.git"
+# A common owner rule that sends every github.com remote over SSH.
+SSH_EVERYWHERE = '[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n'
 
 
 @pytest.mark.parametrize(
-    ("remote", "state", "fails", "expected"),
+    ("remote", "rules", "state", "fails", "expected"),
     [
-        (OWNER_REPO, AppState.WORKING, False, f"password={CACHED}"),
-        (OWNER_SSH, AppState.WORKING, False, f"password={CACHED}"),
-        (WORK_REPO, AppState.WORKING, False, f"password={OWNER_SECRET}"),
-        (WORK_REPO, AppState.BROKEN, False, f"password={OWNER_SECRET}"),
-        (OWNER_REPO, AppState.BROKEN, True, "app-token: cannot sign"),
-        (OWNER_REPO, AppState.CRASHING, True, "told us to quit"),
+        (OWNER_REPO, "", AppState.WORKING, False, f"password={CACHED}"),
+        (OWNER_SSH, "", AppState.WORKING, False, f"password={CACHED}"),
+        (OWNER_REPO, SSH_EVERYWHERE, AppState.WORKING, False, f"password={CACHED}"),
+        (WORK_REPO, "", AppState.WORKING, False, f"password={OWNER_SECRET}"),
+        (WORK_REPO, "", AppState.BROKEN, False, f"password={OWNER_SECRET}"),
+        (OWNER_REPO, "", AppState.BROKEN, True, "app-token: cannot sign"),
+        (OWNER_REPO, "", AppState.CRASHING, True, "told us to quit"),
     ],
     ids=[
         "owner-repo",
         "owner-ssh-remote-goes-https",
+        "owner-repo-stays-https-under-ssh-rule",
         "other-owner",
         "other-owner-app-broken",
         "owner-repo-app-broken",
@@ -220,9 +224,11 @@ OWNER_SSH = f"git@github.com:{OWNER}/repo.git"
     ],
 )
 def test_git_uses_the_app_only_in_the_owners_repos(
-    tmp_path: Path, remote: str, state: AppState, fails: bool, expected: str
+    tmp_path: Path, remote: str, rules: str, state: AppState, fails: bool, expected: str
 ) -> None:
     env = wired_home(tmp_path)
+    with (tmp_path / "gitconfig").open("a") as config:
+        config.write(rules)
     set_app(tmp_path, state)
     repo = git_repo(tmp_path, remote, env)
     push_url = ["git", "-C", repo, "remote", "get-url", "--push", "origin"]
@@ -270,6 +276,19 @@ def test_git_reject_forgets_the_cached_token(tmp_path: Path) -> None:
             CACHED,
         ),
         (None, ["api", "repos/work/repo"], AppState.WORKING, "GH_TOKEN=unset"),
+        (None, ["repo", "view", f"{OWNER}/repo"], AppState.WORKING, CACHED),
+        (
+            WORK_REPO,
+            ["pr", "create", "--body", f"Follows https://github.com/{OWNER}/kit/pull/1"],
+            AppState.WORKING,
+            "GH_TOKEN=unset",
+        ),
+        (
+            WORK_REPO,
+            ["pr", "view", "-R", "work/repo", f"https://github.com/{OWNER}/x"],
+            AppState.WORKING,
+            "GH_TOKEN=unset",
+        ),
         (WORK_REPO, ["pr", "view"], AppState.BROKEN, "GH_TOKEN=unset"),
         (OWNER_REPO, ["pr", "view"], AppState.BROKEN, "app-token: cannot sign"),
     ],
@@ -282,6 +301,9 @@ def test_git_reject_forgets_the_cached_token(tmp_path: Path) -> None:
         "owner-pr-url-outside-a-repo",
         "owner-api-path-outside-a-repo",
         "other-api-path-outside-a-repo",
+        "owner-slug-outside-a-repo",
+        "owner-link-in-work-pr-text",
+        "repo-flag-beats-owner-url",
         "other-owner-app-broken",
         "owner-repo-app-broken",
     ],
