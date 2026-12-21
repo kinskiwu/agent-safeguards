@@ -73,6 +73,8 @@ python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME
 
 `doctor` prints `doctor: recorded claude <version> as contract-tested` when everything passes.
 
+In each personal repo, `python3 harness/doctor --repo` checks the remote and the server rules agents rely on.
+
 ### Codex
 
 Install once per machine. Then run `/hooks` in Codex to review and trust the installed hooks.

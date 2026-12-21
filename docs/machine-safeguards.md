@@ -49,6 +49,15 @@ Inside the scope nothing falls back. A missing config or key, or a failed mint, 
 
 git matches the scope's path case-sensitively, so a remote spelled `https://github.com/Owner/` escapes it. Keep remotes spelled as the scope is.
 
+`doctor --repo` checks only the current repo's remote and server rules, with the `gh` token an agent gets there. It reads, and changes nothing. It fails when:
+
+- `origin` pushes over SSH, or sits outside the App's credential scope;
+- no ruleset protects the default branch;
+- the token can bypass a ruleset, or a ruleset lists bypass actors;
+- the branch needs no approval, or a required check has no pinned source;
+- the token can list deploy keys, which needs Administration access;
+- GitHub's answer cannot be read.
+
 ## What each guard sees
 
 In Claude Code:
