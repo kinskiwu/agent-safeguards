@@ -38,11 +38,12 @@ The session-start hook runs once, when a new session starts. It warns when the r
 `setup` scopes both tools to `https://github.com/OWNER/`:
 
 - git gets a credential helper under `credential.https://github.com/OWNER/.helper`, which first clears every other helper.
-- A `gh` shim in `--bin-dir` sets `GH_TOKEN` when the repo flag, `GH_REPO` or a remote names the owner.
+- git rewrites the owner's SSH remotes to HTTPS, so pushes reach the helper.
+- A `gh` shim in `--bin-dir` sets `GH_TOKEN` when the repo flag, `GH_REPO`, a remote, a URL or an API path names the owner.
 
 Repos of other owners, such as a work organisation, keep their normal login.
 
-Inside the scope nothing falls back. A missing config or key, or a failed mint, stops git and `gh` with the next step. The helper prints `quit=1`, so git tries no other helper.
+Inside the scope nothing falls back. A missing config or key, or a failed mint, stops git and `gh` with the next step. After the App helper, a last helper prints `quit=1`, so git stops even when the App helper crashes.
 
 `app-token token` prints the installation token. It caches the token in `~/.cache/agent-safeguards/app-token.json`, mode 0600, and mints a new one when under 5 minutes remain.
 

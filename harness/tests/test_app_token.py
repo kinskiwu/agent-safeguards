@@ -6,6 +6,7 @@ import time
 import urllib.error
 from collections.abc import Mapping
 from email.message import Message
+from enum import Enum
 from pathlib import Path
 
 import pytest
@@ -172,40 +173,21 @@ def wired_home(home: Path) -> dict[str, str]:
     return env
 
 
-def break_app(home: Path) -> None:
-    (home / "app.key").unlink()
-    cache_token(home, time.time() - 10)
+class AppState(Enum):
+    WORKING = "working"
+    BROKEN = "broken"
+    CRASHING = "crashing"
 
 
-@pytest.mark.parametrize(
-    ("url", "broken", "expected"),
-    [
-        (OWNER_REPO, False, f"password={CACHED}"),
-        (WORK_REPO, False, f"password={OWNER_SECRET}"),
-        (WORK_REPO, True, f"password={OWNER_SECRET}"),
-        (OWNER_REPO, True, "told us to quit"),
-    ],
-    ids=["owner-repo", "other-owner", "other-owner-app-broken", "owner-repo-app-broken"],
-)
-def test_git_uses_the_app_only_in_the_owners_repos(
-    tmp_path: Path, url: str, broken: bool, expected: str
-) -> None:
-    env = wired_home(tmp_path)
-    cache_token(tmp_path, time.time() + 3600)
-    if broken:
-        break_app(tmp_path)
-    fill = ["git", "credential", "fill"]
-
-    result = subprocess.run(
-        fill, input=f"url={url}\n\n", env=env, capture_output=True, text=True, check=False
-    )
-
-    assert expected in result.stdout + result.stderr
-    if url == OWNER_REPO:
-        assert OWNER_SECRET not in result.stdout
-    if broken and url == OWNER_REPO:
-        assert result.returncode != 0
-        assert "app-token: cannot sign" in result.stderr
+def set_app(home: Path, state: AppState) -> None:
+    cache_token(home, time.time() + (3600 if state == AppState.WORKING else -10))
+    config = app_token.files({"HOME": str(home)}).config
+    match state:
+        case AppState.BROKEN:
+            (home / "app.key").unlink()
+        case AppState.CRASHING:
+            app = json.loads(config.read_text())
+            config.write_text(json.dumps(app | {"private_key": "~no-such-user-x/app.key"}))
 
 
 def git_repo(home: Path, remote: str, env: dict[str, str]) -> Path:
@@ -215,16 +197,81 @@ def git_repo(home: Path, remote: str, env: dict[str, str]) -> Path:
     return repo
 
 
+OWNER_SSH = f"git@github.com:{OWNER}/repo.git"
+
+
 @pytest.mark.parametrize(
-    ("remote", "arguments", "broken", "expected"),
+    ("remote", "state", "fails", "expected"),
     [
-        (OWNER_REPO, ["pr", "view"], False, f"GH_TOKEN={CACHED} args=pr view"),
-        (f"git@github.com:{OWNER.upper()}/repo.git", ["pr", "view"], False, f"={CACHED} "),
-        (WORK_REPO, ["pr", "view"], False, "GH_TOKEN=unset"),
-        (WORK_REPO, ["pr", "view", "-R", f"{OWNER}/repo"], False, f"={CACHED} "),
-        (OWNER_REPO, ["pr", "view", "--repo=work/repo"], False, "GH_TOKEN=unset"),
-        (WORK_REPO, ["pr", "view"], True, "GH_TOKEN=unset"),
-        (OWNER_REPO, ["pr", "view"], True, "app-token: cannot sign"),
+        (OWNER_REPO, AppState.WORKING, False, f"password={CACHED}"),
+        (OWNER_SSH, AppState.WORKING, False, f"password={CACHED}"),
+        (WORK_REPO, AppState.WORKING, False, f"password={OWNER_SECRET}"),
+        (WORK_REPO, AppState.BROKEN, False, f"password={OWNER_SECRET}"),
+        (OWNER_REPO, AppState.BROKEN, True, "app-token: cannot sign"),
+        (OWNER_REPO, AppState.CRASHING, True, "told us to quit"),
+    ],
+    ids=[
+        "owner-repo",
+        "owner-ssh-remote-goes-https",
+        "other-owner",
+        "other-owner-app-broken",
+        "owner-repo-app-broken",
+        "owner-repo-app-crashes",
+    ],
+)
+def test_git_uses_the_app_only_in_the_owners_repos(
+    tmp_path: Path, remote: str, state: AppState, fails: bool, expected: str
+) -> None:
+    env = wired_home(tmp_path)
+    set_app(tmp_path, state)
+    repo = git_repo(tmp_path, remote, env)
+    push_url = ["git", "-C", repo, "remote", "get-url", "--push", "origin"]
+    url = subprocess.run(push_url, env=env, capture_output=True, text=True, check=True).stdout
+
+    fill = ["git", "credential", "fill"]
+    result = subprocess.run(
+        fill, input=f"url={url.strip()}\n\n", env=env, capture_output=True, text=True, check=False
+    )
+
+    assert expected in result.stdout + result.stderr
+    assert (result.returncode != 0) == fails
+    if remote != WORK_REPO:
+        assert OWNER_SECRET not in result.stdout
+
+
+def test_git_reject_forgets_the_cached_token(tmp_path: Path) -> None:
+    env = wired_home(tmp_path)
+    set_app(tmp_path, AppState.WORKING)
+    rejected = f"url={OWNER_REPO}\nusername=x-access-token\npassword={CACHED}\n\n"
+
+    subprocess.run(["git", "credential", "reject"], input=rejected, env=env, text=True, check=True)
+
+    assert app_token.cached(app_token.files({"HOME": str(tmp_path)}).cache) is None
+
+
+@pytest.mark.parametrize(
+    ("remote", "arguments", "state", "expected"),
+    [
+        (OWNER_REPO, ["pr", "view"], AppState.WORKING, f"GH_TOKEN={CACHED} args=pr view"),
+        (f"git@github.com:{OWNER.upper()}/repo.git", ["pr", "view"], AppState.WORKING, CACHED),
+        (WORK_REPO, ["pr", "view"], AppState.WORKING, "GH_TOKEN=unset"),
+        (WORK_REPO, ["pr", "view", "-R", f"{OWNER}/repo"], AppState.WORKING, CACHED),
+        (OWNER_REPO, ["pr", "view", "--repo=work/repo"], AppState.WORKING, "GH_TOKEN=unset"),
+        (
+            None,
+            ["pr", "merge", f"https://github.com/{OWNER}/repo/pull/1"],
+            AppState.WORKING,
+            CACHED,
+        ),
+        (
+            None,
+            ["api", "-X", "PUT", f"/repos/{OWNER}/repo/pulls/1/merge"],
+            AppState.WORKING,
+            CACHED,
+        ),
+        (None, ["api", "repos/work/repo"], AppState.WORKING, "GH_TOKEN=unset"),
+        (WORK_REPO, ["pr", "view"], AppState.BROKEN, "GH_TOKEN=unset"),
+        (OWNER_REPO, ["pr", "view"], AppState.BROKEN, "app-token: cannot sign"),
     ],
     ids=[
         "owner-repo",
@@ -232,23 +279,24 @@ def git_repo(home: Path, remote: str, env: dict[str, str]) -> Path:
         "other-owner",
         "repo-flag-picks-owner",
         "repo-flag-picks-other",
+        "owner-pr-url-outside-a-repo",
+        "owner-api-path-outside-a-repo",
+        "other-api-path-outside-a-repo",
         "other-owner-app-broken",
         "owner-repo-app-broken",
     ],
 )
 def test_gh_runs_as_the_app_only_in_the_owners_repos(
-    tmp_path: Path, remote: str, arguments: list[str], broken: bool, expected: str
+    tmp_path: Path, remote: str | None, arguments: list[str], state: AppState, expected: str
 ) -> None:
     env = wired_home(tmp_path)
-    cache_token(tmp_path, time.time() + 3600)
-    if broken:
-        break_app(tmp_path)
-    repo = git_repo(tmp_path, remote, env)
+    set_app(tmp_path, state)
+    folder = git_repo(tmp_path, remote, env) if remote else tmp_path
 
-    result = run_script(tmp_path / "bin/gh", *arguments, cwd=repo, env=env)
+    result = run_script(tmp_path / "bin/gh", *arguments, cwd=folder, env=env)
 
     assert expected in result.stdout + result.stderr
-    assert (result.returncode != 0) == (broken and remote == OWNER_REPO)
+    assert (result.returncode != 0) == expected.startswith("app-token:")
 
 
 def test_token_command_fails_closed_without_a_config(tmp_path: Path) -> None:
