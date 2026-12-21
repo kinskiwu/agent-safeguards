@@ -1,6 +1,6 @@
 # Machine safeguards
 
-What `harness/claude/install`, `harness/codex/install` and `harness/doctor` do, and where the guards stop. The install commands are in the [README](../README.md#install-the-machine-safeguards). The [threat model](threat-model.md) says what the guards defend against.
+What `harness/claude/install`, `harness/codex/install`, `harness/doctor` and `harness/app-token` do, and where the guards stop. The install commands are in the [README](../README.md#install-the-machine-safeguards). The [threat model](threat-model.md) says what the guards defend against.
 
 ## What the installers change
 
@@ -26,6 +26,27 @@ Codex calls each guard through `guards/run`. A call passes only when the kit's w
 It records each running harness version only when every check passes, both harnesses included. `--skip-tests` runs the other checks and records nothing.
 
 The session-start hook runs once, when a new session starts. It warns when the running harness has no recorded version, or runs a different one.
+
+## Agent identity
+
+`harness/app-token` makes git and `gh` act as the agents' GitHub App in the owner's repos. It reads `~/.config/agent-safeguards/app-token.json`:
+
+```json
+{"client_id": "Iv23...", "installation_id": 12345678, "private_key": "~/keys/agents-app.pem", "owner": "OWNER"}
+```
+
+`setup` scopes both tools to `https://github.com/OWNER/`:
+
+- git gets a credential helper under `credential.https://github.com/OWNER/.helper`, which first clears every other helper.
+- A `gh` shim in `--bin-dir` sets `GH_TOKEN` when the repo flag, `GH_REPO` or a remote names the owner.
+
+Repos of other owners, such as a work organisation, keep their normal login.
+
+Inside the scope nothing falls back. A missing config or key, or a failed mint, stops git and `gh` with the next step. The helper prints `quit=1`, so git tries no other helper.
+
+`app-token token` prints the installation token. It caches the token in `~/.cache/agent-safeguards/app-token.json`, mode 0600, and mints a new one when under 5 minutes remain.
+
+git matches the scope's path case-sensitively, so a remote spelled `https://github.com/Owner/` escapes it. Keep remotes spelled as the scope is.
 
 ## What each guard sees
 

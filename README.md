@@ -82,6 +82,14 @@ python3 harness/codex/install
 python3 harness/doctor --harness codex
 ```
 
+### Agent identity
+
+In the owner's personal repos, agents act as a GitHub App. Write the App's config as [machine safeguards](docs/machine-safeguards.md#agent-identity) shows, then wire git and `gh` once per machine. `--bin-dir` must come before the real `gh` on `PATH`.
+
+```bash
+python3 harness/app-token setup --bin-dir "$HOME/.local/bin"
+```
+
 What the installers change, which tools each guard covers, how timeouts behave and how to update
 an installation are in [machine safeguards](docs/machine-safeguards.md).
 
