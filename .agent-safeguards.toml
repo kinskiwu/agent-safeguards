@@ -2,6 +2,7 @@ work_types = ["kit"]
 protected_paths = [
     ".github/", "action.yml", "VERSION", "pyproject.toml", "uv.lock",
     ".tool-versions", ".python-version", ".claude-plugin/", "CHANGELOG.md",
+    "guards/", "checks/", "evals/", "lib/",
 ]
 
 [checks]
