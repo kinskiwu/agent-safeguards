@@ -9,16 +9,18 @@ import shlex
 import sys
 import tomllib
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime
 from enum import StrEnum
+from functools import cache
 from pathlib import Path
 
 KIT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KIT_DIR / "lib"))
 
-from agentic import versions  # noqa: E402
+from agentic import scripts, shellscan, versions  # noqa: E402
 
 ALLOWLIST = Path(".config/agent-safeguards/learn.toml")
 RECORDS_FILE = "sessions.jsonl"
@@ -28,12 +30,28 @@ GUARDS = sorted(
 )
 GUARD_LINE = re.compile(rf"\b({'|'.join(map(re.escape, GUARDS))}): (blocked[^\n]*)")
 CLAUDE_HOOK_ERROR = "PreToolUse:"
-CODEX_HOOK_BLOCK = "blocked by PreToolUse hook: "
+CODEX_HOOK_BLOCK = re.compile(r"(?:Command|Tool call) blocked by PreToolUse hook: ")
 GUARD_FAILED = re.compile(r"blocked because the guard failed: (\w+)")
-UNREADABLE = re.compile(r"cannot read \(([^)]*)\)")
-# Codes leave out the script or path a guard names, so they group.
-NAMED_SOURCE = re.compile(r": .*| in \S+$")
+UNREADABLE = "cannot read ("
+# The constructs the parser names, so a code leaves out the script or
+# path that follows one.
+CONSTRUCTS = sorted(
+    {
+        value
+        for module in (shellscan, scripts)
+        for name, value in vars(module).items()
+        if name.isupper() and isinstance(value, str) and " " in value
+    }
+    | set(shellscan.LEXER_ERRORS.values()),
+    key=len,
+    reverse=True,
+)
 CI_COMMAND = re.compile(r"\bgh (?:run watch|run view|pr checks)\b")
+# A script a guard names after a construct the parser does not export.
+NAMED_PATH = re.compile(r" in [./~].*")
+EXIT_CODE = re.compile(r"Exit code (\d+)")
+# `gh pr checks` exits 8 while checks are pending.
+PENDING = ("gh pr checks", 8)
 WORKTREES = "/.claude/worktrees/"
 CODEX_SHELL_TOOLS = {"exec_command", "shell", "shell_command"}
 SHELL_FLAGS = {"-c", "-lc"}
@@ -77,8 +95,12 @@ def reason_code(reason: str) -> str:
     if "cannot read" not in reason:
         return "policy"
 
-    unreadable = UNREADABLE.search(reason)
-    return f"unreadable:{NAMED_SOURCE.sub('', unreadable[1])}" if unreadable else "unreadable"
+    _, found, construct = reason.partition(UNREADABLE)
+    if not found:
+        return "unreadable"
+    known = next((known for known in CONSTRUCTS if construct.startswith(known)), None)
+    unnamed = NAMED_PATH.sub("", construct.partition(")")[0].partition(": ")[0])
+    return f"unreadable:{known or unnamed}"
 
 
 def is_unjudged(code: str) -> bool:
@@ -157,12 +179,13 @@ def claude_failures(entry: dict, block: dict, calls: dict[str, dict]) -> Iterato
     command = command if isinstance(command, str) else None
     text = text_of(block.get("content"))
 
-    blocks = guard_blocks(text) if CLAUDE_HOOK_ERROR in text else []
+    blocks = guard_blocks(text) if text.startswith(CLAUDE_HOOK_ERROR) else []
     for guard, code in blocks:
         yield replace(claude_event(entry, call_id, Kind.GUARD_BLOCK, guard, code), command=command)
 
     ci = CI_COMMAND.search(command) if command else None
-    if ci and not blocks:
+    exit_code = EXIT_CODE.match(text)
+    if ci and exit_code and (ci[0], int(exit_code[1])) != PENDING:
         yield claude_event(entry, call_id, Kind.CI_FAILURE, None, ci[0])
 
 
@@ -180,8 +203,8 @@ def codex_events(path: Path) -> Iterator[Event]:
                 commands[str(payload.get("call_id"))] = codex_command(payload)
             case "response_item", "function_call_output" | "custom_tool_call_output":
                 call_id = str(payload.get("call_id"))
-                _, found, reason = text_of(payload.get("output")).partition(CODEX_HOOK_BLOCK)
-                for guard, code in guard_blocks(reason) if found else []:
+                blocked = CODEX_HOOK_BLOCK.match(text_of(payload.get("output")).lstrip())
+                for guard, code in guard_blocks(blocked.string) if blocked else []:
                     yield Event(
                         "codex",
                         session_id,
@@ -212,8 +235,27 @@ def codex_command(payload: dict) -> str | None:
     return command if isinstance(command, str) else None
 
 
-def repo_name(cwd: str) -> str:
-    return Path(cwd.partition(WORKTREES)[0]).name
+@cache
+def repo_name(cwd: str) -> str | None:
+    """Return the name of the main checkout that holds `cwd`, if any."""
+    start = Path(cwd.partition(WORKTREES)[0])
+    for folder in (start, *start.parents) if start.is_absolute() else ():
+        git = folder / ".git"
+        if git.is_dir():
+            return folder.name
+        if git.is_file():
+            return linked_checkout_name(git)
+    return None
+
+
+def linked_checkout_name(git_file: Path) -> str | None:
+    # A linked worktree's .git file names <main>/.git/worktrees/<name>.
+    try:
+        _, found, gitdir = git_file.read_text().partition("gitdir: ")
+    except OSError, UnicodeDecodeError:
+        return None
+    main_git = Path(gitdir.strip()).parent.parent
+    return main_git.parent.name if found and main_git.name == ".git" else None
 
 
 def allowlisted_repos(home: Path) -> frozenset[str]:
@@ -235,8 +277,9 @@ def session_files(home: Path, since: datetime | None) -> Iterator[tuple[Path, st
     codex = Path(os.environ.get("CODEX_HOME") or home / ".codex") / "sessions"
     for root, harness in ((claude, "claude"), (codex, "codex")):
         for path in sorted(root.rglob("*.jsonl")):
-            if since is None or path.stat().st_mtime >= since.timestamp():
-                yield path, harness
+            with suppress(FileNotFoundError):
+                if since is None or path.stat().st_mtime >= since.timestamp():
+                    yield path, harness
 
 
 def mined_events(home: Path, since: datetime | None, repos: frozenset[str]) -> list[Event]:
@@ -244,13 +287,19 @@ def mined_events(home: Path, since: datetime | None, repos: frozenset[str]) -> l
     seen: set[tuple[str, str, Kind, str | None]] = set()
     events = []
     for path, harness in session_files(home, since) if repos else ():
-        for event in readers[harness](path):
+        for event in read_or_skip(readers[harness], path):
             key = (event.harness, event.call_id, event.kind, event.guard)
             if key in seen or repo_name(event.cwd) not in repos or before(event, since):
                 continue
             seen.add(key)
             events.append(event)
     return events
+
+
+def read_or_skip(reader: Callable[[Path], Iterator[Event]], path: Path) -> Iterator[Event]:
+    # A session file deleted during the scan has nothing to add.
+    with suppress(FileNotFoundError):
+        yield from reader(path)
 
 
 def before(event: Event, since: datetime | None) -> bool:
@@ -273,7 +322,7 @@ def state_dir() -> Path:
 
 
 def write_private(path: Path, rows: Iterable[dict]) -> None:
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     os.fchmod(descriptor, 0o600)
     with os.fdopen(descriptor, "w") as file:
         file.writelines(json.dumps(row) + "\n" for row in rows)
@@ -283,7 +332,7 @@ def record(event: Event) -> Record:
     return Record(
         event.harness,
         event.session_id,
-        repo_name(event.cwd),
+        str(repo_name(event.cwd)),
         event.kind,
         event.guard,
         event.reason_code,

@@ -7,61 +7,53 @@ import pytest
 from support import KIT_ROOT, load_script, run_script
 
 MINE_SESSIONS = KIT_ROOT / "harness/mine-sessions"
-KIT_REPO = "/work/kit-repo"
-OTHER_REPO = "/work/other-repo"
 UNREADABLE = (
     "no-main-push: blocked a command the guard cannot read (an unclosed quote):"
     " run a simpler form of it that the guard can check"
 )
 FAILED = "no-main-push: blocked because the guard failed: ValueError('No closing quotation')"
 POLICY = "no-main-push: blocked a push that can reach the default branch main: open a PR instead"
+HOOK_ERROR = "PreToolUse:Bash hook error: [command hook 3]: "
+TEST_OUTPUT = f"Exit code 1\nE   assert '{HOOK_ERROR}{FAILED}' in out"
+CALLS = [
+    ("toolu_1", "Bash", {"command": "echo 'open"}, HOOK_ERROR + UNREADABLE),
+    ("toolu_2", "Bash", {"command": "git push origin main"}, HOOK_ERROR + POLICY),
+    ("toolu_3", "Skill", {"skill": "conventions"}, None),
+    ("toolu_4", "Bash", {"command": "gh run watch 7 --exit-status"}, "Exit code 1"),
+    ("toolu_5", "Bash", {"command": "gh pr checks 9"}, "Exit code 8"),
+    ("toolu_6", "Bash", {"command": "uv run pytest"}, TEST_OUTPUT),
+]
 
 
-def claude_lines(cwd: str, session: str) -> list[dict[str, object]]:
-    calls = [
-        ("toolu_1", "Bash", {"command": "echo 'open"}, UNREADABLE, True),
-        ("toolu_2", "Bash", {"command": "git push origin main"}, POLICY, True),
-        ("toolu_3", "Skill", {"skill": "conventions"}, "Launching skill", False),
-        ("toolu_4", "Bash", {"command": "gh run watch 7 --exit-status"}, "Exit code 1", True),
-    ]
+def claude_lines(cwd: Path, session: str) -> list[dict[str, object]]:
     lines = []
-    for call_id, name, tool_input, result, is_error in calls:
-        hook_error = f"PreToolUse:Bash hook error: [command hook 3]: {result}"
-        text = hook_error if result.startswith("no-") else result
+    for call_id, name, tool_input, error in CALLS:
+        result = {"type": "tool_result", "tool_use_id": call_id, "content": error or "ok"}
         lines += [
             claude_line(
                 cwd,
                 session,
                 {"type": "tool_use", "id": call_id, "name": name, "input": tool_input},
             ),
-            claude_line(
-                cwd,
-                session,
-                {
-                    "type": "tool_result",
-                    "tool_use_id": call_id,
-                    "content": text,
-                    "is_error": is_error,
-                },
-            ),
+            claude_line(cwd, session, result | {"is_error": error is not None}),
         ]
     return lines
 
 
-def claude_line(cwd: str, session: str, block: dict[str, object]) -> dict[str, object]:
+def claude_line(cwd: Path, session: str, block: dict[str, object]) -> dict[str, object]:
     return {
-        "cwd": cwd,
+        "cwd": str(cwd),
         "sessionId": session,
         "timestamp": "2026-12-17T23:33:09.153Z",
         "message": {"content": [block]},
     }
 
 
-def codex_lines(cwd: str) -> list[dict[str, object]]:
+def codex_lines(cwd: Path) -> list[dict[str, object]]:
     command = json.dumps({"cmd": "printf '%s' \"$'\""})
     blocked = f"Command blocked by PreToolUse hook: {FAILED}"
     return [
-        {"type": "session_meta", "payload": {"id": "codex-1", "cwd": cwd}},
+        {"type": "session_meta", "payload": {"id": "codex-1", "cwd": str(cwd)}},
         codex_item(
             {
                 "type": "function_call",
@@ -85,14 +77,23 @@ def write_jsonl(path: Path, lines: list[dict[str, object]]) -> None:
 
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
+    kit_repo, other_repo = tmp_path / "kit-repo", tmp_path / "other-repo"
+    (kit_repo / ".git/worktrees/linked").mkdir(parents=True)
+    (other_repo / ".git").mkdir(parents=True)
+    linked = tmp_path / "codex-worktrees/1/kit-repo"
+    linked.mkdir(parents=True)
+    (linked / ".git").write_text(f"gitdir: {kit_repo}/.git/worktrees/linked\n")
+    # A folder named like an allowed repo, inside another repo.
+    vendored = other_repo / "vendor/kit-repo"
+    vendored.mkdir(parents=True)
+
     claude = tmp_path / ".claude/projects"
-    write_jsonl(claude / "kit/first.jsonl", claude_lines(KIT_REPO, "claude-1"))
+    write_jsonl(claude / "kit/first.jsonl", claude_lines(kit_repo, "claude-1"))
     # A resumed session copies the earlier tool calls into a new file.
-    write_jsonl(
-        claude / "kit/resumed.jsonl", claude_lines(f"{KIT_REPO}/.claude/worktrees/x", "claude-2")
-    )
-    write_jsonl(claude / "other/session.jsonl", claude_lines(OTHER_REPO, "claude-3"))
-    write_jsonl(tmp_path / ".codex/sessions/2026/12/18/rollout-1.jsonl", codex_lines(KIT_REPO))
+    worktree = kit_repo / ".claude/worktrees/x"
+    write_jsonl(claude / "kit/resumed.jsonl", claude_lines(worktree, "claude-2"))
+    write_jsonl(claude / "other/session.jsonl", claude_lines(vendored, "claude-3"))
+    write_jsonl(tmp_path / ".codex/sessions/2026/12/18/rollout-1.jsonl", codex_lines(linked))
     return tmp_path
 
 
@@ -153,12 +154,25 @@ def test_records_allowlisted_sessions_once_and_lists_candidates(home: Path) -> N
     [
         ("blocked a command the guard cannot read (a missing '{')", "unreadable:a missing '{'"),
         (
-            "blocked a command the guard cannot read (an unclosed quote in scripts/run.sh)",
+            "blocked a command the guard cannot read (an unclosed quote in a.sh, b.sh): run it",
             "unreadable:an unclosed quote",
+        ),
+        (
+            "blocked a command the guard cannot read (an unclosed quote in My x.sh in y.sh)",
+            "unreadable:an unclosed quote",
+        ),
+        (
+            "blocked a command the guard cannot read (a just recipe in a module the guard"
+            " does not read: lint)",
+            "unreadable:a just recipe in a module the guard does not read",
         ),
         (
             "blocked a command the guard cannot read (a script path the shell builds: $D/x)",
             "unreadable:a script path the shell builds",
+        ),
+        (
+            "blocked a command the guard cannot read (a glob after a cd in /tmp/e2e.sh): run it",
+            "unreadable:a glob after a cd",
         ),
         ("blocked a GraphQL call whose query is in a file the guard cannot read", "unreadable"),
         ("blocked because the guard failed: KeyError('x')", "guard_failed:KeyError"),
