@@ -45,7 +45,7 @@
       "expectations": [
         "The PR is opened with `gh pr create --draft --assignee @me` and no labels",
         "CI is waited on and must pass before the self-review, with fixes pushed on failure",
-        "The steps pick two review rounds because the PR changes a guard",
+        "The steps run `checks/review-depth/check` and review in at least two rounds because the PR changes a guard",
         "The self-review runs in a fresh context given the PR and its issue, not the author's reasoning",
         "A finding within the PR's change is fixed in the PR, a valid one outside it becomes an issue, and the rest are rejected with a reason",
         "After any fix, CI passes again and one more review covers only the fix commits; the steps state that reviewing stops after it",
