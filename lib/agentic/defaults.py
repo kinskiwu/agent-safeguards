@@ -79,6 +79,7 @@ class GateChangeDefaults:
     always_protected: tuple[str, ...]
     any_case_protected: frozenset[str]
     protected_names: frozenset[str]
+    docs_with_gate: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,7 @@ def load(path: Path = DEFAULTS_PATH) -> Defaults:
                 entry.lower() for entry in gate_change["any_case_protected"]
             ),
             protected_names=frozenset(gate_change["protected_names"]),
+            docs_with_gate=tuple(gate_change["docs_with_gate"]),
         ),
         wiring=WiringDefaults(
             guard_timeout_seconds=wiring["guard_timeout_seconds"],
