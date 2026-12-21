@@ -312,6 +312,7 @@ def test_each_setup_problem_names_its_fix(
 REPO = "o/r"
 HTTPS_ORIGIN = f"https://github.com/{REPO}.git"
 FORBIDDEN = "gh: Resource not accessible by integration (HTTP 403)"
+RULES = f"repos/{REPO}/rules/branches/main?per_page=100"
 PROTECTED_RULES = [
     {"type": "deletion", "ruleset_id": 1},
     {
@@ -328,7 +329,7 @@ PROTECTED_RULES = [
 # Each endpoint answers with this JSON, or fails with this gh error.
 SERVER: dict[str, object] = {
     f"repos/{REPO}": {"default_branch": "main"},
-    f"repos/{REPO}/rules/branches/main": PROTECTED_RULES,
+    RULES: PROTECTED_RULES,
     f"repos/{REPO}/rulesets/1": {"current_user_can_bypass": "never", "bypass_actors": []},
     f"repos/{REPO}/keys": FORBIDDEN,
 }
@@ -376,8 +377,9 @@ def protected_repo(home: Path, origin: str = HTTPS_ORIGIN) -> tuple[Path, dict[s
     return repo, env
 
 
-def test_protected_repo_passes(tmp_path: Path) -> None:
-    repo, env = protected_repo(tmp_path)
+@pytest.mark.parametrize("origin", [HTTPS_ORIGIN, f"https://me@github.com/{REPO}.git"])
+def test_protected_repo_passes(tmp_path: Path, origin: str) -> None:
+    repo, env = protected_repo(tmp_path, origin)
 
     result = run_script(DOCTOR, "--repo", cwd=repo, env=env)
 
@@ -409,14 +411,7 @@ def rules_without(rule_type: str) -> list[dict[str, object]]:
         ),
         pytest.param(
             None,
-            None,
-            None,
-            f"origin ({HTTPS_ORIGIN}) reaches the credential helper 'gh-login' first",
-            id="later-reset-drops-the-app",
-        ),
-        pytest.param(
-            None,
-            f"repos/{REPO}/rules/branches/main",
+            RULES,
             [],
             "o/r: no ruleset protects main",
             id="no-ruleset",
@@ -432,7 +427,7 @@ def rules_without(rule_type: str) -> list[dict[str, object]]:
             None,
             f"repos/{REPO}/rulesets/1",
             {"bypass_actors": []},
-            "o/r: the agent's token can bypass ruleset 1",
+            "o/r: GitHub did not say if the token can bypass ruleset 1",
             id="bypass-unknown",
         ),
         pytest.param(
@@ -444,14 +439,14 @@ def rules_without(rule_type: str) -> list[dict[str, object]]:
         ),
         pytest.param(
             None,
-            f"repos/{REPO}/rules/branches/main",
+            RULES,
             rules_without("pull_request"),
             "o/r: main needs no approval",
             id="no-approval",
         ),
         pytest.param(
             None,
-            f"repos/{REPO}/rules/branches/main",
+            RULES,
             [
                 *rules_without("required_status_checks"),
                 {
@@ -472,9 +467,9 @@ def rules_without(rule_type: str) -> list[dict[str, object]]:
         ),
         pytest.param(
             None,
-            f"repos/{REPO}/rules/branches/main",
+            RULES,
             "gh: Server Error (HTTP 500)",
-            f"o/r: cannot read the server posture (gh api repos/{REPO}/rules/branches/main:",
+            f"o/r: cannot read the server posture (gh api {RULES}:",
             id="server-error",
         ),
         pytest.param(
@@ -484,6 +479,27 @@ def rules_without(rule_type: str) -> list[dict[str, object]]:
             f"o/r: cannot read the server posture (gh api repos/{REPO}/keys:",
             id="probe-error",
         ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/keys",
+            "gh: API rate limit exceeded for installation ID 1. (HTTP 403)",
+            f"o/r: cannot read the server posture (gh api repos/{REPO}/keys:",
+            id="rate-limited-probe",
+        ),
+        pytest.param(
+            None,
+            f"repos/{REPO}/rulesets/1",
+            [],
+            "o/r: cannot read the server posture",
+            id="ruleset-not-an-object",
+        ),
+        pytest.param(
+            None,
+            RULES,
+            [PROTECTED_RULES[0]] * 100,
+            "o/r: main has 100 or more rules, more than doctor reads",
+            id="more-rules-than-a-page",
+        ),
     ],
 )
 def test_each_repo_weakness_fails(
@@ -492,12 +508,55 @@ def test_each_repo_weakness_fails(
     repo, env = protected_repo(tmp_path, origin or HTTPS_ORIGIN)
     if endpoint:
         serve(tmp_path, endpoint, answer)
-    if "gh-login" in problem:
-        with (tmp_path / "gitconfig").open("a") as config:
-            config.write('[credential "https://github.com"]\n\thelper =\n\thelper = gh-login\n')
 
     result = run_script(DOCTOR, "--repo", cwd=repo, env=env)
 
     assert result.returncode == 1
     lines = result.stderr.splitlines()
     assert any(line.startswith(f"doctor: {problem}") for line in lines), result.stderr
+
+
+LATER_RESET = '[credential "{context}"]\n\thelper =\n\thelper = gh-login\n'
+SECRET_URL = f"https://me:not-a-secret@github.com/{REPO}.git"
+
+
+@pytest.mark.parametrize(
+    ("local_config", "problem"),
+    [
+        *(
+            pytest.param(
+                LATER_RESET.format(context=context),
+                f"origin ({HTTPS_ORIGIN}) reaches the credential helper 'gh-login' first",
+                id=f"later-reset-{context}",
+            )
+            for context in (
+                "https://github.com",
+                "https://GitHub.com",
+                "https://github.com:443",
+                "https://*.com",
+                "github.com",
+            )
+        ),
+        pytest.param(
+            f'[remote "origin"]\n\tpushurl = {HTTPS_ORIGIN}\n'
+            f"\tpushurl = git@github.com:{REPO}.git\n",
+            "origin pushes to git@github.com:o/r.git, which skips the App",
+            id="second-push-url-over-ssh",
+        ),
+        pytest.param(
+            f'[remote "origin"]\n\tpushurl = {SECRET_URL}\n',
+            f"origin (https://github.com/{REPO}.git) holds a password in its URL",
+            id="password-in-push-url",
+        ),
+    ],
+)
+def test_each_remote_weakness_fails(tmp_path: Path, local_config: str, problem: str) -> None:
+    repo, env = protected_repo(tmp_path)
+    with (repo / ".git/config").open("a") as config:
+        config.write(local_config)
+
+    result = run_script(DOCTOR, "--repo", cwd=repo, env=env)
+
+    assert result.returncode == 1
+    assert any(line.startswith(f"doctor: {problem}") for line in result.stderr.splitlines())
+    assert "not-a-secret" not in result.stderr
