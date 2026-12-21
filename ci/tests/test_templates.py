@@ -113,12 +113,6 @@ def test_templates_match_their_kit_sources() -> None:
     deny = json.loads((KIT_ROOT / "guards/deny/claude.json").read_text())
 
     assert settings == {
-        "extraKnownMarketplaces": {
-            "agent-safeguards": {
-                "source": {"source": "github", "repo": "OWNER/agent-safeguards", "ref": "<tag>"}
-            }
-        },
-        "enabledPlugins": {"agent-safeguards@agent-safeguards": True},
         "attribution": {"commit": "", "pr": "", "sessionUrl": False},
         "permissions": {"deny": deny},
         "plansDirectory": "./docs/plans",
