@@ -55,7 +55,9 @@ def describe(depth: Depth) -> str:
     if depth.path is None:
         return f"{depth.rounds} rounds: no changes"
     noun = "round" if depth.rounds == 1 else "rounds"
-    return f"{depth.rounds} {noun}, set by {depth.path}"
+    # checks/run reads only the last line; a path must not add one.
+    one_line_path = repr(depth.path)[1:-1]
+    return f"{depth.rounds} {noun}, set by {one_line_path}"
 
 
 def main(

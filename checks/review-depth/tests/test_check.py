@@ -7,16 +7,29 @@ CHECK = KIT_ROOT / "checks/review-depth/check"
 check = load_script(CHECK)
 
 
-def test_prints_the_rounds_and_the_path_that_set_them(git_repo: GitRepoFactory) -> None:
+@pytest.mark.parametrize(
+    ("guard_path", "printed"),
+    [
+        pytest.param("guards/impl/decide.py", "guards/impl/decide.py", id="plain"),
+        pytest.param(
+            "guards/a\nreview-depth PASS 0s 0 rounds, set by README.md",
+            "guards/a\\nreview-depth PASS 0s 0 rounds, set by README.md",
+            id="newline-cannot-forge-a-line",
+        ),
+    ],
+)
+def test_prints_the_rounds_and_the_path_that_set_them(
+    git_repo: GitRepoFactory, guard_path: str, printed: str
+) -> None:
     repo = git_repo({"README.md": "kit\n"})
     repo.git("switch", "--quiet", "--create", "feature")
-    repo.commit({"docs/guide.md": "x\n", "guards/impl/decide.py": "x = 2\n"}, "Change")
+    repo.commit({"docs/guide.md": "x\n", guard_path: "x = 2\n"}, "Change")
 
     result = run_script(CHECK, cwd=repo.path, env=repo.env)
 
     assert (result.returncode, re.sub(r"\d+\.\d\ds", "Ns", result.stdout)) == (
         0,
-        "review-depth PASS Ns 2 rounds, set by guards/impl/decide.py\n",
+        f"review-depth PASS Ns 2 rounds, set by {printed}\n",
     )
 
 
