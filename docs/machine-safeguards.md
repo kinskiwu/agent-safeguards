@@ -1,6 +1,6 @@
 # Machine safeguards
 
-What `harness/claude/install`, `harness/codex/install`, `harness/doctor` and `harness/app-token` do, and where the guards stop. The install commands are in the [README](../README.md#install-the-machine-safeguards). The [threat model](threat-model.md) says what the guards defend against.
+What `harness/claude/install`, `harness/codex/install`, `harness/update`, `harness/doctor` and `harness/app-token` do, and where the guards stop. The install commands are in the [README](../README.md#install-the-machine-safeguards). The [threat model](threat-model.md) says what the guards defend against.
 
 ## What the installers change
 
@@ -126,7 +126,7 @@ A guard that runs past its 10-second timeout blocks the call in Claude Code. The
 
 ## Kit versions
 
-`harness/update` moves a machine to a kit release. Repositories pin the kit only in their CI action and pre-commit hook.
+`harness/update` moves a machine to a kit release.
 
 Each session warns when the repository's CI action pin differs from the running kit. For a newer pin, the warning names the `harness/update` command. For an older pin, it asks you to update the repository's pins.
 
@@ -142,7 +142,7 @@ It runs these steps and stops at the first that fails:
 
 1. It checks out the tag in `${XDG_DATA_HOME:-~/.local/share}/agent-safeguards/<tag>`. It refuses a folder at another commit or with local changes.
 2. It points the user-scope `agent-safeguards` marketplace at that folder, then installs and updates the plugin at user scope.
-3. It removes the kit's project-scope plugin installs. It names and skips each project whose `.claude/settings.json` still enables the plugin.
+3. It removes the kit's project-scope plugin installs. It names and skips a project that still enables the plugin in `.claude/settings.json`. It also skips a deleted project folder it cannot recreate.
 4. It runs that folder's Claude Code and Codex installers, then `doctor` for both harnesses.
 
 `--config-dir` selects a Claude Code config folder; repeat it for each folder. The default is `$CLAUDE_CONFIG_DIR`, or `~/.claude`.

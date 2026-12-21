@@ -58,7 +58,7 @@ Requirements:
 - Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it. The guards run on `python3.14` or `python3` from `PATH`; without one, every guard blocks and names an install command.
 - `uv` and Claude Code 2.1.295 or newer for `doctor`. Older versions do not block on a [guard timeout](docs/machine-safeguards.md#guard-timeouts).
 
-Work from a clone at the newest release tag. Replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag. Do the steps for each harness you use.
+Work from a clone at the newest release tag. Replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag. Do the steps for each harness you use. To move an installed machine to a later release, run `python3 harness/update <tag>` from any kit clone.
 
 ### Claude Code
 
