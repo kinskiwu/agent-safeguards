@@ -30,6 +30,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 | Term | Meaning | Source |
 |---|---|---|
 | adopter, downstream repo | A repository that uses the kit. It owns a `.agent-safeguards.toml`, pins the kit in four files and copies the rest of `templates/repo/` once. | [repository adoption](adoption.md) |
+| `app-token` | `harness/app-token` makes git and `gh` act as the agents' GitHub App in the owner's repos, with no fallback to another login there. | [machine safeguards](machine-safeguards.md#agent-identity) |
 | `always_protected` | The kit's default gate files, as root-relative paths. Every repo gets them whatever its config says. | [`defaults.toml`](../lib/agentic/defaults.toml), [work types](work-types.md#gate-files) |
 | base-branch config | The CI gate runs the `full` list with the `.agent-safeguards.toml` from the PR's base branch, so a PR that edits its own checks is judged by the list it started from. When the base has no config yet, the gate warns and uses the PR's own. | [work types](work-types.md#how-the-lists-run), [`ci/gate`](../ci/gate) |
 | change class | One of three review depths for an agent PR: light, full or owner only, set by what the change does. The kit defines the classes and assigns none. | [change classes](change-classes.md) |
@@ -40,7 +41,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 | gate file | A path that `gate-change` protects: a PR that changes one together with any other file fails. Gate files wire the gate, hold a kit pin, or change how the checks run. | [work types](work-types.md#gate-files) |
 | gate-only PR | A PR that changes only gate files, the one way to change them. A kit pin bump and a kit release are both gate-only PRs. | [work types](work-types.md#gate-files), [CONTRIBUTING](../CONTRIBUTING.md#release) |
 | guard | A hook the harness runs before a tool call. It reads the hook JSON on stdin, exits 0 to allow or 2 to block, and blocks on its own errors. | [`guards/run`](../guards/run) |
-| harness | The agent CLI the kit supports: Claude Code or Codex. `harness/` holds each one's installer and the shared `doctor` and `session-start`. | [`harness/`](../harness/) |
+| harness | The agent CLI the kit supports: Claude Code or Codex. `harness/` holds each one's installer and the shared `doctor`, `session-start` and `app-token`. | [`harness/`](../harness/) |
 | kit | This repository, `agent-safeguards`, released as `v*` tags: the checks, guards, skills, harness tools and templates other repos pin. | [README](../README.md) |
 | learned case | A guard test case, in `LEARNED_CASES`, that records a real miss or false block. `guards/learn-case` appends it, and `just test` fails until the guard decides the way the case says. | [machine safeguards](machine-safeguards.md#learn-from-a-guard-miss-or-false-block) |
 | mandatory check | `instructions-lint`, `gate-change` and `pr-evidence`. `full` always runs them, whether or not the list names them. | [work types](work-types.md#how-the-lists-run) |
