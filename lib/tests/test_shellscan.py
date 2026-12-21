@@ -368,6 +368,11 @@ def test_commands_and_git_subcommands(
             "an unclosed quote",
             id="text-heredoc-in-a-piped-branch",
         ),
+        pytest.param(
+            "coproc sh; exec >&${COPROC[1]}; cat <<'EOF'\nit's\nEOF",
+            "an unclosed quote",
+            id="text-heredoc-after-an-exec-redirect",
+        ),
     ],
 )
 def test_unreadable_quoting_raises(command: str, message: str) -> None:
