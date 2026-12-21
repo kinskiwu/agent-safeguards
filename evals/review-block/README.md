@@ -32,4 +32,10 @@ Save each case's review as `<case id>.md` in one folder, then score them:
 python evals/review-block/score.py /tmp/reviews
 ```
 
-A review flags a case when it labels a finding `issue` in Conventional Comments style, as the `block` arm asks. Recall counts the bug cases flagged; precision counts the flagged cases that hold a bug. A flag on a bug case counts even when it names another defect, so read flagged reviews against `answer-key.json`.
+A review flags a case when it labels a finding `issue` in Conventional Comments style. Review tools such as `/code-review` print their own format, so ask both arms for the labels, for example:
+
+```bash
+claude -p "Review the change branch against main. Label each finding in Conventional Comments style." > /tmp/reviews/b07.md
+```
+
+Recall counts the bug cases flagged; precision counts the flagged cases that hold a bug. A flag on a bug case counts even when it names another defect, so read flagged reviews against `answer-key.json`.
