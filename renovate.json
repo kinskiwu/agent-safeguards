@@ -1,6 +1,7 @@
 {
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "minimumReleaseAge": "14 days",
+  "schedule": ["* * * * 1"],
   "packageRules": [
     {
       "matchFileNames": ["templates/**"],
@@ -9,6 +10,15 @@
     {
       "matchDepNames": ["python"],
       "allowedVersions": "<3.15"
+    },
+    {
+      "groupName": "weekly updates",
+      "matchUpdateTypes": ["patch"]
+    },
+    {
+      "groupName": "weekly updates",
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "!/^0\\./"
     }
   ]
 }
