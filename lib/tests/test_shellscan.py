@@ -333,6 +333,41 @@ def test_commands_and_git_subcommands(
             "an unclosed quote",
             id="text-heredoc-in-a-piped-group",
         ),
+        pytest.param(
+            "source <(echo \"cat $'\\x2e'env\")",
+            "backslash escapes",
+            id="ansi-c-in-double-quotes-source-reads",
+        ),
+        pytest.param(
+            ". <(printf %s \"cat $'\\x2e'env\")",
+            "backslash escapes",
+            id="ansi-c-in-double-quotes-dot-reads",
+        ),
+        pytest.param(
+            "mkfifo p; sh < p & sleep 1; cat > p <<'EOF'\nit's\nEOF",
+            "an unclosed quote",
+            id="text-heredoc-after-a-background-reader",
+        ),
+        pytest.param(
+            "{\necho a | cat; cat <<'EOF'\nit's\nEOF\n} | sh",
+            "an unclosed quote",
+            id="text-heredoc-in-a-group-opened-before",
+        ),
+        pytest.param(
+            "(\ntrue | true; cat <<'EOF'\nit's\nEOF\n) | sh",
+            "an unclosed quote",
+            id="text-heredoc-in-a-subshell-opened-before",
+        ),
+        pytest.param(
+            "for i in 1; do true | true; cat <<'EOF'\nit's\nEOF\ndone | sh",
+            "an unclosed quote",
+            id="text-heredoc-in-a-piped-loop",
+        ),
+        pytest.param(
+            "if true; then\ntrue | true; cat <<'EOF'\nit's\nEOF\nfi | sh",
+            "an unclosed quote",
+            id="text-heredoc-in-a-piped-branch",
+        ),
     ],
 )
 def test_unreadable_quoting_raises(command: str, message: str) -> None:
