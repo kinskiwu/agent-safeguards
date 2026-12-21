@@ -38,8 +38,8 @@ The session-start hook runs once, when a new session starts. It warns when the r
 `setup` scopes both tools to `https://github.com/OWNER/`:
 
 - git gets a credential helper under `credential.https://github.com/OWNER/.helper`, which first clears every other helper.
-- git rewrites the owner's SSH remotes to HTTPS, so pushes reach the helper.
-- A `gh` shim in `--bin-dir` sets `GH_TOKEN` when the repo flag, `GH_REPO`, a remote, a URL or an API path names the owner.
+- git rewrites the owner's remotes to HTTPS, so pushes reach the helper, even under a wider SSH rewrite.
+- A `gh` shim in `--bin-dir` sets `GH_TOKEN` when the command targets the owner. A repo flag or `GH_REPO` decides alone. Otherwise an argument starting with the owner's URL, API path or `OWNER/`, or a remote, does.
 
 Repos of other owners, such as a work organisation, keep their normal login.
 
