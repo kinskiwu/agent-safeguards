@@ -13,6 +13,8 @@ sys.path.insert(0, str(KIT_DIR / "lib"))
 from agentic import config, defaults, gitrange, report  # noqa: E402
 
 NAME = "gate-change"
+# Agent instructions in any folder, never docs that ride along.
+INSTRUCTIONS = frozenset({"AGENTS.md", "CLAUDE.md"})
 MIXED = "gate file changed together with files other than docs; move it to its own PR"
 
 
@@ -39,11 +41,14 @@ def findings(root: Path, environ: Mapping[str, str]) -> Iterator[str]:
     others = [
         path
         for path in changed
-        if path not in gate
-        and not any(PurePosixPath(path).full_match(docs) for docs in kit_defaults.docs_with_gate)
+        if path not in gate and not is_doc(PurePosixPath(path), kit_defaults.docs_with_gate)
     ]
     if gate and others:
         yield from (f"{path}: {MIXED}" for path in gate)
+
+
+def is_doc(path: PurePosixPath, patterns: Iterable[str]) -> bool:
+    return path.name not in INSTRUCTIONS and any(map(path.full_match, patterns))
 
 
 def is_protected(path: str, protected: Iterable[str]) -> bool:
