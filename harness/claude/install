@@ -14,12 +14,20 @@ from agentic import wiring  # noqa: E402
 
 DENY_RULES = KIT_DIR / "guards/deny/claude.json"
 RECORD_TAG = ".agent-safeguards"
+PLUGIN_UPDATES = "FORCE_AUTOUPDATE_PLUGINS"
+FROZEN_PLUGINS: dict[str, str] = {}
+UPDATING_PLUGINS = {PLUGIN_UPDATES: "1"}
 
 
 def installed(
-    settings: dict[str, Any], deny_rules: list[str], recorded: list[str]
+    settings: dict[str, Any],
+    deny_rules: list[str],
+    recorded: list[str],
+    plugin_env: dict[str, str],
 ) -> dict[str, Any]:
-    env = settings.get("env", {}) | {"DISABLE_AUTOUPDATER": "1"}
+    owner_env = dict(settings.get("env", {}))
+    owner_env.pop(PLUGIN_UPDATES, None)
+    env = owner_env | {"DISABLE_AUTOUPDATER": "1"} | plugin_env
 
     permissions = settings.get("permissions", {})
     kit_rules = set(recorded) | set(deny_rules)
@@ -47,7 +55,14 @@ def main() -> int:
         type=Path,
         help="a Claude Code config folder",
     )
+    parser.add_argument(
+        "--freeze-plugins",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="keep plugins on their installed version (default)",
+    )
     arguments = parser.parse_args()
+    plugin_env = FROZEN_PLUGINS if arguments.freeze_plugins else UPDATING_PLUGINS
 
     deny_rules = json.loads(DENY_RULES.read_text())
     for folder in arguments.config_dir:
@@ -55,7 +70,9 @@ def main() -> int:
         settings_file = path.resolve()
         record = settings_file.with_stem(settings_file.stem + RECORD_TAG)
         recorded = recorded_rules(record)
-        wiring.write_json(path, installed(wiring.read_json(path), deny_rules, recorded))
+        wiring.write_json(
+            path, installed(wiring.read_json(path), deny_rules, recorded, plugin_env)
+        )
         wiring.write_json(record, {"deny": deny_rules})
     return 0
 

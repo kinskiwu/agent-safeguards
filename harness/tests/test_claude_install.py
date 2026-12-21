@@ -76,6 +76,39 @@ def test_settings_file_forms(tmp_path: Path, make_settings: Callable[[Path], Pat
     assert json.loads(written.with_name(RECORD).read_text()) == {"deny": DENY_RULES}
 
 
+@pytest.mark.parametrize(
+    ("flags", "plugin_env"),
+    [
+        pytest.param([], {}, id="frozen-by-default"),
+        pytest.param(["--freeze-plugins"], {}, id="frozen"),
+        pytest.param(["--no-freeze-plugins"], {"FORCE_AUTOUPDATE_PLUGINS": "1"}, id="updating"),
+    ],
+)
+def test_plugin_freeze_flag(tmp_path: Path, flags: list[str], plugin_env: dict[str, str]) -> None:
+    folder = tmp_path / ".claude"
+    folder.mkdir()
+    (folder / "settings.json").write_text(json.dumps({"env": {"OWNER_FLAG": "on"}}))
+    updating = run_script(
+        KIT_ROOT / INSTALL,
+        "--config-dir",
+        str(folder),
+        "--no-freeze-plugins",
+        cwd=tmp_path,
+        env=dict(os.environ),
+    )
+
+    result = run_script(
+        KIT_ROOT / INSTALL, "--config-dir", str(folder), *flags, cwd=tmp_path, env=dict(os.environ)
+    )
+
+    assert (updating.returncode, result.returncode) == (0, 0), result.stderr
+    assert json.loads((folder / "settings.json").read_text())["env"] == {
+        "OWNER_FLAG": "on",
+        "DISABLE_AUTOUPDATER": "1",
+        **plugin_env,
+    }
+
+
 def test_missing_config_folder_fails(tmp_path: Path) -> None:
     missing = tmp_path / ".claude-typo"
 
