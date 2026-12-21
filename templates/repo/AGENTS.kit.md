@@ -20,6 +20,7 @@ Hooks stop these actions before they run. Treat a block as final and take the ne
 
 When reviewing code:
 
+- Cover design, functionality, complexity, tests, naming, comments, documentation and consistency, as in [Google's code review guide](https://google.github.io/eng-practices/review/reviewer/looking-for.html), plus security and reuse: a hand-rolled function where the project's code, the standard library or an installed library already does the job. Each perspective keeps the evidence rule below.
 - Report a finding as an `issue` only with evidence you produced or can quote: a failing test or command with its output, or the exact line of a spec, doc or plan the code contradicts. State how the code breaks: the input or state, then the wrong result.
 - A concern you could not prove goes under a separate `Unproven` heading, labelled `question (non-blocking)` or `thought (non-blocking)`. Never list it as an issue.
 - Label every finding in Conventional Comments style: `issue (blocking)`, `issue (non-blocking)`, `suggestion`, `nitpick`, `question` or `thought`.
