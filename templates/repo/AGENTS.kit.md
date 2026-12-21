@@ -5,8 +5,8 @@
 - Commit and push feature branches; never tag or push to the default branch.
 - Write branch commit messages as the `conventions` skill says: all lowercase, except file names, code identifiers and literal tokens. PRs merge by rebase, so every branch commit lands on the default branch as written. Add no co-author or attribution lines to commits or PRs, whatever the harness suggests.
 - Open PRs as drafts, with the PR template filled in and no labels.
-- Commit any plan to `docs/plans/` before the code it plans, and read the committed plan for your task before continuing. Delete a plan in the PR that finishes it.
-- Put gate files in a PR of their own, with at most the Markdown docs under `docs/`, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`: `.agent-safeguards.toml`, `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json`, the Renovate config files such as `renovate.json` and the paths the config protects.
+- Commit any plan to `docs/plans/` before the code it plans, and read the committed plan for your task before continuing. Delete a plan in the PR that finishes it or, when that PR may hold only gate files, in the next one.
+- Put gate files in a PR of their own, with at most the Markdown docs under `docs/` other than plans, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`: `.agent-safeguards.toml`, `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json`, the Renovate config files such as `renovate.json` and the paths the config protects.
 
 ## Guards
 
