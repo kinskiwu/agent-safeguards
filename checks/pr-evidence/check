@@ -19,7 +19,7 @@ from agentic import defaults, report  # noqa: E402
 NAME = "pr-evidence"
 EVENT_VARIABLE = "GITHUB_EVENT_PATH"
 LABELS = ("What", "Why")
-BOXES = ("- [ ] ", "- [x] ", "- [X] ")
+LIST_MARKERS = ("- [ ] ", "- [x] ", "- [X] ", "- ")
 TICKET_WORDS = ("Closes", "Refs")
 # A GitHub issue (#12) or a Linear or Jira key (ENG-123).
 TICKET = re.compile(r"#[0-9]+|[A-Z][A-Z0-9]+-[0-9]+")
@@ -66,8 +66,8 @@ def ticket_lines(lines: list[str]) -> set[str]:
     tickets = set()
     for line in lines:
         text = line.strip()
-        for box in BOXES:
-            text = text.removeprefix(box)
+        for marker in LIST_MARKERS:
+            text = text.removeprefix(marker)
 
         word, _, ticket = text.partition(" ")
         if word in TICKET_WORDS and TICKET.fullmatch(ticket.strip()):
