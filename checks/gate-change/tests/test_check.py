@@ -76,7 +76,14 @@ GATE = {"justfile": "check:\n\techo\n"}
 
 
 @pytest.mark.parametrize(
-    "docs", ["docs/threat-model.md", "docs/guides/setup.md", "README.md", "CHANGELOG.md"]
+    "docs",
+    [
+        "docs/threat-model.md",
+        "docs/guides/setup.md",
+        "README.md",
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+    ],
 )
 def test_gate_files_carry_markdown_docs(git_repo: GitRepoFactory, docs: str) -> None:
     repo = branch_with(git_repo, GATE | {docs: "x\n"})
