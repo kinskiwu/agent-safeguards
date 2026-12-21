@@ -28,7 +28,7 @@ tests = "uv run --locked pytest"
 
 ## Gate files
 
-`gate-change` fails a PR that changes a gate file together with any file other than Markdown docs (`docs/**/*.md`, `README.md`, `CHANGELOG.md`), so a gate change and the docs that describe it ship together. Skills, `AGENTS.md`, templates and code never ride along. A repo adds its own gate files in `protected_paths`, as paths from the repo root; an entry ending in `/` covers a folder. Every repo also gets these by default:
+`gate-change` fails a PR that changes a gate file together with any file other than Markdown docs (`docs/**/*.md`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`), so a gate change and the docs that describe it ship together. Skills, `AGENTS.md`, templates and code never ride along. A repo adds its own gate files in `protected_paths`, as paths from the repo root; an entry ending in `/` covers a folder. Every repo also gets these by default:
 
 - The kit config `.agent-safeguards.toml`, `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json` and the Renovate config files (`renovate.json`, `renovate.jsonc`, `renovate.json5`, the same three in `.github/` and `.gitlab/`, `.renovaterc`, `.renovaterc.json`, `.renovaterc.jsonc` and `.renovaterc.json5`): they wire the gate or hold a kit pin.
 - At the root, the justfiles (`justfile` and `.justfile` in any letter case, as `just` reads them), the mise files (`mise.toml`, `.mise.toml`, `mise.local.toml`, `.mise.local.toml`, `mise/`, `.mise/`, `.config/mise.toml`, `.config/mise.local.toml`, `.config/mise/`, `.miserc.toml`, `.miserc.local.toml`) and `uv.toml`. These change how the checks run without changing the code they judge, so a PR that edits code and these files at once could pass a check it should fail.
