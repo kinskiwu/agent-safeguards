@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Move Claude Code and Codex to a kit release tag, then run doctor."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from pathlib import Path
+
+KIT_DIR = Path(__file__).resolve().parent.parent
+PLUGIN = "agent-safeguards@agent-safeguards"
+RELEASE_TAG = re.compile(r"v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
+PIN_SETTINGS = Path(".claude/settings.json")
+
+
+class StepError(Exception):
+    pass
+
+
+def checked(command: tuple[object, ...], **options: object) -> subprocess.CompletedProcess[str]:
+    words = [str(word) for word in command]
+    try:
+        result = subprocess.run(words, text=True, **options)  # noqa: S603 - an argv list, no shell
+    except OSError as error:
+        raise StepError(f"{' '.join(words)} failed: {error}") from error
+    if result.returncode != 0:
+        raise StepError(f"{' '.join(words)} failed with exit code {result.returncode}")
+    return result
+
+
+def run(*command: object, cwd: Path | None = None, env: Mapping[str, str] | None = None) -> None:
+    checked(command, cwd=cwd, env=env)
+
+
+def output(*command: object, env: Mapping[str, str] | None = None) -> str:
+    return checked(command, env=env, stdout=subprocess.PIPE).stdout
+
+
+def git(*args: str) -> str:
+    return output("git", "-C", KIT_DIR, *args).strip()
+
+
+def tagged_commit(ref: str) -> str:
+    return git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+
+
+def release_checkout(tag: str, folder: Path) -> Path:
+    ref = f"refs/tags/{tag}"
+    try:
+        commit = tagged_commit(ref)
+    except StepError:
+        try:
+            git("fetch", "--quiet", "origin", f"{ref}:{ref}")
+            commit = tagged_commit(ref)
+        except StepError as error:
+            raise StepError(f"cannot find the tag {tag} in {KIT_DIR} or its origin") from error
+
+    if not folder.exists():
+        git("worktree", "add", "--quiet", "--detach", str(folder), commit)
+    if git("-C", str(folder), "rev-parse", "HEAD") != commit:
+        raise StepError(f"{folder} is not at {tag}; remove it, then rerun update")
+    # The plugin loads in place from this folder.
+    if git("-C", str(folder), "status", "--porcelain"):
+        raise StepError(f"{folder} has local changes; remove it, then rerun update")
+    return folder
+
+
+def project_installs(listing: str) -> list[Path]:
+    return [
+        Path(entry["projectPath"])
+        for entry in json.loads(listing)
+        if entry.get("id") == PLUGIN and entry.get("scope") == "project"
+    ]
+
+
+def enables_plugin(project: Path) -> bool:
+    settings = project / PIN_SETTINGS
+    if not settings.is_file():
+        return False
+    try:
+        plugins = json.loads(settings.read_text()).get("enabledPlugins", {})
+    except OSError, ValueError, AttributeError:
+        return True
+    return PLUGIN in plugins
+
+
+@contextmanager
+def existing(folder: Path) -> Iterator[None]:
+    # A project-scope uninstall acts on its working folder.
+    created = [parent for parent in (folder, *folder.parents) if not parent.exists()]
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        yield
+    finally:
+        for parent in created:
+            parent.rmdir()
+
+
+def update_claude(checkout: Path, config_dir: Path) -> list[Path]:
+    env = os.environ | {"CLAUDE_CONFIG_DIR": str(config_dir)}
+    run("claude", "plugin", "marketplace", "add", checkout, env=env)
+    run("claude", "plugin", "install", PLUGIN, "--scope", "user", env=env)
+    run("claude", "plugin", "update", PLUGIN, "--scope", "user", env=env)
+
+    pinned = []
+    for project in project_installs(output("claude", "plugin", "list", "--json", env=env)):
+        if not project.is_absolute() or enables_plugin(project):
+            pinned.append(project)
+            continue
+        with existing(project):
+            run(
+                "claude", "plugin", "uninstall", PLUGIN, "--scope", "project", cwd=project, env=env
+            )
+    return pinned
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("tag", help="a kit release tag, such as v0.16.0")
+    parser.add_argument(
+        "--config-dir",
+        action="append",
+        type=Path,
+        help="a Claude Code config folder; $CLAUDE_CONFIG_DIR or ~/.claude by default",
+    )
+    parser.add_argument(
+        "--freeze-plugins",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="keep Claude Code plugins on the installed version (default)",
+    )
+    arguments = parser.parse_args()
+    if not RELEASE_TAG.fullmatch(arguments.tag):
+        parser.error(f"{arguments.tag!r} is not a release tag such as v0.16.0")
+
+    default_config = os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"
+    config_dirs = arguments.config_dir or [Path(default_config)]
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    # Older installers reject --freeze-plugins, and they freeze plugins anyway.
+    freeze = [] if arguments.freeze_plugins else ["--no-freeze-plugins"]
+    config_options = [word for folder in config_dirs for word in ("--config-dir", folder)]
+
+    try:
+        checkout = release_checkout(arguments.tag, data_home / "agent-safeguards" / arguments.tag)
+        pinned = [project for folder in config_dirs for project in update_claude(checkout, folder)]
+        run(checkout / "harness/claude/install", *config_options, *freeze)
+        run(checkout / "harness/codex/install")
+    except StepError as error:
+        sys.exit(f"update: {error}")
+
+    for project in pinned:
+        print(
+            f"update: {project} still enables {PLUGIN} in {PIN_SETTINGS}, so its project-scope"
+            " install stays; remove that pin, then rerun update",
+            file=sys.stderr,
+        )
+    doctor = [checkout / "harness/doctor", *map(str, config_options)]
+    return subprocess.run(doctor).returncode  # noqa: S603 - an argv list, no shell
+
+
+if __name__ == "__main__":
+    sys.exit(main())
