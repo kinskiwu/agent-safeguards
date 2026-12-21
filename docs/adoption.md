@@ -35,7 +35,7 @@ Open the instructions pull request first. It adds the pull request template, `do
 
 After it merges, open a gate-only pull request with `.agent-safeguards.toml` and the four pin
 files. `gate-change` rejects a pull request that mixes these files, or any path in
-`protected_paths`, with other changes.
+`protected_paths`, with changes other than Markdown docs.
 
 ## Set the repository policy
 

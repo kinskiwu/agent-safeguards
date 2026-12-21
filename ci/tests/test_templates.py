@@ -78,15 +78,7 @@ def kit_owners(text: str) -> set[str]:
             id="renovate",
         ),
         pytest.param(".claude/settings.json", [], id="claude-settings"),
-        pytest.param(
-            "AGENTS.kit.md",
-            [
-                "- Commit any plan to `docs/plans/` before the code it plans, and read the"
-                " committed plan for your task before continuing. Delete a plan in the PR"
-                " that finishes it or, when that PR may hold only gate files, in the next one."
-            ],
-            id="agent-rules",
-        ),
+        pytest.param("AGENTS.kit.md", [], id="agent-rules"),
         pytest.param(".github/pull_request_template.md", [], id="pr-template"),
     ],
 )
