@@ -250,6 +250,18 @@ def test_tokens_expose_paths_inside_options_and_refs() -> None:
             ["push"],
             id="zsh-flags-then-comment",
         ),
+        pytest.param(
+            "echo \"a $'b\\n' c\" && git status",
+            [("echo", "a $'b\\n' c"), ("git", "status")],
+            ["status"],
+            id="ansi-c-inside-double-quotes",
+        ),
+        pytest.param(
+            "git log 2>&1 | head -1; cat > notes.md <<'EOF'\nIt's done.\nEOF\ngit status",
+            [("git", "log"), ("head", "-1"), ("cat",), ("git", "status")],
+            ["log", "status"],
+            id="text-heredoc-after-a-pipe",
+        ),
     ],
 )
 def test_commands_and_git_subcommands(
@@ -312,6 +324,14 @@ def test_commands_and_git_subcommands(
             "cat <<'EOF'\nit's\nEOF \ngit push origin main",
             "an unclosed quote",
             id="unclosed-text-heredoc",
+        ),
+        pytest.param(
+            "eval \"echo $'a\\nb'\"", "backslash escapes", id="ansi-c-in-double-quotes-eval-reads"
+        ),
+        pytest.param(
+            "echo a | { cat; cat <<'EOF'\nit's\nEOF\n} | sh",
+            "an unclosed quote",
+            id="text-heredoc-in-a-piped-group",
         ),
     ],
 )
