@@ -316,9 +316,9 @@ def test_a_codex_call_over_its_bound_stops_the_run_alone(
     assert sum(spent) <= RUN.BUDGET_USD + codex - 1.15
 
 
-# A round of 16 calls costs $4.88: it fits $10, not $5.
+# A round of 16 calls costs $4.88; only the conventions cap fits it.
 @pytest.mark.parametrize(("skill", "recorded"), [("conventions", True), ("tidy", False)])
-def test_conventions_alone_may_spend_up_to_7_dollars(
+def test_conventions_alone_has_a_higher_cap(
     git_repo: GitRepoFactory, skill: str, recorded: bool
 ) -> None:
     kit = git_repo({path.replace("tidy", skill): text for path, text in KIT.items()}).path
@@ -326,13 +326,13 @@ def test_conventions_alone_may_spend_up_to_7_dollars(
 
     if recorded:
         outcome = RUN.record(kit, skill, kit / "run", evaluate, TODAY)
-        assert (outcome["repeats"], outcome["cost_usd"]) == (1, pytest.approx(4.88))
+        assert (outcome["repeats"], outcome["cost_usd"]) == (3, pytest.approx(14.64))
     else:
         with pytest.raises(RUN.BudgetError, match=r"stopped within \$5\.00"):
             RUN.record(kit, skill, kit / "run", evaluate, TODAY)
 
     assert (kit / f"evals/{skill}/result.json").exists() is recorded
-    assert sum(spent) <= {"conventions": 10.0, "tidy": 5.0}[skill]
+    assert sum(spent) <= RUN.budget_usd(skill)
 
 
 # Each Claude call reserves $0.75 plus twice each grader's cap.
