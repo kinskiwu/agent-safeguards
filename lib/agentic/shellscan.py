@@ -101,6 +101,9 @@ CHAIN_OPERATORS = frozenset({"&&", "||", ";", "\n"})
 # Characters that could route a heredoc's text into a command, in an
 # operator token: one that is all separators.
 ROUTING = frozenset("|&()`")
+# Pipes and redirections, which act only within their own command.
+STREAM_OPERATORS = frozenset("|&<>")
+GROUP_OPENER = "{"
 # What an unquoted heredoc body expands into commands with.
 BODY_EXPANSIONS = ("$(", "${", "`")
 HEREDOC_MARK = "\0heredoc"
@@ -645,13 +648,18 @@ def writes_text(line: str, heredoc: Heredoc, body: str) -> bool:
 
     That is `cat` or `tee` writing it out, or `gh pr` or `gh issue`
     reading a quoted body. The body must not expand to commands, and
-    nothing on its line may pipe it on or run a substitution.
+    nothing on its line may pipe it on or run a substitution. A pipe or
+    redirection in a command chained before the heredoc's ends there,
+    unless a `{` group on the line may hold both.
     """
     if not heredoc.quoted and any(marker in body for marker in BODY_EXPANSIONS):
         return False
 
     tokens = line_tokens(line, heredoc)
-    if any(not chains(token) and routes(token) for token in tokens):
+    start = 0 if GROUP_OPENER in tokens else segment_start(tokens)
+    if any(routes_before(token) for token in tokens[:start]):
+        return False
+    if any(not chains(token) and routes(token) for token in tokens[start:]):
         return False
     segment = reader_segment(tokens)
     if HEREDOC_MARK not in segment:
@@ -690,6 +698,17 @@ def reader_segment(tokens: list[str]) -> list[str]:
         else:
             segment.append(token)
     return segment
+
+
+def segment_start(tokens: list[str]) -> int:
+    # Where the chained command holding the heredoc mark starts.
+    mark = tokens.index(HEREDOC_MARK) if HEREDOC_MARK in tokens else 0
+    return max((index + 1 for index in range(mark) if chains(tokens[index])), default=0)
+
+
+def routes_before(token: str) -> bool:
+    # A group or substitution opened before may still hold the heredoc.
+    return not chains(token) and routes(token) and not set(token) <= STREAM_OPERATORS
 
 
 def chains(token: str) -> bool:
@@ -869,20 +888,28 @@ def read_quotes(command: str) -> str:
     after a subshell, and one in a pattern may be text, so the reader
     keeps such a `#` and refuses a quote or `${` after it.
     """
-    # The command without its comments, as `ANSI_C_ESCAPE` judges it.
+    # The command without its comments, and the part of it outside
+    # plain double quotes, where a `$'` is a quote.
     code: list[str] = []
+    unquoted: list[str] = []
     text: list[str] = []
     quote = ""
     trusted = True
     words = WordStarts()
     braces = 0
     index = 0
+
+    def keep(chunk: str) -> None:
+        code.append(chunk)
+        if quote != '"' or not trusted:
+            unquoted.append(chunk)
+
     while index < len(command):
         char = command[index]
         plain = trusted and expands(command, index, quote)
         plain = plain and PLAIN_EXPANSION.match(command, index)
         if plain:
-            code.append(plain.group())
+            keep(plain.group())
             text.append(plain.group())
             index = plain.end()
             words.inside_word()
@@ -894,12 +921,12 @@ def read_quotes(command: str) -> str:
 
         descriptor = None if quote or not words.starts else FD_NUMBER.match(command, index)
         if descriptor and not command.endswith(DUPLICATIONS, 0, index):
-            code.append(descriptor.group())
+            keep(descriptor.group())
             index = descriptor.end()
             continue
 
         if char == "\\" and quote != "'":
-            code.append(command[index : index + 2])
+            keep(command[index : index + 2])
             text.append(code[-1])
             index += 2
             words.inside_word()
@@ -916,13 +943,13 @@ def read_quotes(command: str) -> str:
 
         if trusted and not quote and command.startswith(DOLLAR_QUOTES, index):
             quote = command[index + 1]
-            code.append(command[index : index + 2])
+            keep(command[index : index + 2])
             text.append(quote)
             index += 2
             words.inside_word()
             continue
 
-        code.append(char)
+        keep(char)
         text.append(char)
         # Bash reads such a `((` as `( (`; the space keeps them apart.
         if opens_subshell(command, index, "".join(code[-2:]), quote):
@@ -940,8 +967,10 @@ def read_quotes(command: str) -> str:
 
     words.check_closed()
     # Backticks, heredocs, `bash -c` and `eval` strip backslashes and
-    # parse again, so no quote state makes such a `$'` safe to read.
-    if ANSI_C_ESCAPE.search("".join(code)):
+    # parse again, so with a shell or `eval` in the command no quote
+    # state makes such a `$'` safe to read.
+    judged = code if runs_script(command) else unquoted
+    if ANSI_C_ESCAPE.search("".join(judged)):
         raise UnreadableCommandError(UNREAD_ANSI_C)
     return "".join(text)
 
