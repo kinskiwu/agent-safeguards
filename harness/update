@@ -118,7 +118,7 @@ def update_claude(checkout: Path, config_dir: Path) -> list[str]:
                 uninstall = ("claude", "plugin", "uninstall", PLUGIN, "--scope", "project")
                 run(*uninstall, cwd=project, env=env)
         except OSError as error:
-            skipped.append(f"{project} cannot be recreated to drop its install ({error})")
+            skipped.append(f"{project} cannot be recreated ({error}); make it creatable")
     return skipped
 
 
