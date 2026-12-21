@@ -7,9 +7,9 @@ mandatory = ["instructions-lint", "gate-change", "pr-evidence"]
 line_budget = 300
 
 [checks.gate-change]
-# Root-relative paths. The first four and the Renovate config files wire the gate or hold
-# a kit pin, so a kit bump is a gate change; the rest change how tests and tools run
-# without changing code. Renovate reads its config from any of these names, and from a
+# Root-relative paths. The first four and the Renovate config files wire the gate, hold
+# a kit pin or hold the agent's deny rules, so changing them is a gate change; the rest
+# change how tests and tools run without changing code. Renovate reads its config from any of these names, and from a
 # "renovate" key in package.json, which stays unprotected as a manifest.
 always_protected = [
     ".agent-safeguards.toml", ".github/workflows/", ".pre-commit-config.yaml",

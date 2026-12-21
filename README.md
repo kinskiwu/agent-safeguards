@@ -14,7 +14,7 @@ It isn't a library: you pin a release and copy a few files. Each release is a `v
 
 There are two installs, and you can do either one or both:
 
-1. [Adopt the kit in a repository](#adopt-the-kit-in-a-repository): CI and pre-commit pins, shared by everyone who works there.
+1. [Adopt the kit in a repository](#adopt-the-kit-in-a-repository): CI, pre-commit and Renovate pins, shared by everyone who works there.
 2. [Install the machine safeguards](#install-the-machine-safeguards): the guards, once per developer machine.
 
 Definitions and the documentation map are in [start here](docs/start-here.md).
@@ -60,7 +60,7 @@ Work from a clone at the newest release tag. Replace `OWNER` with the kit owner'
 
 ### Claude Code
 
-Install the plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`. For each additional folder, repeat the last two commands with its path.
+Install the plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`. For each additional folder, repeat the last two commands with its path. Without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` first.
 
 ```bash
 claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
