@@ -34,7 +34,7 @@ These add to `conventions` in this repo:
 
 ## Standing permissions
 
-- Merge a simple release PR with `gh pr merge <n> --rebase` once CI passes and it is ready for review. A simple release PR changes only `VERSION`, `.claude-plugin/plugin.json`, `pyproject.toml`, `uv.lock` and `CHANGELOG.md`. Feature and gate PRs are not covered. The owner pushes the release tag; agents never tag.
+- Merge a simple release PR with `gh pr merge <n> --rebase` once CI passes and it is ready for review. A simple release PR changes `VERSION` and otherwise only `.claude-plugin/plugin.json`, `pyproject.toml`, `uv.lock` and `CHANGELOG.md`. Feature and gate PRs are not covered. The owner pushes the release tag; agents never tag.
 
 ## Code Review Rules
 
