@@ -11,7 +11,7 @@ These limits hold whatever the class:
 - **Gate files alone, with their docs:** `gate-change` fails a PR that changes a [gate file](work-types.md#gate-files) together with any file other than Markdown docs (`docs/**/*.md`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`; not plans under `docs/plans/`). `.agent-safeguards.toml`, where a repo's own check commands live, is one.
 - **Failing closed:** a check that cannot run, crashes or times out fails the gate; a check that does not apply, such as `pr-evidence` outside a PR, passes as skipped.
 
-Branch protection, which the owner sets, is the server-side backstop; the kit neither sets nor verifies it. Draft PRs are a convention the owner holds in review.
+Branch protection, which the owner sets, is the server-side backstop. The kit does not set it, and [`doctor --repo`](machine-safeguards.md#doctor) verifies it in each personal repo. Draft PRs are a convention the owner holds in review.
 
 The kit assigns no class. A repo that can classify from evidence builds its own check, such as an IaC check that reads each resource's actions from the plan JSON, and keeps its thresholds in the `[repo]` table of its config. The kit only requires `[repo]` to be a table and to hold none of its top-level key names.
 
@@ -28,8 +28,9 @@ A `dbt` or `fullstack` repo maps its changes onto the same three depths. The cla
 
 ## Review alone
 
-A repo with one owner has no second reviewer, so three things stand in for one:
+A repo with one owner has no second reviewer. In the owner's personal repos, agents act as a GitHub App, so the owner's approval comes from a second identity. Every PR needs that approval, given in the browser, so an agent never merges alone. Four things stand in for a second reviewer:
 
+- the owner's required approval of every agent PR;
 - the CI gate as the independent check;
 - review in the PR view, not in the agent's session;
 - gate changes in their own PRs.
@@ -38,5 +39,5 @@ Nothing proves a full-review PR was read in full, and approvals wear thin with v
 
 ## Is light review too light?
 
-- **Outcome counts by class.** Count, per class, the PRs reverted within 14 days. Also count the commits that correct `AGENTS.md`, a check or a skill after an agent's mistake. Give those commits the `agent-fix:` type so git can count them. The kit ships no report and records no class, so counting by class needs the repo to record each PR's class, for example from its classification check. Commits carry no attribution lines, so git does not separate agent commits from a person's.
+- **Outcome counts by class.** Count, per class, the PRs reverted within 14 days. Also count the commits that correct `AGENTS.md`, a check or a skill after an agent's mistake. Give those commits the `agent-fix:` type so git can count them. The kit ships no report and records no class, so counting by class needs the repo to record each PR's class, for example from its classification check. Commits carry no attribution lines, so git does not separate agent commits from a person's. The App authors every agent PR in the owner's personal repos, so PRs can be counted by author.
 - **A monthly audit.** Once a month, re-read one merged light-class PR in full and record whether it would have been classed or reviewed differently. Two such findings in a quarter move that kind of change to full review.
