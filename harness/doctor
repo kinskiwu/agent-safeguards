@@ -203,11 +203,13 @@ def context_matches(context: str, url: str) -> bool:
     if not context:
         return True
 
-    # A context with no scheme matches any protocol.
-    probe = context if "://" in context else f"https://{context}"
+    # git matches a partial-URL context loosely, so assume it matches.
+    if not urlsplit(context).hostname:
+        return True
+
     key = f"credential.{PROBE_KEY}"
     return git_lines(
-        "-c", f"credential.{probe}.{PROBE_KEY}=1", "config", "--get-urlmatch", key, url
+        "-c", f"credential.{context}.{PROBE_KEY}=1", "config", "--get-urlmatch", key, url
     ) == ["1"]
 
 
@@ -240,7 +242,7 @@ def remote_problems(push_url: str, helpers: Sequence[str]) -> Iterator[str]:
     shown = without_userinfo(push_url)
     if not push_url.startswith("https://"):
         fix = run_fix("git", "remote", "set-url", "origin", https)
-        yield f"origin pushes to {push_url}, which skips the App{fix}"
+        yield f"origin pushes to {shown}, which skips the App{fix}"
     elif urlsplit(push_url).password is not None:
         fix = run_fix("git", "remote", "set-url", "--push", "origin", https)
         yield f"origin ({shown}) holds a password in its URL, which skips the App{fix}"
@@ -310,11 +312,11 @@ def repo_problems(api: Api) -> Iterator[str]:
 
     for push_url in push_urls:
         yield from remote_problems(push_url, credential_helpers(push_url))
-    repo = repo_slug(push_urls[0])
-    try:
-        yield from ruleset_problems(api, repo)
-    except (ApiError, AttributeError, KeyError, TypeError, ValueError) as error:
-        yield f"{repo}: cannot read the server posture ({error})"
+    for repo in dict.fromkeys(map(repo_slug, push_urls)):
+        try:
+            yield from ruleset_problems(api, repo)
+        except (ApiError, AttributeError, KeyError, TypeError, ValueError) as error:
+            yield f"{repo}: cannot read the server posture ({error})"
 
 
 def report_repo(problems: Sequence[str]) -> int:
