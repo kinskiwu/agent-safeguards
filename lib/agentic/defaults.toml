@@ -32,7 +32,8 @@ protected_names = [
     "ruff.toml", ".ruff.toml", ".shellcheckrc", "shellcheckrc",
 ]
 # Markdown docs a gate PR may change too, as root-relative patterns, so a gate
-# change and the docs that describe it ship together.
+# change and the docs that describe it ship together. gate-change still refuses
+# plans under docs/plans/ and AGENTS.md or CLAUDE.md in any folder.
 docs_with_gate = ["docs/**/*.md", "README.md", "CHANGELOG.md", "CONTRIBUTING.md"]
 
 [checks.pr-evidence]
