@@ -26,6 +26,7 @@ Each guard is a hook that reads a tool call's text before it runs. It exits 0 to
 ## Controls the guards do not replace
 
 - **Branch protection or a ruleset** on the default branch stops pushes on the server. The guard stops the mistake earlier and explains it.
+- **A separate agent identity.** Agents act as a GitHub App with no admin and no status writes. Every PR needs one approval from the owner, given in the browser. [Machine safeguards](machine-safeguards.md#agent-identity) shows the setup.
 - **A read-only cloud identity** for agents stops infrastructure changes.
 - **Secrets kept outside the working directory** stop secret reads that no name matches.
 

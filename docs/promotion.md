@@ -9,7 +9,7 @@ Agents earn autonomy one step at a time, separately for each change class within
 3. **Unattended draft PRs,** after 20 consecutive clean PRs and two weeks of good reports.
 4. **Auto-merge,** only after the owner records the decision in the repo. The decision names an automated test strong enough to judge the class, a recovery drill, and demotion on the first revert.
 
-A PR is clean when CI passed on its first run and it was not reverted within 14 days. Commits carry no attribution lines, so owner edits on a PR are not counted. Counting per class needs the repo to record each PR's class, as [change classes](change-classes.md#is-light-review-too-light) describes.
+A PR is clean when CI passed on its first run and it was not reverted within 14 days. Commits carry no attribution lines, so owner edits on a PR are not counted. In the owner's personal repos the App authors every agent PR, so streaks can count PRs by author. Counting per class needs the repo to record each PR's class, as [change classes](change-classes.md#is-light-review-too-light) describes.
 
 A streak counts one class only: ten clean light-class PRs promote light-class work, never another kind of change in the same work type.
 
