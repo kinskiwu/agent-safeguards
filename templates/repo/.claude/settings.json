@@ -1,16 +1,4 @@
 {
-  "extraKnownMarketplaces": {
-    "agent-safeguards": {
-      "source": {
-        "source": "github",
-        "repo": "OWNER/agent-safeguards",
-        "ref": "<tag>"
-      }
-    }
-  },
-  "enabledPlugins": {
-    "agent-safeguards@agent-safeguards": true
-  },
   "attribution": {
     "commit": "",
     "pr": "",
