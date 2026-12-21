@@ -82,7 +82,7 @@ def test_recorded_versions_start_silently(tmp_path: Path) -> None:
     hooks = json.loads((KIT_ROOT / "hooks/hooks.json").read_text())["hooks"]
     timeout = defaults.load().wiring.session_start_timeout_seconds
     entry = {"type": "command", "command": CLAUDE_COMMAND, "timeout": timeout}
-    assert hooks["SessionStart"] == [{"hooks": [entry]}]
+    assert hooks["SessionStart"] == [{"matcher": "startup", "hooks": [entry]}]
     plugin_env = env | {"CLAUDE_PLUGIN_ROOT": str(KIT_ROOT)}
     wired = subprocess.run(
         ["sh", "-c", CLAUDE_COMMAND], env=plugin_env, capture_output=True, text=True

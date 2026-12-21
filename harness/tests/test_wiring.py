@@ -56,13 +56,14 @@ def test_merging_twice_keeps_other_entries(tmp_path: Path) -> None:
     assert hooks["hooks"]["SessionStart"] == [
         BD_PRIME,
         {
+            "matcher": "startup",
             "hooks": [
                 {
                     "type": "command",
                     "command": f"{KIT}/harness/session-start codex {MARKER}session-start",
                     "timeout": 20,
                 }
-            ]
+            ],
         },
     ]
     assert hooks["hooks"]["PreToolUse"] == [

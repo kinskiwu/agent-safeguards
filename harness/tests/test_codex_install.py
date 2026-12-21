@@ -41,7 +41,10 @@ def kit_entries(kit: Path) -> list[dict[str, object]]:
 
 def session_start(kit: Path) -> dict[str, object]:
     command = f"'{kit}'/harness/session-start codex {MARKER}session-start"
-    return {"hooks": [{"type": "command", "command": command, "timeout": 20}]}
+    return {
+        "matcher": "startup",
+        "hooks": [{"type": "command", "command": command, "timeout": 20}],
+    }
 
 
 def test_two_runs_keep_owner_hooks(tmp_path: Path) -> None:
