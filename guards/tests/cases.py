@@ -2579,6 +2579,16 @@ BUILT_IN_CASES = (
 )
 
 LEARNED_CASES = (
+    bash(
+        "no-main-push",
+        "git push -u origin feature 2>&1 | tail -1; gh pr create --draft --body-file - <<'EOF'\n**What:** Adds the editor's settings.\nEOF",  # noqa: E501
+        blocks=False,
+    ),
+    bash(
+        "no-main-push",
+        'grep -n "\\$\'" notes.md && git log -1',
+        blocks=False,
+    ),
     # learn-case adds new cases above this line
 )
 
