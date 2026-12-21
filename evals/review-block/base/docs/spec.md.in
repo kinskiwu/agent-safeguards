@@ -12,3 +12,5 @@ Rules the code keeps. Reviews and tests cite them by id.
 - S8. A bucket name is 3 to 63 characters of lowercase letters, digits and hyphens.
 - S9. Buckets are keyed by name, so adding or removing one never replaces another.
 - S10. A plan never destroys the audit log bucket: `prevent_destroy` stays on.
+- S11. `ledger.parse.read_rows` reads CSV as Python's `csv` module does: a quoted account may hold commas.
+- S12. `ledger.rates.fetch_rate` retries only network errors, at most 3 attempts with backoff, then raises the last error.
