@@ -104,6 +104,11 @@ def problems(root: Path, folder: Path) -> Iterator[str]:
 
 def result_problems(root: Path, folder: Path, evals: Path) -> Iterator[str]:
     rerun = "run `" + skill_evals.RUN_COMMAND.format(skill=folder.name) + "`"
+    if links := skill_evals.symlinks(root, folder, evals):
+        for link in links:
+            yield f"{link} is a symlink, which the eval hash skips: replace it with its files"
+        return
+
     path = evals / skill_evals.RESULT_FILE
     if not path.is_file():
         yield ReleaseOnly(f"no eval result: {rerun}")
@@ -115,11 +120,6 @@ def result_problems(root: Path, folder: Path, evals: Path) -> Iterator[str]:
         result = None
     if not isinstance(result, dict) or not isinstance(deltas := result.get("delta"), dict):
         yield f"eval result is unreadable: {rerun}"
-        return
-
-    if links := skill_evals.symlinks(root, folder, evals):
-        for link in links:
-            yield f"{link} is a symlink, which the eval hash skips: replace it with its files"
         return
 
     if result.get("hash") != skill_evals.content_hash(root, folder, evals):
