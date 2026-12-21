@@ -55,9 +55,16 @@ def project(path: Path) -> dict[str, str]:
     return {"id": PLUGIN, "scope": "project", "projectPath": str(path)}
 
 
-@pytest.mark.parametrize("flags", [[], ["--no-freeze-plugins"]])
+@pytest.mark.parametrize(
+    ("flags", "data_home", "checkout_in"),
+    [([], None, "data"), (["--no-freeze-plugins"], "relative", ".local/share")],
+)
 def test_update_moves_both_harnesses_and_drops_project_installs(
-    git_repo: GitRepoFactory, tmp_path: Path, flags: list[str]
+    git_repo: GitRepoFactory,
+    tmp_path: Path,
+    flags: list[str],
+    data_home: str | None,
+    checkout_in: str,
 ) -> None:
     kit = tagged_kit(git_repo)
     gone, unpinned, pinned = (tmp_path / name for name in ("gone/wt", "unpinned", "pinned"))
@@ -69,6 +76,8 @@ def test_update_moves_both_harnesses_and_drops_project_installs(
     no_path = {"id": PLUGIN, "scope": "project"}
     entries = [project(gone), project(unpinned), project(pinned), project(locked / "wt"), no_path]
     env = update_env(tmp_path, kit, entries)
+    if data_home:
+        env["XDG_DATA_HOME"] = data_home
     config = tmp_path / ".claude"
 
     result = run_script(
@@ -82,7 +91,7 @@ def test_update_moves_both_harnesses_and_drops_project_installs(
     )
     locked.chmod(0o755)
 
-    checkout = tmp_path / "data/agent-safeguards" / TAG
+    checkout = tmp_path / checkout_in / "agent-safeguards" / TAG
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "log").read_text().splitlines() == [
         f"{tmp_path}|{config}|plugin marketplace add {checkout}",
