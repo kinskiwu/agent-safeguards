@@ -29,6 +29,7 @@ LABELS = [
     "codex-without-skill/7",
 ]
 GRADER_TOKENS = {"prompt": 1000, "completion": 100}
+RUN_ARMS = sorted(arm.name for arm in RUN.ARMS)
 
 
 def test_an_eval_runs_on_four_isolated_arms(tmp_path: Path) -> None:
@@ -103,7 +104,7 @@ def test_a_result_scores_each_arm_and_prices_the_graders() -> None:
     }
 
     summary = RUN.summarize(output)
-    outcome = RUN.result("tidy", "abc", RUN.Run(summary, 3), date(2026, 11, 13))
+    outcome = RUN.result("tidy", "abc", "key", RUN.Run(summary, 3), {}, date(2026, 11, 13))
 
     # Agents $0.23, plus four graders at 1000 * $4/M + 100 * $10/M.
     assert (summary.cost_usd, summary.unpriced) == (0.25, 1)
@@ -249,6 +250,46 @@ def test_a_run_that_breaks_the_budget_or_errs_records_nothing(
 
     assert not (kit / "evals/tidy/result.json").exists()
     assert sum(spent) <= RUN.BUDGET_USD
+
+
+CHANGED_SKILL = {"skills/tidy/SKILL.md": "---\nname: tidy\ndescription: Tidy.\n---\n"}
+CHANGED_SUITE = {"evals/tidy/evals.json": json.dumps({**FOUR_EVALS, "skill_name": "tidier"})}
+WITH_SKILL = ["claude-with-skill", "codex-with-skill"]
+
+
+@pytest.mark.parametrize(
+    ("edits", "model", "rerun"),
+    [
+        pytest.param(CHANGED_SKILL, RUN.CLAUDE_MODEL, WITH_SKILL, id="skill-edit-reuses"),
+        pytest.param(CHANGED_SUITE, RUN.CLAUDE_MODEL, RUN_ARMS, id="suite-edit-reruns"),
+        pytest.param({}, "claude-other", RUN_ARMS, id="model-change-reruns"),
+    ],
+)
+def test_a_second_run_reuses_the_baseline_arms_only_while_their_inputs_hold(
+    git_repo: GitRepoFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    edits: dict[str, str],
+    model: str,
+    rerun: list[str],
+) -> None:
+    kit = git_repo(KIT).path
+    evaluate, _ = stub(lambda unit: 0.2)
+    first = RUN.record(kit, "tidy", kit / "first", evaluate, TODAY)
+    for path, text in edits.items():
+        (kit / path).write_text(text)
+    monkeypatch.setattr(RUN, "CLAUDE_MODEL", model)
+    ran: list[str] = []
+
+    def tracked(unit: RUN.Unit, workspace: object) -> object:
+        ran.append(unit.arm.name)
+        return evaluate(unit, workspace)
+
+    second = RUN.record(kit, "tidy", kit / "second", tracked, TODAY)
+
+    assert sorted(set(ran)) == rerun
+    assert second["arms"] == first["arms"]
+    assert second["delta"] == first["delta"]
+    assert second["cost_usd"] == pytest.approx(first["cost_usd"] * len(rerun) / 4)
 
 
 # Codex has no per-call cap, so one Codex call can pass its $1.15 bound.
