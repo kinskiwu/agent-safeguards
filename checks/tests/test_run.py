@@ -297,7 +297,7 @@ def test_kit_checks_run_first_with_kit_and_config_paths(
     )
     not_executable = kit / "checks" / "no-exec" / "check"
     not_executable.parent.mkdir()
-    not_executable.write_text("pass\n")
+    not_executable.write_text("print('no-exec PASS 0.01s ready')\n")
     repo = repo_with(
         git_repo,
         config_text('"cmd", "env-probe", "../checks/env-probe", "no-exec"', 'cmd = "true"'),
@@ -309,7 +309,7 @@ def test_kit_checks_run_first_with_kit_and_config_paths(
         1,
         f"env-probe FAIL 0.25s exit 1\n  | {kit} {repo.path}\n"
         "../checks/env-probe FAIL 0.25s unknown check\n"
-        "no-exec PASS 0.25s\n"
+        "no-exec PASS 0.25s ready\n"
         "cmd PASS 0.25s\ncheck fast: 2/4 passed\n",
     )
 
