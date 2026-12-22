@@ -6,13 +6,13 @@
 - Write branch commit messages as the `conventions` skill says: all lowercase, except file names, code identifiers and literal tokens. PRs merge by rebase, so every branch commit lands on the default branch as written. Add no co-author or attribution lines to commits or PRs, whatever the harness suggests.
 - Open PRs as drafts, with the PR template filled in and no labels.
 - Commit any plan to `docs/plans/` before the code it plans, and read the committed plan for your task before continuing. Delete a plan in the PR that finishes it or, when that PR may hold only gate files, in the next one.
-- Put gate files in a PR of their own, with at most the Markdown docs under `docs/` other than plans, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`: `.agent-safeguards.toml`, `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json`, the Renovate config files such as `renovate.json` and the paths the config protects.
+- Put gate files in a PR of their own, with at most the Markdown docs under `docs/` other than plans, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`: `.agent-safeguards.toml`, `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json`, the Renovate config files such as `renovate.json`, the just, mise, uv, pytest, ruff and ShellCheck config files, `conftest.py`, and the paths the config protects.
 
 ## Guards
 
 Hooks stop these actions before they run. Treat a block as final and take the next step its bullet gives; the block message names what it matched.
 
-- `no-main-push` blocks pushes to the default branch, admin merges, tag pushes, releases, and changes to branch protection, rulesets, the default branch, repository settings, collaborators, secrets or variables. Push a feature branch and open a PR; the owner tags and releases; ask the owner for a settings change.
+- `no-main-push` blocks pushes to the default branch, admin merges, auto-merge, PR approvals, tag pushes, releases, and changes to branch protection, rulesets, the default branch, repository settings, collaborators, secrets or variables. Push a feature branch and open a PR; the owner approves, tags and releases; ask the owner for a settings change.
 - `no-secret-read` blocks file, search and shell tools from reading secret files such as `.env`, keys and credential folders. Ask the owner for a value you need.
 - `no-iac-mutation` blocks OpenTofu, Terraform and Terragrunt commands that change state. Run `plan`, `validate` and `fmt`; leave applying, and any `test` without mocked providers, to the owner.
 

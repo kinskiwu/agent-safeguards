@@ -12,7 +12,7 @@ These limits hold whatever the class:
 - **Gate files alone, with their docs:** `gate-change` fails a PR that changes a [gate file](work-types.md#gate-files) together with any file other than Markdown docs (`docs/**/*.md`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`; not plans under `docs/plans/`). `.agent-safeguards.toml`, where a repo's own check commands live, is one.
 - **Failing closed:** a check that cannot run, crashes or times out fails the gate; a check that does not apply, such as `pr-evidence` outside a PR, passes as skipped.
 
-Branch protection, which the owner sets, is the server-side backstop. The kit does not set it, and [`doctor --repo`](machine-safeguards.md#doctor) verifies it in each personal repo. Draft PRs are a convention the owner holds in review.
+Branch protection, which the owner sets, is the server-side backstop. The kit does not set it, and [`doctor --repo`](machine-safeguards.md#agent-identity) verifies it in each personal repo. Draft PRs are a convention the owner holds in review.
 
 The kit assigns no class. A repo that can classify from evidence builds its own check, such as an IaC check that reads each resource's actions from the plan JSON, and keeps its thresholds in the `[repo]` table of its config. The kit only requires `[repo]` to be a table and to hold none of its top-level key names.
 

@@ -19,7 +19,7 @@ mise exec -- just check
 
 - `checks/` runs the kit checks and repository commands.
 - `guards/` blocks risky agent actions in Claude Code and Codex.
-- `harness/` installs, verifies and synchronizes both harnesses.
+- `harness/` installs, updates, verifies and synchronizes both harnesses. It also holds `app-token` and `mine-sessions`.
 - `skills/` contains the kit's agent guidance.
 - `evals/` holds each skill's eval suite and result, and the runner that produces them.
 - `lib/agentic/` contains shared standard-library code and defaults.
@@ -29,7 +29,7 @@ mise exec -- just check
 
 ## Workflow
 
-Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, complete the independent review defined in `conventions`, then mark it ready.
+Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, complete the independent review defined in `conventions`, then mark it ready. An agent merges it only after the owner approves it.
 
 Put a check, guard, eval or `lib/` change in a pull request of its own, with only the Markdown docs that describe it. `gate-change` enforces this, because the kit config protects `guards/`, `checks/`, `evals/` and `lib/`.
 
