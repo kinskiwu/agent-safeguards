@@ -1,6 +1,6 @@
 # gh cheatsheet
 
-GitHub CLI commands used to set up and run the kit and the repos that adopt it. Every command runs as the account `gh auth status` shows. In a repo that [`app-token`](machine-safeguards.md#agent-identity) covers, the `gh` shim runs it as the agents' GitHub App instead. The App has no Administration access, so run the settings and ruleset commands with the real `gh` that the shim wraps.
+GitHub CLI commands used to set up and run the kit and the repos that adopt it. Every command runs as the account `gh auth status` shows. In a repo that [`app-token`](machine-safeguards.md#agent-identity) covers, the `gh` shim runs it as the agents' GitHub App instead. The App has no Administration access. Run the settings and ruleset commands with the real `gh` that the shim wraps.
 
 Set the target repo once:
 
@@ -35,7 +35,7 @@ List the rules that protect `main`. An empty list means no ruleset protects it:
 gh api repos/$R/rules/branches/main
 ```
 
-Create a ruleset. It blocks deletion and force pushes, and needs one approval and the `check` job. It lists no bypass actors, and `integration_id` 15368 pins the check to GitHub Actions:
+Create this ruleset where agents act as the GitHub App, so the owner can approve their PRs. It blocks deletion and force pushes, and needs one approval and the `check` job. It lists no bypass actors, and `integration_id` 15368 pins the check to GitHub Actions:
 
 ```bash
 gh api -X POST repos/$R/rulesets --input - <<'EOF'
@@ -50,7 +50,7 @@ gh api -X POST repos/$R/rulesets --input - <<'EOF'
 EOF
 ```
 
-To change it, send the whole body again with `gh api -X PUT repos/$R/rulesets/<id>`. In a repo where agents act as the GitHub App, `python3 harness/doctor --repo` checks these rules with the agent's token, as [machine safeguards](machine-safeguards.md#agent-identity) describes.
+To change it, send the whole body again with `gh api -X PUT repos/$R/rulesets/<id>`. `python3 harness/doctor --repo` checks the approval, the bypass actors and the pinned checks with the agent's token. [Machine safeguards](machine-safeguards.md#agent-identity) lists what it fails.
 
 ## Issues
 
