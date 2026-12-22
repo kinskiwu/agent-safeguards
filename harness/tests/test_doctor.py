@@ -291,6 +291,11 @@ PLUGIN_INSTALL = (
     " env CLAUDE_CONFIG_DIR={home}/.claude-work"
     " claude plugin marketplace add 'OWNER/agent-safeguards#{tag}'"
 )
+CODEX_PLUGIN_REMOVE = (
+    ", a copy harness/update never moves"
+    "; run: env CODEX_HOME={home}/.codex codex plugin remove {plugin}"
+    " && env CODEX_HOME={home}/.codex codex plugin marketplace remove agent-safeguards"
+)
 INSTALL_UV = "; install uv, then rerun doctor"
 
 
@@ -301,6 +306,7 @@ INSTALL_UV = "; install uv, then rerun doctor"
         pytest.param(claude_auto_update, CLAUDE_INSTALL, id="auto-update"),
         pytest.param(no_codex_wiring, CODEX_INSTALL, id="codex-hooks"),
         pytest.param(codex_update_check, CODEX_INSTALL, id="codex-update-check"),
+        pytest.param(codex_kit_plugin, CODEX_PLUGIN_REMOVE, id="codex-kit-plugin"),
         pytest.param(skill_unlinked, CODEX_INSTALL, id="skill-unlinked"),
         pytest.param(removed_guard_entry, CODEX_INSTALL, id="removed-guard"),
         pytest.param(uv_missing, INSTALL_UV, id="uv-missing"),
