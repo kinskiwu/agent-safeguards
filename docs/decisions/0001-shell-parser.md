@@ -6,7 +6,7 @@ Status: Accepted. The guard freeze in [0004](0004-freeze-guard-scope.md) keeps t
 
 The guards in `guards/impl/` read the text of a Bash tool call and decide whether to block it. They call `lib/agentic/shellscan.py`. That module has 1,512 lines, uses `shlex`, and exposes `simple_commands`, `shell_tokens`, `git_calls` and `UnreadableCommandError`.
 
-A review flagged the reader as risky. Decision D13 in `docs/plans/harden-guards.md` asks whether a maintained package should replace it.
+A review flagged the reader as risky and asked whether a maintained package should replace it.
 
 The reader has three jobs.
 
@@ -62,7 +62,7 @@ Three rules bind any replacement.
 
 ### Option E: keep `shellscan.py`
 
-Keep the module. Harden it through the stacked fixes in `docs/plans/harden-guards.md`.
+Keep the module. Harden it through stacked fixes, which the guard freeze in [0004](0004-freeze-guard-scope.md) has since finished or frozen.
 
 ## Evidence from the probe
 
@@ -92,7 +92,7 @@ Use the maintained parsers as a test oracle instead. The probe above shows the m
 - Add a dev-only test that runs the `guards/tests/cases.py` commands through tree-sitter-bash or shfmt and Bash itself. Dev tools run through `uv run --locked`, so the rule allows this.
 - Flag each command where the oracle sees a command that `shellscan.py` does not.
 
-This is a separate change, and the plan in `docs/plans/harden-guards.md` does not include it.
+This is a separate change, and no plan includes it.
 
 ## Consequences
 
