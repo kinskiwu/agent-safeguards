@@ -58,6 +58,9 @@ def installed_home(home: Path, uv_status: int = 0) -> dict[str, str]:
         command = [KIT_ROOT / f"harness/{harness}/install", *arguments]
         subprocess.run(command, env=env, check=True, capture_output=True)
 
+    with (home / ".codex/config.toml").open("a") as config:
+        config.write(f'\n[plugins."{PLUGIN}"]\nenabled = false\n')
+
     for name in CONFIG_DIRS:
         settings = home / name / "settings.json"
         enabled = json.loads(settings.read_text()) | {"enabledPlugins": {PLUGIN: True}}
@@ -166,6 +169,12 @@ def codex_update_check(home: Path) -> str:
     return f"{config}: check_for_update_on_startup is not false"
 
 
+def codex_kit_plugin(home: Path) -> str:
+    config = home / ".codex/config.toml"
+    config.write_text(config.read_text().replace("enabled = false", "enabled = true"))
+    return f"{config}: enables the kit as the Codex plugin {PLUGIN}"
+
+
 def skill_unlinked(home: Path) -> str:
     (home / ".agents/skills/tdd").unlink()
     return f"{home}/.agents/skills: kit skills not linked: tdd"
@@ -229,6 +238,7 @@ def harness_missing(home: Path) -> str:
         plugin_not_enabled,
         claude_auto_update,
         codex_update_check,
+        codex_kit_plugin,
         skill_unlinked,
         failing_tests,
         uv_missing,

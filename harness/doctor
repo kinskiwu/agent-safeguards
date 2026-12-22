@@ -92,12 +92,33 @@ def codex_problems(codex_home: Path, agents_home: Path) -> Iterator[str]:
     settings = loaded(config, tomllib.loads, "TOML")
     if isinstance(settings, str):
         yield settings
-    elif settings.get("check_for_update_on_startup") is not False:
-        yield f"{config}: check_for_update_on_startup is not false{installer}"
+    else:
+        if settings.get("check_for_update_on_startup") is not False:
+            yield f"{config}: check_for_update_on_startup is not false{installer}"
+        for plugin in kit_plugins(settings):
+            marketplace = plugin.partition("@")[2]
+            yield (
+                f"{config}: enables the kit as the Codex plugin {plugin}, a copy harness/update"
+                f" never moves{run_fix('codex', 'plugin', 'remove', plugin)}"
+                f" && {command('codex', 'plugin', 'marketplace', 'remove', marketplace)}"
+            )
 
     unlinked = skills.unlinked(KIT_DIR, agents_home / "skills")
     if unlinked:
         yield f"{agents_home / 'skills'}: kit skills not linked: {', '.join(unlinked)}{installer}"
+
+
+def kit_plugins(settings: Mapping[str, Any]) -> list[str]:
+    plugins = settings.get("plugins")
+    if not isinstance(plugins, dict):
+        return []
+
+    return sorted(
+        name
+        for name, entry in plugins.items()
+        if name.partition("@")[0] == PLUGIN.partition("@")[0]
+        and not (isinstance(entry, dict) and entry.get("enabled") is False)
+    )
 
 
 def kit_hooks(config: Mapping[str, Any]) -> list[str]:
