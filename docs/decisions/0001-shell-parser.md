@@ -1,6 +1,6 @@
 # 0001: Keep the shell reader in the standard library
 
-Status: Proposed. The owner decides.
+Status: Accepted. The guard freeze in [0004](0004-freeze-guard-scope.md) keeps this parser.
 
 ## Context
 
