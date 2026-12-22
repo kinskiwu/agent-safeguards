@@ -25,6 +25,8 @@ Codex calls each guard through `guards/run`. A call passes only when the kit's w
 
 It records each running harness version only when every check passes, both harnesses included. `--skip-tests` runs the other checks and records nothing.
 
+`doctor` also fails when Codex enables the kit as a plugin. `harness/update` never moves that copy, so it falls behind.
+
 The session-start hook runs once, when a new session starts. It warns when the running harness has no recorded version, or runs a different one.
 
 ## Agent identity
