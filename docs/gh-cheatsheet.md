@@ -1,6 +1,8 @@
 # gh cheatsheet
 
-GitHub CLI commands used to set up and run the kit and the repos that adopt it. Every command runs as the account `gh auth status` shows. Set the target repo once:
+GitHub CLI commands used to set up and run the kit and the repos that adopt it. Every command runs as the account `gh auth status` shows. In a repo that [`app-token`](machine-safeguards.md#agent-identity) covers, the `gh` shim runs it as the agents' GitHub App instead. The App has no Administration access, so run the settings and ruleset commands with the real `gh` that the shim wraps.
+
+Set the target repo once:
 
 ```bash
 R=OWNER/REPO
@@ -23,32 +25,32 @@ Read any setting:
 gh api repos/$R --jq '{private, default_branch, allow_squash_merge, allow_merge_commit, allow_rebase_merge, delete_branch_on_merge}'
 ```
 
-To set rebase-only merges and delete branches after merge, use the command in [README step 5](../README.md#adopt-the-kit-in-a-repository).
+To set rebase-only merges and delete branches after merge, use the command in [repository adoption](adoption.md#set-the-repository-policy).
 
-## Branch protection
+## Ruleset
 
-Read it (a 404 means `main` is unprotected):
+List the rules that protect `main`. An empty list means no ruleset protects it:
 
 ```bash
-gh api repos/$R/branches/main/protection
+gh api repos/$R/rules/branches/main
 ```
 
-Set it. `PUT` replaces the whole rule, so send every field. `enforce_admins` makes it bind your own account, which agents push with; zero approvals because GitHub never lets an author approve their own PR:
+Create a ruleset. It blocks deletion and force pushes, and needs one approval and the `check` job. It lists no bypass actors, and `integration_id` 15368 pins the check to GitHub Actions:
 
 ```bash
-gh api -X PUT repos/$R/branches/main/protection --input - <<'EOF'
-{"required_pull_request_reviews":{"required_approving_review_count":0},
- "required_status_checks":{"strict":true,"contexts":["check"]},
- "enforce_admins":true,"restrictions":null,
- "allow_force_pushes":false,"allow_deletions":false}
+gh api -X POST repos/$R/rulesets --input - <<'EOF'
+{"name":"protect main","target":"branch","enforcement":"active","bypass_actors":[],
+ "conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},
+ "rules":[{"type":"deletion"},{"type":"non_fast_forward"},
+  {"type":"pull_request","parameters":{"required_approving_review_count":1,
+   "dismiss_stale_reviews_on_push":false,"require_code_owner_review":false,
+   "require_last_push_approval":false,"required_review_thread_resolution":false}},
+  {"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,
+   "required_status_checks":[{"context":"check","integration_id":15368}]}}]}
 EOF
 ```
 
-Change only the required checks once protection exists:
-
-```bash
-gh api -X PATCH repos/$R/branches/main/protection/required_status_checks -F strict=true -f 'contexts[]=check'
-```
+To change it, send the whole body again with `gh api -X PUT repos/$R/rulesets/<id>`. In a repo where agents act as the GitHub App, `python3 harness/doctor --repo` checks these rules with the agent's token, as [machine safeguards](machine-safeguards.md#agent-identity) describes.
 
 ## Issues
 
@@ -78,7 +80,7 @@ gh pr edit 1 --title "..." --body-file body.md   # retitle or rewrite the body
 gh pr ready 1                                     # draft -> ready for review
 gh pr checks 1 --watch --interval 10              # follow CI until it finishes
 gh pr view 1 --json closingIssuesReferences --jq '[.closingIssuesReferences[].number]'   # which issues it closes
-gh pr merge 1 --rebase                            # rebase the branch commits onto main
+gh pr merge 1 --rebase                            # rebase onto main once the owner approves
 ```
 
 ## Pinning actions by SHA

@@ -47,6 +47,6 @@ Dependency manifests and lock files, such as `pyproject.toml`, `setup.cfg`, `uv.
 | `docs` | Content and sync checks | Link check | None |
 | `fullstack` | Lint and type check | The repo's credential-free test lane | Short plan for cross-layer changes |
 | `dbt` | Lint | The repo's credential-free checks | Short plan |
-| `kit` | Lint, the parallel tests | The serial `timing` tests, `skills-lint`, `review-depth`, `zizmor` | Any check or guard change: short plan |
+| `kit` | Lint, the parallel tests | The serial `timing` tests, `skills-lint`, `review-depth`, `zizmor`, `private-data` | Any check or guard change: short plan |
 
 Keep any step that needs a credential out of `checks/run`, which passes its whole environment to every repo command; the repo gives that step its own CI job. An IaC plan with a read-only identity belongs after the credential-free checks pass, and policy checks and change classification then read its plan JSON in a job without credentials; a dbt query dry run needs the same separation.
