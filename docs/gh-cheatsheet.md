@@ -101,3 +101,5 @@ git remote set-head origin --auto     # sets origin/HEAD, which the guards read
 git fetch --prune                     # drop remote branches deleted after merge
 git push --force-with-lease           # rewrite your own feature branch safely after an amend
 ```
+
+<!-- self-approval test, not for merge -->
