@@ -55,8 +55,8 @@ Act on a sound request without arguing it.
 In a repo with `.github/workflows/reviewer.yml`, the reviewer workflow reviews beside you:
 
 - At step 4, when it gives one round or more, mark the PR ready. Run one round yourself on that commit and wait for the reviewer's review of it. Decide both at step 5, and settle each `Unproven` item by running code where needed.
-- A push after the reviewer's first review starts its second and last review, of the fix commits. It replaces step 6, in a one-round PR too: wait for it, then fix or list what it raises.
-- Where no reviewer review arrives for the head commit, because its run failed, was skipped, did not start or found the diff too large, run every round step 4 gives yourself. Name the reason in the step 7 comment.
+- A push after the reviewer's first review starts its second and last review, of the fix commits. It replaces step 6, in a one-round PR too: wait for it, then fix or list what it raises. A later push gets no review.
+- Where the first or second review does not arrive, because its run failed, was skipped, did not start or found the diff too large, do its work yourself: every round step 4 gives for the first, one review of the fix commits for the second. Name the reason in the step 7 comment.
 
 ## Python
 
