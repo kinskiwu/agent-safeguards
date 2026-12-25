@@ -30,7 +30,7 @@ Model credential:
 - Each job has its own environment, which accepts only `main`.
 - The model token comes from federation, scoped to a workspace with a monthly spend limit.
 - The review is advisory. `ci/reviewer` always sends `COMMENT`, and neither job is a required check. [0003](0003-owner-approves-merges.md) stands.
-- At most two reviews with findings are posted per pull request. Skipped-size notices and failed runs do not count.
+- At most two model reviews are posted per pull request, with or without findings. Skipped-size notices and failed runs do not count.
 
 ## Departures from recorded rules
 
@@ -38,7 +38,7 @@ Model credential:
 |---|---|
 | Conventions: workflows run on `pull_request` only | This workflow runs on `pull_request_target`. |
 | [0007](0007-review-depth.md): the author agent runs the review rounds | The workflow also reviews. The check still sets the minimum, and the author agent still decides the findings. |
-| 0007 rejected a check that writes to pull requests | This workflow posts them: at most two with findings per pull request, plus one notice per oversized commit. |
+| 0007 rejected a check that writes to pull requests | This workflow posts them: at most two model reviews per pull request, plus a size notice for each head it finds too large. |
 | 0003 records one App key, on disk | The reviewer App's key sits in a GitHub environment secret. |
 
 ## Consequences
