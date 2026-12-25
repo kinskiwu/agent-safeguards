@@ -74,7 +74,7 @@ The workflow reads these settings, which only the owner changes:
 | `reviewer-post` environment variable | `REVIEWER_CLIENT_ID` | The reviewer App's client ID |
 | `reviewer-post` environment secret | `REVIEWER_PRIVATE_KEY` | The reviewer App's private key |
 
-The subscription token is static and valid for one year. Runs draw on the plan's usage limits, with no dollar cap across runs. The owner replaces it before it expires. With [usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans) on, use past the limits is billed.
+The subscription token is static and valid for one year. Runs draw on the plan's usage limits, and the workflow sets no cap across runs. The owner replaces it before it expires. Keep [usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans) off, or set their monthly spend limit.
 
 To revoke it, the owner uses [claude.ai settings](https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions). Deleting the GitHub secret does not revoke the token.
 

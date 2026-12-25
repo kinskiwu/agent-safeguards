@@ -92,11 +92,11 @@ gh variable set REVIEWER_LOGIN -R $R --body 'REVIEWER-APP[bot]'
 gh variable set AUTHOR_LOGIN -R $R --body 'AUTHOR-APP[bot]'
 ```
 
-Check that both environments limit their branches. `null` means any branch can use the secrets:
+Check the branches of both environments. Each must print exactly `[["branch","main"]]`:
 
 ```bash
-gh api repos/$R/environments/reviewer-model --jq .deployment_branch_policy
-gh api repos/$R/environments/reviewer-post --jq .deployment_branch_policy
+gh api repos/$R/environments/reviewer-model/deployment-branch-policies --jq '[.branch_policies[]|[.type,.name]]'
+gh api repos/$R/environments/reviewer-post/deployment-branch-policies --jq '[.branch_policies[]|[.type,.name]]'
 ```
 
 Create the model token, then store it. `gh` asks you to paste it, so it stays out of your shell history:
