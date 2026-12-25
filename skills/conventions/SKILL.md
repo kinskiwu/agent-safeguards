@@ -43,7 +43,7 @@ Act on a sound request without arguing it.
 ## PR flow
 
 1. Write the body to a file and check it: `python3 <kit>/checks/pr-evidence/check --body-file <file>`. `<kit>` is two folders above this skill's resolved folder, or `.` in the kit itself. Fix the body until the check passes, and check it again before every `gh pr edit --body-file`.
-2. Open the PR as a draft: `gh pr create --draft --assignee @me --body-file <file>`, no labels.
+2. Open the PR as a draft: `gh pr create --draft --body-file <file>`, no labels.
 3. Wait for CI. If it fails, fix and push until it passes.
 4. Run `python3 <kit>/checks/review-depth/check` and self-review in at least the rounds it prints; raise the depth for a risky change, never lower it. It gives two rounds for any path under `guards/`, `checks/`, `ci/`, `hooks/`, `harness/`, `lib/` or `.github/workflows/`; none for `docs/**/*.md` and the root `README.md` and `CHANGELOG.md`; and one for anything else, gate-only config included. Give a security control two rounds wherever it lives. With none, go to step 7. A round is a review in a fresh context given the PR and its issue, never the author's reasoning: `/code-review <PR URL>` in Claude Code, or a new Codex session.
 5. Decide each finding: fix it in this PR if it falls within the PR's change, open an issue if it is valid but outside, or reject it. After any fix, pass CI again.
