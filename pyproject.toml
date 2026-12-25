@@ -19,7 +19,7 @@ package = false  # a set of scripts, not an installable package
 [tool.ruff]
 target-version = "py314"
 line-length = 99  # PEP 8 team allowance
-extend-include = ["checks/run", "checks/*/check", "harness/claude/sync-claude-md", "harness/claude/sync-hooks", "harness/claude/install", "harness/codex/install", "harness/session-start", "harness/doctor", "harness/app-token", "harness/mine-sessions", "guards/learn-case", "harness/update"]  # executables without a .py extension
+extend-include = ["checks/run", "checks/*/check", "harness/claude/sync-claude-md", "harness/claude/sync-hooks", "harness/claude/install", "harness/codex/install", "harness/session-start", "harness/doctor", "harness/app-token", "harness/mine-sessions", "guards/learn-case", "harness/update", "ci/reviewer"]  # executables without a .py extension
 
 [tool.ruff.lint]
 select = [
@@ -44,6 +44,7 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D105", "D106", "D107"]  # doc
 # S603/S607: each call runs git or a pinned tool from a fixed argv list without a shell;
 # the shell-injection rules (S602, S604, S605) stay on everywhere.
 "checks/run" = ["S603", "S607"]
+"ci/reviewer" = ["S603", "S607"]
 "checks/instructions-lint/check" = ["S603", "S607"]
 "checks/private-data-scan/check" = ["S603", "S607"]
 "harness/claude/sync-claude-md" = ["S607"]

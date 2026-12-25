@@ -1,0 +1,94 @@
+name: reviewer
+
+on:
+  # The jobs read the pull request as text and never check it out or run it.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, ready_for_review, synchronize, reopened]
+    # The paths that need no review round: docs/decisions/0007-review-depth.md.
+    paths-ignore:
+      - "docs/**/*.md"
+      - README.md
+      - CHANGELOG.md
+
+permissions: {}
+
+concurrency:
+  group: reviewer-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: review
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.pull_request.user.login == vars.AUTHOR_LOGIN ||
+      github.event.pull_request.user.login == github.repository_owner)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: reviewer-model
+    permissions:
+      contents: read # checks out the default branch
+      pull-requests: read # reads the diff and earlier reviews
+      id-token: write # exchanged for a short-lived model token
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      findings: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 -I ci/reviewer plan --out "$RUNNER_TEMP/review"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEWER_LOGIN: ${{ vars.REVIEWER_LOGIN }}
+          AUTHOR_LOGIN: ${{ vars.AUTHOR_LOGIN }}
+      - id: claude
+        if: steps.plan.outputs.mode == 'full' || steps.plan.outputs.mode == 'fixes'
+        uses: anthropics/claude-code-action/base-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          prompt_file: ci/reviewer-prompt.md
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          # The schema matches Finding and LABELS in ci/reviewer.
+          claude_args: |
+            --model claude-opus-5-6
+            --tools "Read,Grep,Glob"
+            --disallowedTools "Read(//proc/**)"
+            --add-dir ${{ runner.temp }}/review
+            --setting-sources user
+            --strict-mcp-config
+            --max-turns 40
+            --max-budget-usd 1
+            --json-schema '{"type":"object","required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object","required":["label","proven","path","line","summary","evidence","breaks"],"properties":{"label":{"enum":["issue (blocking)","issue (non-blocking)","nitpick","question","suggestion","thought"]},"proven":{"type":"boolean"},"path":{"type":"string"},"line":{"type":"integer"},"summary":{"type":"string"},"evidence":{"type":"string"},"breaks":{"type":"string"}}}}}}'
+
+  post:
+    name: post
+    needs: review
+    if: needs.review.outputs.mode != 'skip'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    environment: reviewer-post
+    permissions:
+      contents: read # checks out the default branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.REVIEWER_CLIENT_ID }}
+          private-key: ${{ secrets.REVIEWER_PRIVATE_KEY }}
+          permission-pull-requests: write
+      - run: python3 -I ci/reviewer post
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          MODE: ${{ needs.review.outputs.mode }}
+          FINDINGS: ${{ needs.review.outputs.findings }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
