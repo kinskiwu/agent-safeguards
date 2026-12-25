@@ -1,6 +1,6 @@
 # Run the reviewer bot as a GitHub Actions workflow
 
-Status: Proposed. Nothing here is built until the owner approves it.
+Status: Approved by the owner on 2026-12-24. Nothing is built yet.
 
 ## Summary
 
@@ -602,16 +602,21 @@ The reviewer App has no decision record today. A new record, `0010-reviewer-work
 6. A skills PR that changes the conventions PR flow and the CI rule.
 7. The owner's cleanup steps. The next PR deletes this plan.
 
-## Open questions for the owner
+## Defaults the build follows
 
-1. **Trigger.** Accept the `pull_request_target` policy exception and the one zizmor ignore? The alternative is `pull_request`, which rests on one App permission.
-2. **Model credential.** Pay API prices through federation? The subscription token costs nothing extra and has a wider blast radius.
-3. **Spend.** Are $1 per run and $50 per month the right ceilings?
-4. **Model.** Start on Opus 5.6 and let the eval decide, or start on Sonnet 5.6?
-5. **Comment-only reviews.** Confirm the reviewer never approves and never requests changes.
-6. **Reviewer input.** Confirm it reads the linked issue's title and body, and no comments.
-7. **Workflow pushes.** Confirm the author App has no Workflows permission, and that the owner pushes workflow branches.
-8. **Decision rule.** Is 30% accepted findings the right bar, against today's 42% for local rounds?
-9. **`ci/` protection.** Should `ci/` join `protected_paths`, now that it will hold the script that posts with the reviewer's key?
+The owner approved the design without changing a default. Any of them can still change before the code PR.
+
+1. **Trigger:** `pull_request_target`, with the Actions policy exception and the one zizmor ignore.
+2. **Model credential:** federation at API prices. The subscription token is the fallback.
+3. **Spend:** $1 per run and $50 per month.
+4. **Model:** Opus 5.6 first. The eval decides whether Sonnet 5.6 replaces it.
+5. **Comment-only reviews:** the reviewer never approves and never requests changes.
+6. **Reviewer input:** the linked issue's title and body, and no comments.
+7. **Decision rule:** 30% accepted findings, against today's 42% for local rounds.
+
+## Still open
+
+1. **Workflow pushes.** Does the author App lack the Workflows permission? Owner step 1 settles it.
+2. **`ci/` protection.** Should `ci/` join `protected_paths`? It will hold the script that posts with the reviewer's key.
 
 TL;DR: a default-branch workflow reviews each ready pull request in two jobs and posts one advisory comment review. The owner adds two environments, one federation rule and one Actions policy.
