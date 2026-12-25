@@ -285,7 +285,7 @@ An injected model can read files on the runner and shape its own output. It cann
 | It could | Bound |
 |---|---|
 | Write false or empty findings | The review is advisory. The owner still reads the diff. |
-| Put links or mentions in a finding | The `post` job renders fixed fields and caps their length and count. |
+| Put a link, image, HTML or a mention in a finding | The `post` job renders model text as code, so nothing in it links, loads or notifies. It also caps each field. |
 | Read the runner's process environment and copy a token into a finding | `Read(//proc/**)` is denied. The model token expires in minutes. The `post` job refuses output that matches a token pattern. |
 | Spend model budget | `--max-budget-usd`, `--max-turns`, the job timeout and the workspace limit. |
 
