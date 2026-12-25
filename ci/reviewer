@@ -253,13 +253,8 @@ def render(findings: list[Finding]) -> str:
     return "\n\n".join(section for section in sections if section)
 
 
-def post(env: Mapping[str, str]) -> None:
-    _, pr, head, mode, repo = required(
-        env, "GH_TOKEN", "PR", "HEAD_SHA", "MODE", "GITHUB_REPOSITORY"
-    )
-    if not re.fullmatch(r"[0-9a-f]{40}", head):
-        raise ReviewerError("HEAD_SHA is not a commit SHA")
-
+def review_body(env: Mapping[str, str], head: str) -> str:
+    [mode] = required(env, "MODE")
     texts = []
     match mode:
         case Mode.TOO_LARGE:
@@ -276,6 +271,19 @@ def post(env: Mapping[str, str]) -> None:
     body = f"{content}\n\n_Reviewer run: commit {head}, mode {mode}._"
     if any(SECRETS.search(text) for text in [*texts, body]):
         raise ReviewerError("refusing to post: the output matches a token pattern")
+    return body
+
+
+def post(env: Mapping[str, str]) -> None:
+    _, pr, head, repo = required(env, "GH_TOKEN", "PR", "HEAD_SHA", "GITHUB_REPOSITORY")
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ReviewerError("HEAD_SHA is not a commit SHA")
+
+    # No footer, so that a rerun of the same commit is still reviewed.
+    if env.get("REVIEW_RESULT", "success") != "success":
+        body = "**Reviewer: no review, the run failed.**"
+    else:
+        body = review_body(env, head)
 
     review = {"event": "COMMENT", "commit_id": head, "body": body}
     gh(f"repos/{repo}/pulls/{pr}/reviews", "--method", "POST", "--input", "-",

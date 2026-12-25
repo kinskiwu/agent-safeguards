@@ -217,3 +217,13 @@ def test_bad_output_or_missing_env_posts_nothing(tmp_path: Path) -> None:
     assert [result.returncode for result in results] == [1] * len(results)
     assert not any(TOKEN in result.stderr for result in results)
     assert posted(tmp_path) == []
+
+
+@pytest.mark.parametrize(("result", "mode"), [("failure", "full"), ("cancelled", "")])
+def test_a_failed_review_run_posts_a_notice(tmp_path: Path, result: str, mode: str) -> None:
+    run = reviewer(tmp_path, ["post"], {"REVIEW_RESULT": result, "MODE": mode})
+
+    assert run.returncode == 0, run.stderr
+    assert posted(tmp_path) == [
+        {"event": "COMMENT", "commit_id": HEAD, "body": "**Reviewer: no review, the run failed.**"}
+    ]
