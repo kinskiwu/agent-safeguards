@@ -30,6 +30,8 @@ Model credential:
 - Over 2,000 changed lines, it posts a size notice instead of a review.
 - It runs on `pull_request_target`. No job checks out the pull request, so the workflow, script and prompt come from the default branch.
 - The `review` job runs the model with `Read`, `Grep` and `Glob` only, and a read-only `GITHUB_TOKEN`.
+- `--max-budget-usd` and the job timeout bound a run. It sets no `--max-turns`: the action [fails finished reviews](https://github.com/anthropics/claude-code-action/issues/1795) that way.
+- When the `review` job fails or times out, the `post` job says on the pull request that no review is coming.
 - The `post` job runs no model. It mints a reviewer App token narrowed to `pull-requests: write`.
 - Each job has its own environment, which the owner limits to `main`.
 - The model credential is the owner's subscription token, a secret in the `reviewer-model` environment.
