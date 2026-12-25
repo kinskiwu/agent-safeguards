@@ -83,6 +83,22 @@ gh pr view 1 --json closingIssuesReferences --jq '[.closingIssuesReferences[].nu
 gh pr merge 1 --rebase                            # rebase onto main once the owner approves
 ```
 
+## Reviewer workflow
+
+Set the two [login variables](machine-safeguards.md#reviewer-identity) the workflow reads, with the real `gh`:
+
+```bash
+gh variable set REVIEWER_LOGIN -R $R --body 'REVIEWER-APP[bot]'
+gh variable set AUTHOR_LOGIN -R $R --body 'AUTHOR-APP[bot]'
+```
+
+Find its runs, and read why one failed:
+
+```bash
+gh run list -R $R --workflow reviewer.yml
+gh run view <run-id> -R $R --log-failed
+```
+
 ## Pinning actions by SHA
 
 Latest release tag, then the commit it points to (`^{}` peels annotated tags):

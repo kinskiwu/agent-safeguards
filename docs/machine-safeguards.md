@@ -60,6 +60,22 @@ git matches the scope's path case-sensitively, so a remote spelled `https://gith
 - the token can list deploy keys, which needs Administration access;
 - GitHub's answer cannot be read, or holds more rules than one page.
 
+### Reviewer identity
+
+The [reviewer workflow](../.github/workflows/reviewer.yml) posts reviews as a second GitHub App. The App needs only **Pull requests: Read and write**. It never approves, and an approval from it would not count.
+
+The workflow reads these settings, which only the owner changes:
+
+| Where | Name | Holds |
+|---|---|---|
+| Repository variable | `REVIEWER_LOGIN` | The reviewer App's login, ending in `[bot]` |
+| Repository variable | `AUTHOR_LOGIN` | The author App's login, ending in `[bot]` |
+| `reviewer-model` environment variables | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` | The model federation IDs |
+| `reviewer-post` environment variable | `REVIEWER_CLIENT_ID` | The reviewer App's client ID |
+| `reviewer-post` environment secret | `REVIEWER_PRIVATE_KEY` | The reviewer App's private key |
+
+Both environments accept only the `main` branch. An Actions policy allows `pull_request_target` for this workflow file only. The author App has no Workflows, Secrets, Environments or Variables permission.
+
 ## What each guard sees
 
 In Claude Code:

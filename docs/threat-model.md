@@ -61,6 +61,21 @@ These are not limits of the method. The guards do not cover them today.
 - `pulumi`, `cdk`, `kubectl`, `helm`, `ansible`, CloudFormation and workflow dispatch.
 - Repository settings and secret writes through MCP tools, and organization settings under `orgs/` other than secrets and variables.
 
+## The reviewer workflow
+
+[`reviewer.yml`](../.github/workflows/reviewer.yml) gives a model untrusted text: the pull request's title, body, diff and linked issue. A prompt cannot make that safe, so each job's reach bounds the harm. [Decision 0010](decisions/0010-reviewer-workflow.md) records the design.
+
+It runs only for same-repository pull requests from the owner or the author App. No job checks out or runs pull request code.
+
+| An injected model could | Bound |
+|---|---|
+| Write false or empty findings | The review is advisory, and the owner still reads the diff. |
+| Put a link or a mention in a finding | `ci/reviewer post` renders model text as code and caps each field. |
+| Copy a token into a finding | `Read(//proc/**)` is denied, the model token is short-lived, and `post` refuses token patterns. |
+| Spend model budget | A cap per run, a turn limit, a job timeout and a monthly workspace limit. |
+
+The `review` job cannot run commands, reach the network through a tool or write to GitHub. The `post` job runs no model and always sends `event: COMMENT`. Its token can write only to pull requests. A leaked one could comment on, edit or close them, but not push or merge.
+
 ## Reporting a miss or a false block
 
 A guard that allows a harmful command, or blocks a safe one, needs a regression case in `guards/tests/cases.py`. Add the case first so `just test` fails, then fix the guard.
