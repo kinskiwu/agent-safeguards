@@ -27,6 +27,8 @@ Agents used the owner's `gh` login, an OAuth token with admin rights. With it, a
 - `conventions`, PR flow step 9, waits for the owner's approval in chat or at the `gh pr merge` permission prompt.
 - `no-main-push` blocks `gh pr merge --admin` and `--auto`.
 
+This repo has a second App for reviews, which never approves. [0010](0010-reviewer-workflow.md) records it, with its key in a GitHub environment secret.
+
 The owner creates the App, installs it and sets the one-approval ruleset. These are settings steps, not code. [Machine safeguards](../machine-safeguards.md#agent-identity) shows the App config and what `doctor --repo` checks. [Change classes](../change-classes.md) and the [threat model](../threat-model.md) describe the approval.
 
 ## Consequences
@@ -36,7 +38,7 @@ The owner creates the App, installs it and sets the one-approval ruleset. These 
 - **Kept.** Repos of other owners keep their normal login.
 - **Cost.** The owner approves every PR by hand.
 - **Cost.** The App's private key sits on disk. The deny rules and `no-secret-read` block reads of `*.pem` files.
-- **Exception.** This repo's `AGENTS.md` grants a standing approval for simple release PRs.
+- **Exception.** This repo's `AGENTS.md` lets an agent merge a simple release PR without asking first. The ruleset still needs the owner's approval.
 
 ## What would change the decision
 

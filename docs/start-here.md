@@ -24,6 +24,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 3. [`conventions`](../skills/conventions/SKILL.md): the house rules for issues, PRs, commits, code and tests.
 4. [Work types](work-types.md): how the `fast` and `full` lists run, and which files are gate files.
 5. [Change classes](change-classes.md): what the kit enforces on every PR and how deeply each PR is reviewed.
+6. [Decision 0010](decisions/0010-reviewer-workflow.md): how the reviewer workflow reviews this repo's PRs.
 
 ## Glossary
 
@@ -52,6 +53,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 | `protected_names` | File names protected in every folder, such as `conftest.py` and the pytest, ruff and ShellCheck config files, because those tools read the nearest copy. | [`defaults.toml`](../lib/agentic/defaults.toml), [work types](work-types.md#gate-files) |
 | `protected_paths` | A repo's own gate files in its config, as root-relative paths; an entry ending in `/` covers a folder. They add to the defaults. | [work types](work-types.md#gate-files) |
 | repo command | An entry in a repo config's `[commands]` table, run through `/bin/sh -c` at the repo root when a check list names it. One that shares a kit check's name runs as `commands.<name>` beside the kit check, with a warning. | [work types](work-types.md#how-the-lists-run) |
+| reviewer workflow | [`reviewer.yml`](../.github/workflows/reviewer.yml) and `ci/reviewer`, which post an advisory review on this repo's PRs as a second GitHub App. Adopters do not get it. | [decision 0010](decisions/0010-reviewer-workflow.md) |
 | `session-start` | `harness/session-start`, a hook in both harnesses that warns when the running harness version has no `doctor` record or differs from it. It also warns when the repository's CI action pins another kit release. It only warns; the CI gate is the control that fails closed. | [machine safeguards](machine-safeguards.md#doctor), [`harness/session-start`](../harness/session-start) |
 | skill | Agent guidance in `skills/<name>/SKILL.md` that an agent loads when its task needs it. The plugin serves skills to Claude Code, and the Codex installer links them into Codex. | [`skills/`](../skills/) |
 | work type | A kind of repo named in `work_types`: `iac`, `python`, `docs`, `fullstack`, `dbt` or `kit`. The kit checks the names and selects nothing from them; the work types doc gives each one's starting checks and planning weight. | [work types](work-types.md) |

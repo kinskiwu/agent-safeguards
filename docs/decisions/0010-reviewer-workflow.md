@@ -25,6 +25,9 @@ Model credential:
 
 **[`reviewer.yml`](../../.github/workflows/reviewer.yml) reviews each ready pull request and posts one comment-only review as the reviewer App.**
 
+- It reviews same-repository pull requests from the owner or the author App, once they are not drafts.
+- It skips a pull request that changes only `docs/**/*.md`, `README.md` and `CHANGELOG.md`.
+- Over 2,000 changed lines, it posts a size notice instead of a review.
 - It runs on `pull_request_target`. No job checks out the pull request, so the workflow, script and prompt come from the default branch.
 - The `review` job runs the model with `Read`, `Grep` and `Glob` only, and a read-only `GITHUB_TOKEN`.
 - The `post` job runs no model. It mints a reviewer App token narrowed to `pull-requests: write`.
@@ -32,13 +35,14 @@ Model credential:
 - The model credential is the owner's subscription token, a secret in the `reviewer-model` environment.
 - The review is advisory. `ci/reviewer` always sends `COMMENT`, and neither job is a required check. [0003](0003-owner-approves-merges.md) stands.
 - At most two model reviews are posted per pull request, with or without findings. Skipped-size notices and failed runs do not count.
+- The second review reads the commits since the first. After a rebase or a merge commit, it reads the whole diff.
 
 ## Departures from recorded rules
 
 | Rule | Departure |
 |---|---|
 | Conventions: workflows run on `pull_request` only | This workflow runs on `pull_request_target`. Conventions name it as the one exception. |
-| [0007](0007-review-depth.md): the author agent runs the review rounds | The workflow reviews beside the author agent, which runs one round on the same commit, and every round when no reviewer review arrives. The check still sets the minimum, and the author agent still decides the findings. |
+| [0007](0007-review-depth.md): the author agent runs the review rounds | The workflow reviews beside the author agent, which runs one round on the same commit. The reviewer's second review replaces its second round. It does the work of any reviewer review that does not arrive. The check still sets the minimum, and the author agent still decides the findings. |
 | 0007 rejected a check that writes to pull requests | This workflow posts them: at most two model reviews per pull request, plus a size notice for each head it finds too large. |
 | 0003 records one App key, on disk | The reviewer App's key sits in a GitHub environment secret. |
 

@@ -62,7 +62,7 @@ git matches the scope's path case-sensitively, so a remote spelled `https://gith
 
 ### Reviewer identity
 
-The [reviewer workflow](../.github/workflows/reviewer.yml) posts reviews as a second GitHub App. The App needs only **Pull requests: Read and write**. It never approves, and an approval from it would not count.
+Three identities keep the duties apart: the author App writes, the reviewer App reviews and only the owner approves. The [reviewer workflow](../.github/workflows/reviewer.yml) posts reviews as the reviewer App. That App needs only **Pull requests: Read and write**. It never approves, and an approval from it would not count.
 
 The workflow reads these settings, which only the owner changes:
 

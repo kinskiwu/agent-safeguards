@@ -26,7 +26,13 @@ That left the depth to the agent's judgment. A docs PR with one code file in a s
 | Any other path, gate-only config included | 1 |
 | `docs/**/*.md`, `README.md`, `CHANGELOG.md` | 0 |
 
-`conventions`, PR flow step 4, runs the check and reviews in at least that many rounds. A security control gets two rounds wherever it lives.
+`conventions`, PR flow step 4, runs the check. The author agent reviews in at least that many rounds. A security control gets two rounds wherever it lives.
+
+In a repo with the [reviewer workflow](0010-reviewer-workflow.md), the work splits:
+
+- With one round or more, the author agent runs one local round beside the reviewer's first review.
+- A push after that review starts the reviewer's second review. It replaces the local second round.
+- When a reviewer review does not arrive, the author agent does its work.
 
 Each round covers the same perspectives. The `## Code Review Rules` block in `AGENTS.md` and `templates/repo/AGENTS.kit.md` names them. They follow [Google's code review guide](https://google.github.io/eng-practices/review/reviewer/looking-for.html), plus security and reuse. A perspective with no evidence goes under `Unproven`, never as an issue.
 

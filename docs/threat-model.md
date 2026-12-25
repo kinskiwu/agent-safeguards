@@ -33,7 +33,7 @@ Each guard is a hook that reads a tool call's text before it runs. It exits 0 to
 
 ## Rules the guards keep
 
-- **Fail closed.** A command the guard cannot read blocks, and so does a guard that errors or times out. The message names the next step.
+- **Fail closed.** A command the guard cannot read blocks, and so does a guard that errors. A timeout blocks in Claude Code, but [not in Codex](machine-safeguards.md#guard-timeouts). The message names the next step.
 - **Block when unsure.** A guard may block a safe command that looks unsafe. It never allows an unsafe command because its text looks safe.
 - **A built name is unknown.** A name that a variable, a substitution or braces build is unknown. The guard blocks where that name decides the outcome, as in `git push origin "$BRANCH"`.
 
