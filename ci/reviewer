@@ -23,17 +23,20 @@ MAX_PATH_CHARS = 200
 MAX_SUMMARY_CHARS = 300
 DIFF_MEDIA_TYPE = "Accept: application/vnd.github.diff"
 
-LABELS = frozenset(
-    {
-        "issue (blocking)",
-        "issue (non-blocking)",
-        "suggestion",
-        "nitpick",
-        "question",
-        "thought",
-    }
+# Most severe first: findings over MAX_FINDINGS are cut from the end.
+LABELS = (
+    "issue (blocking)",
+    "issue (non-blocking)",
+    "suggestion",
+    "nitpick",
+    "question",
+    "thought",
 )
-CLOSES_ISSUE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)", re.IGNORECASE)
+# A whole line, so that prose like "fixed #8" is not the linked issue.
+CLOSES_ISSUE = re.compile(
+    r"^\s*(?:- \[[ xX]\] )?(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
 FOOTER = re.compile(r"_Reviewer run: commit ([0-9a-f]{40}), mode (full|fixes|too-large)\._")
 SECRETS = re.compile(
     r"gh[pousr]_[A-Za-z0-9_.-]{16,}"
@@ -115,7 +118,10 @@ def fixes_diff(repo: str, base: str, head: str) -> str | None:
     """Return the diff since `base`, or None if `head` left it."""
     compare = f"repos/{repo}/compare/{base}...{head}"
     try:
-        if json.loads(gh(compare)).get("status") != "ahead":
+        comparison = json.loads(gh(compare))
+        # A merge would put the other branch's changes in the diff.
+        merged = any(len(commit["parents"]) > 1 for commit in comparison.get("commits", []))
+        if comparison.get("status") != "ahead" or merged:
             return None
         return gh(compare, "-H", DIFF_MEDIA_TYPE)
     except ReviewerError as error:
@@ -208,19 +214,24 @@ def parse_findings(text: str) -> list[Finding]:
 
 
 def one_line(text: str, limit: int) -> str:
-    """Keep model text on its line, with no HTML tag or mention."""
+    """Keep model text on its line, with no HTML, image or mention."""
     flat = " ".join(text.split())[:limit]
-    return flat.replace("<", "<\u200b").replace("@", "@\u200b")
+    # A zero-width space also reads as nothing inside a code span.
+    for opener in ("&", "<", "@", "!"):
+        flat = flat.replace(opener, f"{opener}\u200b")
+    return flat
 
 
 def bullet(finding: Finding, label: str) -> str:
-    path = one_line(finding.path, MAX_PATH_CHARS)
-    return f"- {label}: {path}:{finding.line} {one_line(finding.summary, MAX_SUMMARY_CHARS)}"
+    # A code span keeps names such as __init__.py as written.
+    path = " ".join(finding.path.split())[:MAX_PATH_CHARS].replace("`", "")
+    return f"- {label}: `{path}:{finding.line}` {one_line(finding.summary, MAX_SUMMARY_CHARS)}"
 
 
 def render(findings: list[Finding]) -> str:
     proven, unproven = [], []
-    for finding in findings[:MAX_FINDINGS]:
+    ranked = sorted(findings, key=lambda finding: LABELS.index(finding.label))
+    for finding in ranked[:MAX_FINDINGS]:
         is_issue = finding.label.startswith("issue")
         if finding.proven and (finding.evidence.strip() or not is_issue):
             proven.append(bullet(finding, finding.label))

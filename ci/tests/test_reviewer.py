@@ -80,10 +80,12 @@ def reviewer(
     )
 
 
-def plan_answers(reviews: list, size: int = 2, status: str = "ahead", issue_by: str = "o") -> dict:
+def plan_answers(
+    reviews: list, size: int = 2, status: str = "ahead", issue_by: str = "o", parents: int = 1
+) -> dict:
     pull = {
         "title": "Fix rows",
-        "body": "**What:** rows\n\n- [x] Closes #5",
+        "body": "**Why:** we fixed #88.\n\n- [x] Closes #5",
         "additions": size,
         "deletions": 0,
         "base": {"sha": BASE},
@@ -92,7 +94,10 @@ def plan_answers(reviews: list, size: int = 2, status: str = "ahead", issue_by: 
         "repos/o/r/pulls/7": pull,
         "repos/o/r/pulls/7/reviews": [reviews[:1], reviews[1:]],
         f"repos/o/r/compare/{BASE}...{HEAD} diff": DIFF,
-        f"repos/o/r/compare/{OLD}...{HEAD}": {"status": status},
+        f"repos/o/r/compare/{OLD}...{HEAD}": {
+            "status": status,
+            "commits": [{"parents": [{}] * parents}],
+        },
         f"repos/o/r/compare/{OLD}...{HEAD} diff": DIFF,
         "repos/o/r/issues/5": {"user": {"login": issue_by}, "title": "Rows", "body": "Lost."},
     }
@@ -113,7 +118,11 @@ def test_plans_a_full_review_and_posts_its_findings(tmp_path: Path) -> None:
     plan = reviewer(tmp_path, ["plan", "--out", str(tmp_path / "review")], {}, plan_answers([]))
     findings = [
         finding(),
-        finding(label="issue (non-blocking)", evidence=" ", summary="No\n### forged <!-- @x"),
+        finding(
+            label="issue (non-blocking)",
+            evidence=" ",
+            summary="No\n### forged <!-- @x ![i](u) &#64;y",
+        ),
         finding(label="thought", proven=False),
     ]
     post = reviewer(
@@ -127,10 +136,11 @@ def test_plans_a_full_review_and_posts_its_findings(tmp_path: Path) -> None:
             "event": "COMMENT",
             "commit_id": HEAD,
             "body": "**Reviewer: 3 findings.**\n\n"
-            "- issue (blocking): src/a.py:3 Drops the last row.\n\n"
+            "- issue (blocking): `src/a.py:3` Drops the last row.\n\n"
             "### Unproven\n\n"
-            "- question (non-blocking): src/a.py:3 No ### forged <\u200b!-- @\u200bx\n"
-            "- thought (non-blocking): src/a.py:3 Drops the last row.\n\n"
+            "- question (non-blocking): `src/a.py:3` No ### forged <\u200b!\u200b-- @\u200bx "
+            "!\u200b[i](u) &\u200b#64;y\n"
+            "- thought (non-blocking): `src/a.py:3` Drops the last row.\n\n"
             f"_Reviewer run: commit {HEAD}, mode full._",
         }
     ]
@@ -145,6 +155,9 @@ def test_plans_a_full_review_and_posts_its_findings(tmp_path: Path) -> None:
             "full",
             "full.diff",
             id="force-push",
+        ),
+        pytest.param(
+            plan_answers([review(OLD, "full")], parents=2), "full", "full.diff", id="merge"
         ),
         pytest.param(plan_answers([review("d" * 40, "full")]), "full", "full.diff", id="sha-gone"),
         pytest.param(
