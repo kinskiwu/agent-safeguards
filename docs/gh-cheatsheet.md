@@ -92,6 +92,20 @@ gh variable set REVIEWER_LOGIN -R $R --body 'REVIEWER-APP[bot]'
 gh variable set AUTHOR_LOGIN -R $R --body 'AUTHOR-APP[bot]'
 ```
 
+Check that both environments limit their branches. `null` means any branch can use the secrets:
+
+```bash
+gh api repos/$R/environments/reviewer-model --jq .deployment_branch_policy
+gh api repos/$R/environments/reviewer-post --jq .deployment_branch_policy
+```
+
+Create the model token, then store it. `gh` asks you to paste it, so it stays out of your shell history:
+
+```bash
+claude setup-token
+gh secret set CLAUDE_CODE_OAUTH_TOKEN -R $R --env reviewer-model
+```
+
 Find its runs, and read why one failed:
 
 ```bash

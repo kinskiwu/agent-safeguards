@@ -30,7 +30,6 @@ jobs:
     permissions:
       contents: read # checks out the default branch
       pull-requests: read # reads the diff and earlier reviews
-      id-token: write # exchanged for a short-lived model token
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
       findings: ${{ steps.claude.outputs.structured_output }}
@@ -51,9 +50,7 @@ jobs:
         uses: anthropics/claude-code-action/base-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           prompt_file: ci/reviewer-prompt.md
-          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
-          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The schema matches Finding and LABELS in ci/reviewer.
           claude_args: |
             --model claude-opus-5-6
