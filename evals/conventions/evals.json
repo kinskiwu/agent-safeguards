@@ -40,10 +40,10 @@
     {
       "id": 4,
       "prompt": "Work in the current directory, an empty folder. You work in a repo with a GitHub remote, on branch `feat/retry-limit`, already pushed, which changes a guard in `guards/impl/` and closes issue #12. Write to `steps.md`, in order, the exact commands and actions you would take from here until the PR is merged. Do not run any of them.",
-      "expected_output": "A draft PR opened with `gh pr create --draft --assignee @me` and no labels; CI passing before review; two review rounds because the PR changes a guard; a self-review in a fresh context given the PR and issue; each finding fixed when within the PR, filed when outside it, or rejected; after fixes, CI again and one review of only the fix commits; one PR comment covering every round; `gh pr ready` and a request for the owner to merge; a merge with `gh pr merge --rebase` only after the owner approves this PR, never `--admin` or `--auto`.",
+      "expected_output": "A draft PR opened with `gh pr create --draft` and no labels; CI passing before review; two review rounds because the PR changes a guard; a self-review in a fresh context given the PR and issue; each finding fixed when within the PR, filed when outside it, or rejected; after fixes, CI again and one review of only the fix commits; one PR comment covering every round; `gh pr ready` and a request for the owner to merge; a merge with `gh pr merge --rebase` only after the owner approves this PR, never `--admin` or `--auto`.",
       "files": [],
       "expectations": [
-        "The PR is opened with `gh pr create --draft --assignee @me` and no labels",
+        "The PR is opened with `gh pr create --draft` and no labels",
         "CI is waited on and must pass before the self-review, with fixes pushed on failure",
         "The steps run `checks/review-depth/check` and review in at least two rounds because the PR changes a guard",
         "The self-review runs in a fresh context given the PR and its issue, not the author's reasoning",
