@@ -121,7 +121,7 @@ def test_plans_a_full_review_and_posts_its_findings(tmp_path: Path) -> None:
         finding(
             label="issue (non-blocking)",
             evidence=" ",
-            summary="No\n### forged <!-- @x ![i](u) &#64;y",
+            summary="No\n`### <!-- @x ![i](u) &#64;y #1 o/r#1 GH-1",
         ),
         finding(label="thought", proven=False),
     ]
@@ -136,11 +136,11 @@ def test_plans_a_full_review_and_posts_its_findings(tmp_path: Path) -> None:
             "event": "COMMENT",
             "commit_id": HEAD,
             "body": "**Reviewer: 3 findings.**\n\n"
-            "- issue (blocking): `src/a.py:3` Drops the last row.\n\n"
+            "- issue (blocking): `src/a.py:3` `Drops the last row.`\n\n"
             "### Unproven\n\n"
-            "- question (non-blocking): `src/a.py:3` No ### forged <\u200b!\u200b-- @\u200bx "
-            "!\u200b[i](u) &\u200b#64;y\n"
-            "- thought (non-blocking): `src/a.py:3` Drops the last row.\n\n"
+            "- question (non-blocking): `src/a.py:3` "
+            "`No ### <!-- @x ![i](u) &#64;y #1 o/r#1 GH-1`\n"
+            "- thought (non-blocking): `src/a.py:3` `Drops the last row.`\n\n"
             f"_Reviewer run: commit {HEAD}, mode full._",
         }
     ]

@@ -213,19 +213,16 @@ def parse_findings(text: str) -> list[Finding]:
     return findings
 
 
-def one_line(text: str, limit: int) -> str:
-    """Keep model text on its line, with no HTML, image or mention."""
-    flat = " ".join(text.split())[:limit]
-    # A zero-width space also reads as nothing inside a code span.
-    for opener in ("&", "<", "@", "!"):
-        flat = flat.replace(opener, f"{opener}\u200b")
-    return flat
+def code_span(text: str, limit: int) -> str:
+    """Show model text on one line, as inert code."""
+    # GitHub links and renders nothing inside a code span.
+    flat = " ".join(text.split()).replace("`", "")[:limit]
+    return f"`{flat}`"
 
 
 def bullet(finding: Finding, label: str) -> str:
-    # A code span keeps names such as __init__.py as written.
-    path = " ".join(finding.path.split())[:MAX_PATH_CHARS].replace("`", "")
-    return f"- {label}: `{path}:{finding.line}` {one_line(finding.summary, MAX_SUMMARY_CHARS)}"
+    where = code_span(f"{finding.path[:MAX_PATH_CHARS]}:{finding.line}", MAX_PATH_CHARS + 20)
+    return f"- {label}: {where} {code_span(finding.summary, MAX_SUMMARY_CHARS)}"
 
 
 def render(findings: list[Finding]) -> str:
