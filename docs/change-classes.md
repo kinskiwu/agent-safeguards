@@ -36,6 +36,8 @@ A repo with one owner has no second reviewer. In the owner's personal repos, age
 - review in the PR view, not in the agent's session;
 - gate changes in their own PRs.
 
+This repo also has a [reviewer workflow](decisions/0010-reviewer-workflow.md). It comments as a second App and never approves, so the owner is still the only approver.
+
 Nothing proves a full-review PR was read in full, and approvals wear thin with volume. So every rule that can be a check becomes one. Where a team adopts the kit, full-review classes need a second person.
 
 ## Is light review too light?

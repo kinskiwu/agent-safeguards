@@ -24,12 +24,17 @@ mise exec -- just check
 - `evals/` holds each skill's eval suite and result, and the runner that produces them.
 - `lib/agentic/` contains shared standard-library code and defaults.
 - `action.yml` and `ci/gate` run the CI gate.
+- `.github/workflows/reviewer.yml`, `ci/reviewer` and `ci/reviewer-prompt.md` review this repo's pull requests.
 - `templates/repo/` contains the files adopted repositories copy.
 - `docs/` defines work types, change classes and promotion, and holds a `gh` cheatsheet. [`docs/start-here.md`](docs/start-here.md) gives the reading order, a glossary and a component map.
 
 ## Workflow
 
-Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, then review it and mark it ready in the order `conventions` gives. An agent merges it only after the owner approves it. The one exception is a simple release pull request, as `AGENTS.md` defines it.
+Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft and pass CI. Then follow the `conventions` PR flow, where the [reviewer workflow](docs/decisions/0010-reviewer-workflow.md) reviews beside the author agent.
+
+Three identities take part. The author App writes, the reviewer App reviews and only the owner approves. The `main` ruleset needs one approval and the `check` and `private-data-scan` jobs. It allows only rebase merges and has no bypass actors.
+
+An agent merges only after the owner approves the pull request. `AGENTS.md` lets an agent merge a simple release pull request without asking first. The ruleset still needs the owner's approval on it.
 
 Put a check, guard, eval, `ci/` or `lib/` change in a pull request of its own, with only the Markdown docs that describe it. `gate-change` enforces this, because the kit config protects `guards/`, `checks/`, `ci/`, `evals/` and `lib/`.
 

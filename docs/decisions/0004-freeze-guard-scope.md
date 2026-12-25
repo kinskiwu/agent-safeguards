@@ -22,7 +22,7 @@ Real sessions showed the opposite problem. Most `no-main-push` blocks in consume
 - `lib/agentic/shellscan.py` reads `$'` inside double quotes as text. It also reads a heredoc after a pipe in an earlier chained command as text.
 - `no-iac-mutation` no longer expands shell aliases defined in the command. `no-secret-read` no longer follows a `cd` into a folder the shell builds.
 - Git-config alias resolution, literal `cd` tracking, script and recipe reading, and runner reading stay.
-- `.agent-safeguards.toml` lists `guards/`, `checks/`, `evals/` and `lib/` in `protected_paths`. A change there ships in its own PR, with only its Markdown docs.
+- `.agent-safeguards.toml` lists `guards/`, `checks/`, `ci/`, `evals/` and `lib/` in `protected_paths`. A change there ships in its own PR, with only its Markdown docs.
 - New guard behavior needs a learned case from a real session. `harness/mine-sessions` proposes cases, and the owner runs `guards/learn-case`.
 
 The [threat model](../threat-model.md) states the freeze rule and lists the deleted chasing as accepted limits. [0001](0001-shell-parser.md) keeps the hand-written parser that these fixes change.
