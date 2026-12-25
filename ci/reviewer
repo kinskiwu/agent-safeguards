@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Plan an advisory PR review, or post it as a comment-only review.
+
+Usage: python3 -I ci/reviewer plan --out DIR
+       python3 -I ci/reviewer post
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Mapping
+from dataclasses import dataclass, fields
+from enum import StrEnum
+from pathlib import Path
+
+MAX_CHANGED_LINES = 2000
+MAX_REVIEWS = 2
+MAX_FINDINGS = 20
+MAX_PATH_CHARS = 200
+MAX_SUMMARY_CHARS = 300
+DIFF_MEDIA_TYPE = "Accept: application/vnd.github.diff"
+
+LABELS = frozenset(
+    {
+        "issue (blocking)",
+        "issue (non-blocking)",
+        "suggestion",
+        "nitpick",
+        "question",
+        "thought",
+    }
+)
+CLOSES_ISSUE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)", re.IGNORECASE)
+FOOTER = re.compile(r"_Reviewer run: commit ([0-9a-f]{40}), mode (full|fixes|too-large)\._")
+SECRETS = re.compile(
+    r"gh[pousr]_[A-Za-z0-9_.-]{16,}"
+    r"|github_pat_[A-Za-z0-9_]{16,}"
+    r"|sk-ant-[A-Za-z0-9_-]{16,}"
+    r"|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+)
+
+
+class Mode(StrEnum):
+    FULL = "full"
+    FIXES = "fixes"
+    SKIP = "skip"
+    TOO_LARGE = "too-large"
+
+
+class ReviewerError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Review:
+    commit: str
+    mode: Mode
+
+
+@dataclass(frozen=True)
+class Finding:
+    label: str
+    proven: bool
+    path: str
+    line: int
+    summary: str
+    evidence: str
+    breaks: str
+
+
+def required(env: Mapping[str, str], *names: str) -> list[str]:
+    missing = [name for name in names if not env.get(name)]
+    if missing:
+        raise ReviewerError(f"missing environment variables: {', '.join(missing)}")
+    return [env[name] for name in names]
+
+
+def gh(*args: str, stdin: str | None = None) -> str:
+    result = subprocess.run(
+        ["gh", "api", *args], input=stdin, capture_output=True, text=True, errors="replace"
+    )
+    if result.returncode != 0:
+        raise ReviewerError(f"gh api {args[0]} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def earlier_reviews(repo: str, pr: str, reviewer: str) -> list[Review]:
+    pages = json.loads(gh(f"repos/{repo}/pulls/{pr}/reviews", "--paginate", "--slurp"))
+    reviews = []
+    for review in (review for page in pages for review in page):
+        lines = (review.get("body") or "").rstrip().splitlines()
+        footer = FOOTER.fullmatch(lines[-1].strip()) if lines else None
+        if footer and (review.get("user") or {}).get("login") == reviewer:
+            reviews.append(Review(footer[1], Mode(footer[2])))
+    return reviews
+
+
+def changed_lines(diff: str) -> int:
+    count, in_hunk = 0, False
+    for line in diff.splitlines():
+        if line.startswith("@@"):
+            in_hunk = True
+        elif line.startswith("diff --git "):
+            in_hunk = False
+        elif in_hunk and line.startswith(("+", "-")):
+            count += 1
+    return count
+
+
+def fixes_diff(repo: str, base: str, head: str) -> str | None:
+    """Return the diff since `base`, or None if `head` left it."""
+    compare = f"repos/{repo}/compare/{base}...{head}"
+    try:
+        if json.loads(gh(compare)).get("status") != "ahead":
+            return None
+        return gh(compare, "-H", DIFF_MEDIA_TYPE)
+    except ReviewerError as error:
+        print(f"reviewing the whole diff: {error}", file=sys.stderr)
+        return None
+
+
+def plan_diff(repo: str, head: str, pull: dict, reviews: list[Review]) -> tuple[Mode, str]:
+    counted = [review for review in reviews if review.mode is not Mode.TOO_LARGE]
+    if any(review.commit == head for review in reviews) or len(counted) >= MAX_REVIEWS:
+        return Mode.SKIP, ""
+
+    if counted and (diff := fixes_diff(repo, counted[-1].commit, head)) is not None:
+        mode, size = Mode.FIXES, changed_lines(diff)
+    else:
+        mode, size, diff = Mode.FULL, pull["additions"] + pull["deletions"], ""
+
+    # GitHub refuses a very large diff, so check size first.
+    if size > MAX_CHANGED_LINES:
+        return Mode.TOO_LARGE, ""
+    if mode is Mode.FULL:
+        diff = gh(f"repos/{repo}/compare/{pull['base']['sha']}...{head}", "-H", DIFF_MEDIA_TYPE)
+    return mode, diff
+
+
+def linked_issue(repo: str, body: str, authors: set[str]) -> str | None:
+    closes = CLOSES_ISSUE.search(body)
+    if not closes:
+        return None
+
+    try:
+        issue = json.loads(gh(f"repos/{repo}/issues/{closes[1]}"))
+    except ReviewerError as error:
+        if "HTTP 404" in str(error) or "HTTP 410" in str(error):
+            return None
+        raise
+    if "pull_request" in issue or (issue.get("user") or {}).get("login") not in authors:
+        return None
+    return f"{issue['title']}\n\n{issue.get('body') or ''}\n"
+
+
+def plan(env: Mapping[str, str], out: Path) -> None:
+    _, pr, head, repo, owner, output, reviewer, author = required(
+        env,
+        "GH_TOKEN",
+        "PR",
+        "HEAD_SHA",
+        "GITHUB_REPOSITORY",
+        "GITHUB_REPOSITORY_OWNER",
+        "GITHUB_OUTPUT",
+        "REVIEWER_LOGIN",
+        "AUTHOR_LOGIN",
+    )
+    pull = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
+    mode, diff = plan_diff(repo, head, pull, earlier_reviews(repo, pr, reviewer))
+
+    if mode in (Mode.FULL, Mode.FIXES):
+        body = pull.get("body") or ""
+        files = {"title.txt": pull["title"], "body.md": body, f"{mode}.diff": diff}
+        if issue := linked_issue(repo, body, {owner, author}):
+            files["issue.md"] = issue
+        out.mkdir(parents=True, exist_ok=True)
+        for name, text in files.items():
+            (out / name).write_text(text)
+
+    with open(output, "a") as stream:
+        stream.write(f"mode={mode}\n")
+    print(f"mode={mode}")
+
+
+def parse_findings(text: str) -> list[Finding]:
+    try:
+        items = json.loads(text)["findings"]
+        if not isinstance(items, list):
+            raise ReviewerError("findings is not a list")
+        findings = [
+            Finding(**{field.name: item[field.name] for field in fields(Finding)})
+            for item in items
+        ]
+    except (ValueError, KeyError, TypeError) as error:
+        raise ReviewerError(f"malformed findings: {type(error).__name__}") from None
+
+    for finding in findings:
+        # `type() is`, so that a bool never passes as a line number.
+        if any(type(getattr(finding, field.name)) is not field.type for field in fields(Finding)):
+            raise ReviewerError("malformed findings: wrong value type")
+        if finding.label not in LABELS:
+            raise ReviewerError("malformed findings: unknown label")
+    return findings
+
+
+def one_line(text: str, limit: int) -> str:
+    """Keep model text on its line, with no HTML tag or mention."""
+    flat = " ".join(text.split())[:limit]
+    return flat.replace("<", "<\u200b").replace("@", "@\u200b")
+
+
+def bullet(finding: Finding, label: str) -> str:
+    path = one_line(finding.path, MAX_PATH_CHARS)
+    return f"- {label}: {path}:{finding.line} {one_line(finding.summary, MAX_SUMMARY_CHARS)}"
+
+
+def render(findings: list[Finding]) -> str:
+    proven, unproven = [], []
+    for finding in findings[:MAX_FINDINGS]:
+        is_issue = finding.label.startswith("issue")
+        if finding.proven and (finding.evidence.strip() or not is_issue):
+            proven.append(bullet(finding, finding.label))
+        else:
+            label = "thought" if finding.label == "thought" else "question"
+            unproven.append(bullet(finding, f"{label} (non-blocking)"))
+
+    count = len(findings)
+    noun = "finding" if count == 1 else "findings"
+    sections = [f"**Reviewer: {count or 'no'} {noun}.**", "\n".join(proven)]
+    if unproven:
+        sections += ["### Unproven", "\n".join(unproven)]
+    if count > MAX_FINDINGS:
+        sections.append(f"{count - MAX_FINDINGS} more findings are not shown.")
+    return "\n\n".join(section for section in sections if section)
+
+
+def post(env: Mapping[str, str]) -> None:
+    _, pr, head, mode, repo = required(
+        env, "GH_TOKEN", "PR", "HEAD_SHA", "MODE", "GITHUB_REPOSITORY"
+    )
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ReviewerError("HEAD_SHA is not a commit SHA")
+
+    texts = []
+    match mode:
+        case Mode.TOO_LARGE:
+            limit = f"{MAX_CHANGED_LINES:,}"
+            content = f"**Reviewer: skipped, over {limit} changed lines.**"
+        case Mode.FULL | Mode.FIXES:
+            findings = parse_findings(*required(env, "FINDINGS"))
+            # Scan before truncation, which can cut a token short.
+            texts = [str(value) for finding in findings for value in vars(finding).values()]
+            content = render(findings)
+        case _:
+            raise ReviewerError(f"cannot post in mode {mode!r}")
+
+    body = f"{content}\n\n_Reviewer run: commit {head}, mode {mode}._"
+    if any(SECRETS.search(text) for text in [*texts, body]):
+        raise ReviewerError("refusing to post: the output matches a token pattern")
+
+    review = {"event": "COMMENT", "commit_id": head, "body": body}
+    gh(f"repos/{repo}/pulls/{pr}/reviews", "--method", "POST", "--input", "-",
+       stdin=json.dumps(review))  # fmt: skip
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("plan").add_argument("--out", type=Path, required=True)
+    commands.add_parser("post")
+    args = parser.parse_args()
+
+    try:
+        if args.command == "plan":
+            plan(os.environ, args.out)
+        else:
+            post(os.environ)
+    except ReviewerError as error:
+        print(f"reviewer: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
