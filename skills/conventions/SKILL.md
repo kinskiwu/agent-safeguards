@@ -52,12 +52,11 @@ Act on a sound request without arguing it.
 8. Mark the PR ready (`gh pr ready`) and ask the owner to merge it.
 9. Merge only after the owner approves this PR, in chat or at the `gh pr merge` permission prompt: `gh pr merge <PR> --rebase`, never `--admin` or `--auto`. If your harness does not prompt for `gh pr merge`, wait for approval in chat. One approval covers one PR; a push after it needs a new one.
 
-In a repo with `.github/workflows/reviewer.yml`, the reviewer workflow runs the rounds:
+In a repo with `.github/workflows/reviewer.yml`, the reviewer workflow reviews beside you:
 
-- At step 4, when the check prints one round or more, mark the PR ready and wait for the reviewer's review. It is the first round.
-- At step 5, also settle each `Unproven` item, by running code where needed.
-- The push that carries your fixes starts the reviewer's second and last review. It stands in for step 6.
-- Run a round yourself, as step 4 describes, in two cases. Where step 4 gives two rounds, run one on the commit the reviewer saw. Where the reviewer's run fails, is cancelled or reports the diff too large, run the rounds it missed and name the reason in the step 7 comment.
+- At step 4, when it gives one round or more, mark the PR ready. Run one round yourself on that commit and wait for the reviewer's review of it. Decide both at step 5, and settle each `Unproven` item by running code where needed.
+- A push after the reviewer's first review starts its second and last review, of the fix commits. It replaces step 6, in a one-round PR too: wait for it, then fix or list what it raises.
+- Where no reviewer review arrives for the head commit, because its run failed, was skipped, did not start or found the diff too large, run every round step 4 gives yourself. Name the reason in the step 7 comment.
 
 ## Python
 

@@ -29,7 +29,7 @@ mise exec -- just check
 
 ## Workflow
 
-Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, complete the independent review defined in `conventions`, then mark it ready. An agent merges it only after the owner approves it. The one exception is a simple release pull request, as `AGENTS.md` defines it.
+Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft, pass CI, then review it and mark it ready in the order `conventions` gives. An agent merges it only after the owner approves it. The one exception is a simple release pull request, as `AGENTS.md` defines it.
 
 Put a check, guard, eval, `ci/` or `lib/` change in a pull request of its own, with only the Markdown docs that describe it. `gate-change` enforces this, because the kit config protects `guards/`, `checks/`, `ci/`, `evals/` and `lib/`.
 
