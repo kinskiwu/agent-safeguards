@@ -55,17 +55,17 @@ To change it, send the whole body again with `gh api -X PUT repos/$R/rulesets/<i
 ## Issues
 
 ```bash
-gh issue create -R $R --title "Set up Python project tooling" --assignee @me --body "Why it is needed."
+gh issue create -R $R --title "Set up Python project tooling" --body "Why it is needed."
 gh issue edit 2 -R $R --title "New outcome-named title"
 gh issue view 2 -R $R --json state --jq .state
 ```
 
 ## Pull requests
 
-Open a draft from the current branch, assigned to yourself, body from a file or heredoc:
+Open a draft from the current branch, body from a file or heredoc:
 
 ```bash
-gh pr create --draft --base main --assignee @me --title "Build: Set up Python project tooling (#2)" --body-file - <<'EOF'
+gh pr create --draft --base main --title "Build: Set up Python project tooling (#2)" --body-file - <<'EOF'
 **What:** ...
 **Why:** ...
 
