@@ -10,11 +10,11 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 
 ### Added
 
-- `review-depth` prints the minimum review rounds for a PR and the changed path that set them, so a code file among docs still gets reviewed. It runs in the `full` check list.
-- `harness/app-token` mints GitHub App tokens and wires git and `gh` to the App in the owner's repos. Agents then act under their own identity, and the owner's approval gates every merge.
+- `review-depth` prints the minimum review rounds for a PR and the changed path that set them, so a code file among docs still gets reviewed. The kit's `full` list runs it; a repo adds it to its own list.
+- `harness/app-token` mints GitHub App tokens and wires git and `gh` to the App in the owner's repos. Agents then act under their own identity, and a ruleset that requires one approval makes the owner's approval gate every merge. [Machine safeguards](docs/machine-safeguards.md#agent-identity) gives the setup.
 - `harness/doctor --repo` checks the current repo's remote and server rules with the agent's `gh` token: the approval, the bypass actors and the pinned checks.
 - `harness/update <tag>` moves the machine to a kit release with one command and ends in `doctor`. The installer gains a plugin freeze flag, and session start checks the machine against the CI pin.
-- `harness/mine-sessions` counts guard blocks, skill loads and CI failures in allowlisted repos' sessions. `retro` reads its summary instead of raw session logs.
+- `harness/mine-sessions` counts guard blocks in the sessions of the repos that `~/.config/agent-safeguards/learn.toml` lists, and skill loads and CI failures in their Claude Code sessions. `retro` reads its summary instead of raw session logs.
 - `conventions` gains a section on pushing back on flawed requests, a rule to reuse installed libraries, and a review step that runs `review-depth`.
 - `conventions` adds PR flow steps for a repo with `.github/workflows/reviewer.yml`: mark the PR ready once CI passes, so the workflow reviews it beside one local round. The workflow itself runs in this repo only.
 - The Code Review Rules block names the perspectives a review covers, after Google's guide, plus security and reuse.
@@ -26,16 +26,16 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 - `conventions` keeps a PR description high level, with nothing after the boxes, and opens issues and PRs without `--assignee @me`.
 - The PR flow in `conventions` asks the owner to merge, then merges with `--rebase` once the owner approves that PR.
 - `skills-lint` warns on a missing or stale eval result in a pull request and fails it only with `--release`. `evals/run.py` reuses the last result's without-skill arms while the suite and the runner are unchanged.
-- `gate-change` lets a gate PR also change Markdown docs: `docs/**/*.md`, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`, listed as `docs_with_gate` in the kit defaults.
+- `gate-change` lets a gate PR also change Markdown docs: `docs/**/*.md`, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`, listed as `docs_with_gate` in the kit defaults. It still refuses plans under `docs/plans/`.
 - The kit's `SessionStart` hook runs only for a new session in Claude Code and Codex, so a resume, compact, clear or fork no longer repeats the drift warning.
-- The repository template no longer declares the kit plugin, and the Renovate manager that bumped it is gone. The machine install is the only plugin channel.
+- The repository template no longer declares the kit plugin, and the Renovate manager that bumped it is gone. The machine install is the only plugin channel. Repos that adopted an earlier template remove the plugin keys from `.claude/settings.json` and the Renovate manager.
 - The `ci` workflow and the consumer workflow template drop the `assigned` and `unassigned` triggers.
+- `no-iac-mutation` no longer expands shell aliases defined in the command, so `alias tf=terraform; tf apply` passes. `no-secret-read` no longer follows a `cd` to a folder the shell builds. Both forms blocked safe commands as unreadable, and the threat model lists them as accepted limits.
 - The `gh` cheatsheet creates a ruleset with one approval, no bypass actors and a pinned `check`, as `doctor --repo` requires.
 
 ### Fixed
 
 - The bash guards read `$'` inside double quotes as text, and a text heredoc after a pipe in an earlier chained command, so these readable commands no longer block as unreadable.
-- `no-iac-mutation` no longer chases shell aliases defined in the command, and `no-secret-read` no longer chases a `cd` to a folder the shell builds. Both blocked safe commands as unreadable; the threat model lists them as accepted limits.
 - `harness/doctor --harness codex` fails when Codex's `config.toml` enables an `agent-safeguards@…` plugin, and prints the commands that remove it.
 
 ## 0.16.0 - 2026-12-16
