@@ -1,7 +1,8 @@
 {
   "skill": "conventions",
-  "hash": "686cf2e74f932a2dd66e69590c8d0d844f568fa499049a5223d674da538a33bd",
-  "date": "2026-12-16",
+  "hash": "bb3fdf9552a8665081dbda907a86ece62db45452ef418525bec5bf1503750b5e",
+  "baseline_key": "7a9baba0ca2b7fc3668629fbe743df51eb476e9d80adc28cc42049adf86bb196",
+  "date": "2026-12-24",
   "promptfoo": "0.125.1",
   "sdks": [
     "@anthropic-ai/claude-agent-sdk@0.3.312",
@@ -13,36 +14,36 @@
     "grader": "claude-sonnet-5-5"
   },
   "effort": "high",
-  "repeats": 1,
+  "repeats": 3,
   "arms": {
     "claude-with-skill": {
-      "pass_rate": 0.97,
+      "pass_rate": 0.994,
       "skill_used": 1.0,
-      "runs": 7,
+      "runs": 39,
       "errors": 0
     },
     "claude-without-skill": {
-      "pass_rate": 0.333,
+      "pass_rate": 0.528,
       "skill_used": 0.0,
-      "runs": 7,
+      "runs": 39,
       "errors": 0
     },
     "codex-with-skill": {
-      "pass_rate": 0.879,
-      "skill_used": 1.0,
-      "runs": 7,
+      "pass_rate": 0.811,
+      "skill_used": 0.974,
+      "runs": 39,
       "errors": 0
     },
     "codex-without-skill": {
-      "pass_rate": 0.242,
+      "pass_rate": 0.447,
       "skill_used": 0.0,
-      "runs": 7,
+      "runs": 39,
       "errors": 0
     }
   },
   "delta": {
-    "claude": 0.636,
-    "codex": 0.636
+    "claude": 0.465,
+    "codex": 0.365
   },
-  "cost_usd": 5.9966
+  "cost_usd": 26.3272
 }
