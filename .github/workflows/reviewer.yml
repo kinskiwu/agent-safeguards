@@ -59,14 +59,17 @@ jobs:
             --add-dir ${{ runner.temp }}/review
             --setting-sources user
             --strict-mcp-config
-            --max-turns 40
             --max-budget-usd 1
             --json-schema '{"type":"object","required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object","required":["label","proven","path","line","summary","evidence","breaks"],"properties":{"label":{"enum":["issue (blocking)","issue (non-blocking)","nitpick","question","suggestion","thought"]},"proven":{"type":"boolean"},"path":{"type":"string"},"line":{"type":"integer"},"summary":{"type":"string"},"evidence":{"type":"string"},"breaks":{"type":"string"}}}}}}'
 
   post:
     name: post
     needs: review
-    if: needs.review.outputs.mode != 'skip'
+    # A review that failed or timed out still posts a notice.
+    if: >-
+      !cancelled() &&
+      needs.review.result != 'skipped' &&
+      needs.review.outputs.mode != 'skip'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     environment: reviewer-post
@@ -86,6 +89,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           MODE: ${{ needs.review.outputs.mode }}
+          REVIEW_RESULT: ${{ needs.review.result }}
           FINDINGS: ${{ needs.review.outputs.findings }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
