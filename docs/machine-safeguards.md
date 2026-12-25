@@ -70,11 +70,15 @@ The workflow reads these settings, which only the owner changes:
 |---|---|---|
 | Repository variable | `REVIEWER_LOGIN` | The reviewer App's login, ending in `[bot]` |
 | Repository variable | `AUTHOR_LOGIN` | The author App's login, ending in `[bot]` |
-| `reviewer-model` environment variables | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` | The model federation IDs |
+| `reviewer-model` environment secret | `CLAUDE_CODE_OAUTH_TOKEN` | The owner's subscription token, from `claude setup-token` |
 | `reviewer-post` environment variable | `REVIEWER_CLIENT_ID` | The reviewer App's client ID |
 | `reviewer-post` environment secret | `REVIEWER_PRIVATE_KEY` | The reviewer App's private key |
 
-Both environments accept only the `main` branch. An Actions policy allows `pull_request_target` for this workflow file only. The author App has no Workflows, Secrets, Environments or Variables permission.
+The subscription token is static and valid for one year. Runs draw on the plan's usage limits, with no dollar cap across runs. The owner replaces it before it expires. With [usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans) on, use past the limits is billed.
+
+To revoke it, the owner uses [claude.ai settings](https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions). Deleting the GitHub secret does not revoke the token.
+
+Both environments must accept only the `main` branch. [This command](gh-cheatsheet.md#reviewer-workflow) checks it. An Actions policy allows `pull_request_target` for this workflow file only. The author App has no Workflows, Secrets, Environments or Variables permission.
 
 ## What each guard sees
 

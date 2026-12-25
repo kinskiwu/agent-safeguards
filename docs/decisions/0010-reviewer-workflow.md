@@ -17,8 +17,9 @@ Trigger:
 
 Model credential:
 
-- **An API key or a subscription token.** A static secret to store and rotate.
-- **Workload identity federation.** A short-lived token and no stored model secret.
+- **Workload identity federation.** [The more secure alternative](#more-secure-alternative-federation).
+- **An API key.** A static secret, billed per use through the Console.
+- **A subscription token from `claude setup-token`.** A static secret, valid one year, that uses the owner's plan.
 
 ## Decision
 
@@ -27,8 +28,8 @@ Model credential:
 - It runs on `pull_request_target`. No job checks out the pull request, so the workflow, script and prompt come from the default branch.
 - The `review` job runs the model with `Read`, `Grep` and `Glob` only, and a read-only `GITHUB_TOKEN`.
 - The `post` job runs no model. It mints a reviewer App token narrowed to `pull-requests: write`.
-- Each job has its own environment, which accepts only `main`.
-- The model token comes from federation, scoped to a workspace with a monthly spend limit.
+- Each job has its own environment, which the owner limits to `main`.
+- The model credential is the owner's subscription token, a secret in the `reviewer-model` environment.
 - The review is advisory. `ci/reviewer` always sends `COMMENT`, and neither job is a required check. [0003](0003-owner-approves-merges.md) stands.
 - At most two model reviews are posted per pull request, with or without findings. Skipped-size notices and failed runs do not count.
 
@@ -45,14 +46,37 @@ Model credential:
 
 - **Gained.** A review starts without the author agent.
 - **Gained.** The model never holds a GitHub write token.
-- **Cost.** API spend, capped at $1 a run. A run can pass the cap, so the workspace limit is the hard stop.
+- **Cost.** Runs draw on the plan's usage limits, which the owner's own work shares. No dollar cap spans runs. With [usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans) on, use past the limits is billed.
+- **Cost.** The owner creates, replaces and revokes the token by hand.
 - **Cost.** An Actions policy exception and one zizmor ignore.
 - **Risk.** Text in a pull request can steer the findings. The [threat model](../threat-model.md#the-reviewer-workflow) bounds what that reaches.
+- **Risk.** The token is static and valid for one year. Its environment must accept only `main`.
 
 ## What would change the decision
 
 After 30 days of use, keep the workflow only when all three hold:
 
 - At least 30% of its findings led to a fix or an issue.
-- The month's spend stayed under the workspace limit.
+- Its runs never left the owner without plan usage for their own work.
 - In the first 10 reviews, it missed no blocking issue that a local round caught.
+
+## More secure alternative: federation
+
+Workload identity federation is the stronger option. Its tokens expire within minutes, and GitHub stores no secret. A Console workspace has its own monthly spend limit. It is not in use because it needs a Claude Console account and API billing.
+
+Move to it when one of these holds:
+
+- Reviews use up the plan's usage limits.
+- Someone else contributes to the repo.
+- The owner wants a separate spending cap.
+
+To move, follow [GitHub Actions with federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions):
+
+1. In the Claude Console, create a workspace and set its monthly spend limit.
+2. Select **Connect workload**, then **GitHub Actions**. Use these values:
+   - Subject: `repo:OWNER/agent-safeguards:environment:reviewer-model`
+   - Audience: `https://api.anthropic.com`
+3. Add these variables to the `reviewer-model` environment: `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and `ANTHROPIC_SERVICE_ACCOUNT_ID`.
+4. In `reviewer.yml`, give the `review` job `id-token: write`.
+5. In the model step, replace `claude_code_oauth_token` with `anthropic_federation_rule_id`, `anthropic_organization_id` and `anthropic_service_account_id`. Each reads its variable.
+6. After a run succeeds, revoke the subscription token and delete its secret.

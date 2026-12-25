@@ -71,8 +71,10 @@ It runs only for same-repository pull requests from the owner or the author App.
 |---|---|
 | Write false or empty findings | The review is advisory, and the owner still reads the diff. |
 | Put a link or a mention in a finding | `ci/reviewer post` renders model text as code and caps each field. |
-| Copy a token into a finding | `Read(//proc/**)` is denied, the model token is short-lived, and `post` refuses token patterns. |
-| Spend model budget | A cap per run, a turn limit, a job timeout and a monthly workspace limit. |
+| Copy a token into a finding | `Read(//proc/**)` is denied, and `post` refuses token patterns. It would not catch an encoded token. |
+| Use up the plan's usage limits | A $1 estimated budget per run, a turn limit and a job timeout. Nothing caps the total across runs. |
+
+The model token is the owner's subscription token, static and valid for one year. Its environment must accept only `main`. A leaked one lets its holder use the owner's plan until it is revoked.
 
 The `review` job cannot run commands, reach the network through a tool or write to GitHub. The `post` job runs no model and always sends `event: COMMENT`. Its token can write only to pull requests. A leaked one could comment on, edit or close them, but not push or merge.
 
