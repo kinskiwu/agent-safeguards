@@ -28,9 +28,9 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 - `skills-lint` warns on a missing or stale eval result in a pull request and fails it only with `--release`. `evals/run.py` reuses the last result's without-skill arms while the suite and the runner are unchanged.
 - `gate-change` lets a gate PR also change Markdown docs: `docs/**/*.md`, `README.md`, `CHANGELOG.md` and `CONTRIBUTING.md`, listed as `docs_with_gate` in the kit defaults. It still refuses plans under `docs/plans/`.
 - The kit's `SessionStart` hook runs only for a new session in Claude Code and Codex, so a resume, compact, clear or fork no longer repeats the drift warning.
-- The repository template no longer declares the kit plugin, and the Renovate manager that bumped it is gone. The machine install is the only plugin channel. Repos that adopted an earlier template remove the plugin keys from `.claude/settings.json` and the Renovate manager.
+- The repository template no longer declares the kit plugin, and the Renovate manager that bumped it is gone. The machine install is the only plugin channel. Repos that adopted an earlier template remove `extraKnownMarketplaces` and `enabledPlugins` from `.claude/settings.json`.
 - The `ci` workflow and the consumer workflow template drop the `assigned` and `unassigned` triggers.
-- `no-iac-mutation` no longer expands shell aliases defined in the command, so `alias tf=terraform; tf apply` passes. `no-secret-read` no longer follows a `cd` to a folder the shell builds. Both forms blocked safe commands as unreadable, and the threat model lists them as accepted limits.
+- `no-iac-mutation` no longer expands shell aliases defined in the command, so `alias tf=terraform; tf apply` now passes. After a `cd` to a folder the shell builds, the bash guards read a later glob or script from the folder before the `cd` instead of blocking it. The threat model lists both as accepted limits.
 - The `gh` cheatsheet creates a ruleset with one approval, no bypass actors and a pinned `check`, as `doctor --repo` requires.
 
 ### Fixed
