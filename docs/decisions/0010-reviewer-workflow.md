@@ -46,7 +46,7 @@ Model credential:
 
 - **Gained.** A review starts without the author agent.
 - **Gained.** The model never holds a GitHub write token.
-- **Cost.** Runs draw on the plan's usage limits, which the owner's own work shares. No dollar cap spans runs. With [usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans) on, use past the limits is billed.
+- **Cost.** Runs draw on the plan's usage limits, which the owner's own work shares. The workflow sets no cap across runs. Keep [usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans) off, or set their monthly spend limit.
 - **Cost.** The owner creates, replaces and revokes the token by hand.
 - **Cost.** An Actions policy exception and one zizmor ignore.
 - **Risk.** Text in a pull request can steer the findings. The [threat model](../threat-model.md#the-reviewer-workflow) bounds what that reaches.
@@ -74,7 +74,7 @@ To move, follow [GitHub Actions with federation](https://platform.claude.com/doc
 
 1. In the Claude Console, create a workspace and set its monthly spend limit.
 2. Select **Connect workload**, then **GitHub Actions**. Use these values:
-   - Subject: `repo:OWNER/agent-safeguards:environment:reviewer-model`
+   - Subject: the `sub_claim_prefix` that `gh api repos/OWNER/agent-safeguards/actions/oidc/customization/sub` prints, then `:environment:reviewer-model`
    - Audience: `https://api.anthropic.com`
 3. Add these variables to the `reviewer-model` environment: `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID` and `ANTHROPIC_SERVICE_ACCOUNT_ID`.
 4. In `reviewer.yml`, give the `review` job `id-token: write`.
