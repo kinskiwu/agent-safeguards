@@ -59,7 +59,7 @@ After 30 days of use, keep the workflow only when both hold:
 - At least 30% of its findings led to a fix or an issue.
 - Its runs never left the owner without plan usage for their own work.
 
-The author agent's round beside it stays until the reviewer misses no blocking issue in 10 reviews of the same commit. It missed one in its first four.
+The author agent's round beside it stays until the reviewer misses no blocking issue across 10 pull requests, each reviewed by both on the same commit. It missed one in its first four.
 
 ## More secure alternative: federation
 
