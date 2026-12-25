@@ -52,6 +52,13 @@ Act on a sound request without arguing it.
 8. Mark the PR ready (`gh pr ready`) and ask the owner to merge it.
 9. Merge only after the owner approves this PR, in chat or at the `gh pr merge` permission prompt: `gh pr merge <PR> --rebase`, never `--admin` or `--auto`. If your harness does not prompt for `gh pr merge`, wait for approval in chat. One approval covers one PR; a push after it needs a new one.
 
+In a repo with `.github/workflows/reviewer.yml`, the reviewer workflow runs the rounds:
+
+- At step 4, when the check prints one round or more, mark the PR ready and wait for the reviewer's review. It is the first round.
+- At step 5, also settle each `Unproven` item, by running code where needed.
+- The push that carries your fixes starts the reviewer's second and last review. It stands in for step 6.
+- Run a round yourself, as step 4 describes, in two cases. Where step 4 gives two rounds, run one on the commit the reviewer saw. Where the reviewer's run fails, is cancelled or reports the diff too large, run the rounds it missed and name the reason in the step 7 comment.
+
 ## Python
 
 - Python code follows PEP 8 as the repo's linter config sets it.
@@ -100,4 +107,4 @@ These rules cover READMEs, specs, guides and other text people read. Skills, `AG
 ## CI and pinning
 
 - Pin every tool exactly: in the repo's tool-version and lock files, and actions by commit SHA with a `# vX.Y.Z` comment.
-- Workflows run on `pull_request` only, with `contents: read` and `persist-credentials: false`, and pass zizmor.
+- Workflows run on `pull_request` only, with `contents: read` and `persist-credentials: false`, and pass zizmor. The one exception is a reviewer workflow on `pull_request_target`, which reads the pull request as text and never checks it out.
