@@ -72,7 +72,7 @@ It runs only for same-repository pull requests from the owner or the author App.
 | Write false or empty findings | The review is advisory, and the owner still reads the diff. |
 | Put a link or a mention in a finding | `ci/reviewer post` renders model text as code and caps each field. |
 | Copy a token into a finding | `Read(//proc/**)` is denied, and `post` refuses token patterns. It would not catch an encoded, split or spaced token. |
-| Use up the plan's usage limits | A $1 estimated budget per run, a turn limit and a job timeout. The workflow caps no total across runs. |
+| Use up the plan's usage limits | A $1 estimated budget per run and a job timeout. The workflow caps no total across runs. |
 
 The model token is the owner's subscription token, static and valid for one year. Its environment must accept only `main`. A leaked one lets its holder use the owner's plan until it is revoked.
 
