@@ -42,9 +42,7 @@ Model credential:
 | Rule | Departure |
 |---|---|
 | Conventions: workflows run on `pull_request` only | This workflow runs on `pull_request_target`. Conventions name it as the one exception. |
-| [0007](0007-review-depth.md): the author agent runs the review rounds | The workflow reviews beside the author agent, which runs one round on the same commit. The reviewer's second review replaces its second round. It does the work of any reviewer review that does not arrive. The check still sets the minimum, and the author agent still decides the findings. |
 | 0007 rejected a check that writes to pull requests | This workflow posts them: at most two model reviews per pull request, plus a size notice for each head it finds too large. |
-| 0003 records one App key, on disk | The reviewer App's key sits in a GitHub environment secret. |
 
 ## Consequences
 
