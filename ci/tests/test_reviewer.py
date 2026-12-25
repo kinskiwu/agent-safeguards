@@ -145,6 +145,15 @@ def test_plans_a_full_review_and_posts_its_findings(tmp_path: Path) -> None:
         }
     ]
 
+    many = [finding(proven=False)] * 20 + [finding(label="nitpick"), finding(summary="Kept.")]
+    reviewer(tmp_path, ["post"], {"MODE": "full", "FINDINGS": json.dumps({"findings": many})})
+    lines = posted(tmp_path)[-1]["body"].splitlines()
+    assert [line for line in lines if line.startswith("- ")][:3] == [
+        "- issue (blocking): `src/a.py:3` `Kept.`",
+        "- nitpick: `src/a.py:3` `Drops the last row.`",
+        "- question (non-blocking): `src/a.py:3` `Drops the last row.`",
+    ]
+
 
 @pytest.mark.parametrize(
     ("answers", "mode", "diff"),

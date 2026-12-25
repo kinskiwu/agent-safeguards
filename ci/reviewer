@@ -121,7 +121,9 @@ def fixes_diff(repo: str, base: str, head: str) -> str | None:
         comparison = json.loads(gh(compare))
         # A merge would put the other branch's changes in the diff.
         merged = any(len(commit["parents"]) > 1 for commit in comparison.get("commits", []))
-        if comparison.get("status") != "ahead" or merged:
+        # A capped commit list could hide a merge.
+        capped = comparison.get("total_commits", 0) > len(comparison.get("commits", []))
+        if comparison.get("status") != "ahead" or merged or capped:
             return None
         return gh(compare, "-H", DIFF_MEDIA_TYPE)
     except ReviewerError as error:
@@ -225,12 +227,17 @@ def bullet(finding: Finding, label: str) -> str:
     return f"- {label}: {where} {code_span(finding.summary, MAX_SUMMARY_CHARS)}"
 
 
+def is_proven(finding: Finding) -> bool:
+    is_issue = finding.label.startswith("issue")
+    return finding.proven and bool(finding.evidence.strip() or not is_issue)
+
+
 def render(findings: list[Finding]) -> str:
     proven, unproven = [], []
-    ranked = sorted(findings, key=lambda finding: LABELS.index(finding.label))
+    # Ranked so that the cut drops the weakest findings.
+    ranked = sorted(findings, key=lambda each: (not is_proven(each), LABELS.index(each.label)))
     for finding in ranked[:MAX_FINDINGS]:
-        is_issue = finding.label.startswith("issue")
-        if finding.proven and (finding.evidence.strip() or not is_issue):
+        if is_proven(finding):
             proven.append(bullet(finding, finding.label))
         else:
             label = "thought" if finding.label == "thought" else "question"
