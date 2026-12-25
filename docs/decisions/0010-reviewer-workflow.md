@@ -30,7 +30,7 @@ Model credential:
 - Each job has its own environment, which accepts only `main`.
 - The model token comes from federation, scoped to a workspace with a monthly spend limit.
 - The review is advisory. `ci/reviewer` always sends `COMMENT`, and neither job is a required check. [0003](0003-owner-approves-merges.md) stands.
-- At most two reviews run per pull request.
+- At most two reviews with findings are posted per pull request. Skipped-size notices and failed runs do not count.
 
 ## Departures from recorded rules
 
@@ -38,14 +38,14 @@ Model credential:
 |---|---|
 | Conventions: workflows run on `pull_request` only | This workflow runs on `pull_request_target`. |
 | [0007](0007-review-depth.md): the author agent runs the review rounds | The workflow also reviews. The check still sets the minimum, and the author agent still decides the findings. |
-| 0007 rejected a check that writes to pull requests | This workflow posts at most two reviews per pull request. |
+| 0007 rejected a check that writes to pull requests | This workflow posts them: at most two with findings per pull request, plus one notice per oversized commit. |
 | 0003 records one App key, on disk | The reviewer App's key sits in a GitHub environment secret. |
 
 ## Consequences
 
 - **Gained.** A review starts without the author agent.
 - **Gained.** The model never holds a GitHub write token.
-- **Cost.** API spend, at most $1 a run.
+- **Cost.** API spend, capped at $1 a run. A run can pass the cap, so the workspace limit is the hard stop.
 - **Cost.** An Actions policy exception and one zizmor ignore.
 - **Risk.** Text in a pull request can steer the findings. The [threat model](../threat-model.md#the-reviewer-workflow) bounds what that reaches.
 
