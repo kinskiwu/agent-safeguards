@@ -44,7 +44,7 @@ Model credential:
 | Rule | Departure |
 |---|---|
 | Conventions: workflows run on `pull_request` only | This workflow runs on `pull_request_target`. Conventions name it as the one exception. |
-| 0007 rejected a check that writes to pull requests | This workflow posts them: at most two model reviews per pull request, plus a size notice for each head it finds too large. |
+| 0007 rejected a check that writes to pull requests | This workflow posts them: at most two model reviews per pull request, plus a size notice for each head it finds too large and a notice for each failed run. |
 
 ## Consequences
 
