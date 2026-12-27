@@ -299,6 +299,9 @@ def ruleset_problems(api: Api, repo: str) -> Iterator[str]:
         if ruleset.get("bypass_actors"):
             yield f"{repo}: ruleset {ruleset_id} has bypass actors; remove them"
 
+    if not any(rule["type"] == "pull_request" for rule in rules):
+        yield f"{repo}: {branch} needs no pull request; require one in the ruleset"
+
     checks = [
         check
         for rule in rules

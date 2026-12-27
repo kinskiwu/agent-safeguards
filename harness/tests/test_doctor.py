@@ -456,6 +456,13 @@ def rules_without(rule_type: str) -> list[dict[str, object]]:
         pytest.param(
             None,
             RULES,
+            rules_without("pull_request"),
+            "o/r: main needs no pull request",
+            id="no-pull-request",
+        ),
+        pytest.param(
+            None,
+            RULES,
             rules_without("required_status_checks"),
             "o/r: main requires no status check",
             id="no-status-check",
