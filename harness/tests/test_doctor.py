@@ -333,7 +333,7 @@ PROTECTED_RULES = [
     {"type": "deletion", "ruleset_id": 1},
     {
         "type": "pull_request",
-        "parameters": {"required_approving_review_count": 1},
+        "parameters": {"required_approving_review_count": 0},
         "ruleset_id": 1,
     },
     {
@@ -456,9 +456,23 @@ def rules_without(rule_type: str) -> list[dict[str, object]]:
         pytest.param(
             None,
             RULES,
-            rules_without("pull_request"),
-            "o/r: main needs no approval",
-            id="no-approval",
+            rules_without("required_status_checks"),
+            "o/r: main requires no status check",
+            id="no-status-check",
+        ),
+        pytest.param(
+            None,
+            RULES,
+            [
+                *rules_without("required_status_checks"),
+                {
+                    "type": "required_status_checks",
+                    "parameters": {"required_status_checks": []},
+                    "ruleset_id": 1,
+                },
+            ],
+            "o/r: main requires no status check",
+            id="empty-status-checks",
         ),
         pytest.param(
             None,

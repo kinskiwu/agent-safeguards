@@ -56,7 +56,7 @@ git matches the scope's path case-sensitively, so a remote spelled `https://gith
 - any `origin` push URL goes over SSH, holds a password, or reaches another credential helper before the App's;
 - no ruleset protects the default branch;
 - the token can bypass a ruleset, or a ruleset lists bypass actors;
-- the branch needs no approval, or a required check has no pinned source;
+- the branch requires no status check, or a required check has no pinned source;
 - the token can list deploy keys, which needs Administration access;
 - GitHub's answer cannot be read, or holds more rules than one page.
 

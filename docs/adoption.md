@@ -43,8 +43,9 @@ gh repo edit OWNER/REPO --enable-rebase-merge --enable-squash-merge=false --enab
 ```
 
 Require the `agentic` workflow's `check` job on the default branch. Where agents act as the GitHub
-App, use a ruleset that also needs one approval and lists no bypass actors. The
-[`gh` cheatsheet](gh-cheatsheet.md#ruleset) shows one, and `python3 harness/doctor --repo` checks it.
+App, use a ruleset that lists no bypass actors. Also require one approval, unless a
+standing permission lets agents merge. The [`gh` cheatsheet](gh-cheatsheet.md#ruleset) shows a
+ruleset, and `python3 harness/doctor --repo` checks its required checks and bypass actors.
 
 ## Set up each clone
 
