@@ -8,7 +8,7 @@ These limits hold whatever the class:
 
 - **Default-branch writes blocked:** in Claude Code and Codex, the `no-main-push` guard blocks `git push` to the default branch, branch merges through the API, GraphQL commits and ref writes that can reach the default branch, `gh pr merge --admin`, and default-branch, branch-protection, ruleset, repository-settings, collaborator, webhook, deploy-key, secret or variable writes through `gh`, run with the `Bash` tool. For MCP tools it blocks tools whose names mark branch protection or a ruleset, and `push_files`, `create_or_update_file` and `delete_file` calls that name no branch or the default branch.
 - **Commits on feature branches only:** agents commit and push feature branches in every repo. `no-main-push` blocks pushes to the default branch; branch protection is the bound against deliberate evasion such as an aliased push or `git send-pack`. `no-main-push` also blocks tag pushes and release writes through `git`, `gh` and the GitHub API. Branch protection does not cover tags, and the kit sets no tag ruleset. A ruleset that blocks updating or deleting `v*` tags keeps released tags fixed.
-- **Merges the owner approves:** an agent merges a PR with `gh pr merge --rebase` only after the owner approves that PR. `no-main-push` blocks `--admin` and `--auto`.
+- **Merges the owner allows:** `no-main-push` blocks `gh pr merge --admin` and `--auto`. The `conventions` PR flow lets an agent merge only with the owner's approval of the PR or standing permission. A ruleset that requires an approval enforces the approval on the server.
 - **Gate files alone, with their docs:** `gate-change` fails a PR that changes a [gate file](work-types.md#gate-files) together with any file other than Markdown docs (`docs/**/*.md`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`; not plans under `docs/plans/`). `.agent-safeguards.toml`, where a repo's own check commands live, is one.
 - **Failing closed:** a check that cannot run, crashes or times out fails the gate; a check that does not apply, such as `pr-evidence` outside a PR, passes as skipped.
 
@@ -29,9 +29,10 @@ A `dbt` or `fullstack` repo maps its changes onto the same three depths. The cla
 
 ## Review alone
 
-A repo with one owner has no second reviewer. In the owner's personal repos, agents act as a GitHub App, so the owner's approval comes from a second identity. Every PR needs that approval, given in the browser, so an agent never merges alone. Four things stand in for a second reviewer:
+A repo with one owner has no second human reviewer. In the owner's personal repos, agents act as a GitHub App, so the owner's approval comes from a second identity. Where the ruleset requires that approval, an agent never merges alone. Under a standing permission, an agent merges without the owner reading the PR. These stand in for a second reviewer:
 
-- the owner's required approval of every agent PR;
+- a reviewer agent that did not write the code;
+- the owner's approval, where no standing permission covers the merge;
 - the CI gate as the independent check;
 - review in the PR view, not in the agent's session;
 - gate changes in their own PRs.
