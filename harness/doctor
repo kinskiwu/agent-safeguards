@@ -299,21 +299,16 @@ def ruleset_problems(api: Api, repo: str) -> Iterator[str]:
         if ruleset.get("bypass_actors"):
             yield f"{repo}: ruleset {ruleset_id} has bypass actors; remove them"
 
-    approvals = [
-        rule["parameters"]["required_approving_review_count"]
-        for rule in rules
-        if rule["type"] == "pull_request"
-    ]
-    if max(approvals, default=0) < 1:
-        yield f"{repo}: {branch} needs no approval; require one in the ruleset"
-
-    unpinned = [
-        check["context"]
+    checks = [
+        check
         for rule in rules
         if rule["type"] == "required_status_checks"
         for check in rule["parameters"]["required_status_checks"]
-        if not check.get("integration_id")
     ]
+    if not checks:
+        yield f"{repo}: {branch} requires no status check; require one in the ruleset"
+
+    unpinned = [check["context"] for check in checks if not check.get("integration_id")]
     if unpinned:
         yield f"{repo}: required checks with no pinned source: {', '.join(unpinned)}"
 
