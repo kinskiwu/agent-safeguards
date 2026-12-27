@@ -30,11 +30,11 @@ mise exec -- just check
 
 ## Workflow
 
-Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft and pass CI. Then follow the `conventions` PR flow, where the [reviewer workflow](docs/decisions/0010-reviewer-workflow.md) reviews beside the author agent.
+Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft and pass CI. Then follow the `conventions` PR flow, where the [reviewer workflow](docs/decisions/0010-reviewer-workflow.md) reviews beside the reviewer agent.
 
 Three identities take part. The author App writes, the reviewer App reviews and only the owner approves. The `main` ruleset needs one approval and the `check` and `private-data-scan` jobs. It allows only rebase merges and has no bypass actors.
 
-An agent merges only after the owner approves the pull request. `AGENTS.md` lets an agent merge a simple release pull request without asking first. The ruleset still needs the owner's approval on it.
+An agent merges only after the owner approves the pull request, or under a standing permission the owner wrote. `AGENTS.md` grants one for a simple release pull request. The ruleset still needs the owner's approval on it.
 
 Put a check, guard, eval, `ci/` or `lib/` change in a pull request of its own, with only the Markdown docs that describe it. `gate-change` enforces this, because the kit config protects `guards/`, `checks/`, `ci/`, `evals/` and `lib/`.
 

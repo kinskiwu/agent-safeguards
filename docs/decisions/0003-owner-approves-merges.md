@@ -1,4 +1,4 @@
-# 0003: Agents act as a GitHub App and merge after the owner approves
+# 0003: Agents act as a GitHub App and merge only as the owner allows
 
 Status: Accepted.
 
@@ -19,28 +19,30 @@ Agents used the owner's `gh` login, an OAuth token with admin rights. With it, a
 
 ## Decision
 
-**In the owner's personal repos, agents act as a GitHub App. Every PR needs one approval from the owner. An agent merges only after the owner says so, with `gh pr merge --rebase`.**
+**In the owner's personal repos, agents act as a GitHub App. An agent merges only with the owner's approval of the PR, or under a standing permission the owner wrote.**
 
 - `harness/app-token` mints the App's installation token. `setup` wires git and `gh` to it for the owner's repos only.
 - Inside that scope nothing falls back to another login. A failed mint stops git and `gh`.
-- `harness/doctor --repo` fails when the branch needs no approval, a ruleset has bypass actors or a check has no pinned source.
-- `conventions`, PR flow step 9, waits for the owner's approval in chat or at the `gh pr merge` permission prompt.
+- `harness/doctor --repo` fails when the branch requires no status check, a ruleset has bypass actors or a check has no pinned source.
+- `conventions`, PR flow step 7, waits for the owner's approval in chat or at the `gh pr merge` permission prompt, unless a standing permission covers the merge.
+- The merge is `gh pr merge --rebase --match-head-commit <sha>`.
+- A ruleset that requires one approval makes GitHub hold each merge for the owner. A standing permission needs a ruleset that requires none. This repo's ruleset requires one.
 - `no-main-push` blocks `gh pr merge --admin` and `--auto`.
 
 This repo has a second App for reviews, which never approves. [0010](0010-reviewer-workflow.md) records it, with its key in a GitHub environment secret.
 
-The owner creates the App, installs it and sets the one-approval ruleset. These are settings steps, not code. [Machine safeguards](../machine-safeguards.md#agent-identity) shows the App config and what `doctor --repo` checks. [Change classes](../change-classes.md) and the [threat model](../threat-model.md) describe the approval.
+The owner creates the App, installs it and sets the ruleset. These are settings steps, not code. [Machine safeguards](../machine-safeguards.md#agent-identity) shows the App config and what `doctor --repo` checks. [Change classes](../change-classes.md) and the [threat model](../threat-model.md) describe the approval and the permission.
 
 ## Consequences
 
-- **Gained.** A merge the owner has not approved fails on the server, not only in the agent's instructions.
+- **Gained.** Where the ruleset requires an approval, an unapproved merge fails on the server.
 - **Gained.** Agent PRs are countable by author.
 - **Kept.** Repos of other owners keep their normal login.
-- **Cost.** The owner approves every PR by hand.
+- **Cost.** The owner approves by hand every PR that no standing permission covers.
+- **Cost.** Under a standing permission, GitHub enforces the checks but no review. Only the agent's instructions hold its conditions.
 - **Cost.** The App's private key sits on disk. The deny rules and `no-secret-read` block reads of `*.pem` files.
-- **Exception.** This repo's `AGENTS.md` lets an agent merge a simple release PR without asking first. The ruleset still needs the owner's approval.
+- **This repo.** `AGENTS.md` lets an agent merge a simple release PR without asking first. The ruleset still needs the owner's approval.
 
 ## What would change the decision
 
 - A second person joins and reviews agent PRs.
-- The owner records an auto-merge decision for a change class, as [promotion](../promotion.md) step 4 requires.

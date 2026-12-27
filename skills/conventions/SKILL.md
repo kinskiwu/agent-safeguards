@@ -42,21 +42,26 @@ Act on a sound request without arguing it.
 
 ## PR flow
 
-1. Write the body to a file and check it: `python3 <kit>/checks/pr-evidence/check --body-file <file>`. `<kit>` is two folders above this skill's resolved folder, or `.` in the kit itself. Fix the body until the check passes, and check it again before every `gh pr edit --body-file`.
-2. Open the PR as a draft: `gh pr create --draft --body-file <file>`, no labels.
-3. Wait for CI. If it fails, fix and push until it passes.
-4. Run `python3 <kit>/checks/review-depth/check` and self-review in at least the rounds it prints; raise the depth for a risky change, never lower it. It gives two rounds for any path under `guards/`, `checks/`, `ci/`, `hooks/`, `harness/`, `lib/` or `.github/workflows/`; none for `docs/**/*.md` and the root `README.md` and `CHANGELOG.md`; and one for anything else, gate-only config included. Give a security control two rounds wherever it lives. With none, go to step 7. A round is a review in a fresh context given the PR and its issue, never the author's reasoning: `/code-review <PR URL>` in Claude Code, or a new Codex session.
-5. Decide each finding: fix it in this PR if it falls within the PR's change, open an issue if it is valid but outside, or reject it. After any fix, pass CI again.
-6. In a two-round PR, if anything was fixed, review only the fix commits, once. Fix or list what that second round raises; there is no third round.
-7. Post one PR comment covering every round: each finding with its outcome (fixed with its commit, issue opened, or rejected with the reason), "No findings", or "No agent review: <the check's line>". Keep it minimal: one bold count line across all rounds, such as **Review: 3 findings, 2 fixed.**, or the "No findings" or "No agent review" line alone; then one line per finding: the defect in a few words and its outcome, `Fixed`, the issue number, or `Rejected` with a reason of a few words. No explanation of the logic; the diff and commits hold it.
-8. Mark the PR ready (`gh pr ready`) and ask the owner to merge it.
-9. Merge only after the owner approves this PR, in chat or at the `gh pr merge` permission prompt: `gh pr merge <PR> --rebase`, never `--admin` or `--auto`. If your harness does not prompt for `gh pr merge`, wait for approval in chat. One approval covers one PR; a push after it needs a new one.
+- **Tech lead:** the session the owner gave the work to. It opens the issues, starts one developer per feature and a fresh reviewer per PR, settles disputes, tests the acceptance criteria and merges. It writes no code. Features run at once only when they share no file; merges go one at a time.
+- **Developer:** builds behaviour changes test-first with the `tdd` skill, runs the tests, opens the draft, passes CI and fixes or answers every finding. It never reviews or merges its own code.
+- **Reviewer:** a fresh agent given only the PR and its issue, via `/code-review <PR URL>` or a new Codex session. It starts after CI passes, confirms that new tests fail without the change and edits no code.
 
-In a repo with `.github/workflows/reviewer.yml`, the reviewer workflow reviews beside you:
+A session that wrote the code itself starts a fresh reviewer, then asks the owner to merge. PR comments start with the role, such as `**Reviewer:**`, as roles may share one account.
 
-- At step 4, when it gives one round or more, mark the PR ready. Run one round yourself on that commit and wait for the reviewer's review of it. Decide both at step 5, and settle each `Unproven` item by running code where needed.
-- A push after the reviewer's first review starts its second and last review, of the fix commits. It replaces step 6, in a one-round PR too: wait for it, then fix or list what it raises. A later push gets no review.
-- Where the first or second review does not arrive, because its run failed, was skipped, did not start or found the diff too large, do its work yourself: every round step 4 gives for the first, one review of the fix commits for the second. Name the reason in the step 7 comment.
+1. Write the body to a file and check it: `python3 <kit>/checks/pr-evidence/check --body-file <file>`. `<kit>` is two folders above this skill's resolved folder, or `.` in the kit. Check it again before every `gh pr edit --body-file`.
+2. Open the PR: `gh pr create --draft --body-file <file>`, no labels. Fix and push until CI passes.
+3. `python3 <kit>/checks/review-depth/check` prints the minimum review rounds. Raise it for a risky change, never lower it, and give a security control two. With none, go to step 5.
+4. Start the reviewer. The developer fixes each finding within the PR's change, opens an issue for a valid one outside it, or rejects it with a reason. Pass CI again after a fix. With two rounds, a second reviewer reads only the fix commits. Fix or list what it raises; there is no third round.
+5. The tech lead posts one comment for all rounds: a bold count line, such as **Review: 3 findings, 2 fixed.**, then one line per finding: the defect in a few words and `Fixed` with its commit, the issue number, or `Rejected` with a reason. Or it is "No findings" or "No agent review: <the check's line>" alone. No explanation of logic.
+6. The tech lead tests the acceptance criteria, then marks the PR ready (`gh pr ready`).
+7. Merge only after the owner approves this PR, or under a standing permission the owner wrote in the agent instructions. Without one, ask and wait for approval in chat or at the `gh pr merge` prompt. One approval covers one PR; a push after it needs a new one.
+8. `gh pr merge <PR> --rebase --match-head-commit <sha>` with the tested head, never `--admin` or `--auto`. Then run the repo's checks on the default branch.
+
+In a repo with `.github/workflows/reviewer.yml`, its workflow reviews too:
+
+- At step 4, mark the PR ready and start your reviewer on that commit. Decide both reviews together, and settle each `Unproven` item by running code.
+- A push after the workflow's first review starts its second and last, of the fix commits. It replaces the second round, even in a one-round PR; wait for it.
+- Where a workflow review does not arrive (failed, skipped, not started or diff too large), start reviewers for the rounds it missed. Name the reason in the step 5 comment.
 
 ## Python
 

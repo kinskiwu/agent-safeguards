@@ -4,7 +4,7 @@ Status: Accepted.
 
 ## Context
 
-The PR flow in `conventions` asks the author agent for fresh-context review rounds before a PR is ready. The agent used to choose the number of rounds from a list of change kinds. Gate-only config needed no review at all.
+The PR flow in `conventions` asks for fresh-context review rounds before a PR is ready. The agent used to choose the number of rounds from a list of change kinds. Gate-only config needed no review at all.
 
 That left the depth to the agent's judgment. A docs PR with one code file in a subfolder could pass as docs and get no review. The rounds also had no shared list of what to look for.
 
@@ -26,13 +26,13 @@ That left the depth to the agent's judgment. A docs PR with one code file in a s
 | Any other path, gate-only config included | 1 |
 | `docs/**/*.md`, `README.md`, `CHANGELOG.md` | 0 |
 
-`conventions`, PR flow step 4, runs the check. The author agent reviews in at least that many rounds. A security control gets two rounds wherever it lives.
+`conventions`, PR flow step 3, runs the check. A fresh reviewer agent does each round, in at least that many rounds. A security control gets two rounds wherever it lives.
 
 In a repo with the [reviewer workflow](0010-reviewer-workflow.md), the work splits:
 
-- With one round or more, the author agent runs one local round beside the reviewer's first review.
-- A push after that review starts the reviewer's second review. It replaces the local second round.
-- When a reviewer review does not arrive, the author agent does its work.
+- With one round or more, a reviewer agent reviews beside the workflow's first review.
+- A push after that review starts the workflow's second review. It replaces the second agent round.
+- When a workflow review does not arrive, reviewer agents do its rounds.
 
 Each round covers the same perspectives. The `## Code Review Rules` block in `AGENTS.md` and `templates/repo/AGENTS.kit.md` names them. They follow [Google's code review guide](https://google.github.io/eng-practices/review/reviewer/looking-for.html), plus security and reuse. A perspective with no evidence goes under `Unproven`, never as an issue.
 
