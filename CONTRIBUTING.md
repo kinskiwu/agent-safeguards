@@ -24,15 +24,14 @@ mise exec -- just check
 - `evals/` holds each skill's eval suite and result, and the runner that produces them.
 - `lib/agentic/` contains shared standard-library code and defaults.
 - `action.yml` and `ci/gate` run the CI gate.
-- `.github/workflows/reviewer.yml`, `ci/reviewer` and `ci/reviewer-prompt.md` review this repo's pull requests.
 - `templates/repo/` contains the files adopted repositories copy.
 - `docs/` defines work types, change classes and promotion, and holds a `gh` cheatsheet. [`docs/start-here.md`](docs/start-here.md) gives the reading order, a glossary and a component map.
 
 ## Workflow
 
-Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft and pass CI. Then follow the `conventions` PR flow, where the [reviewer workflow](docs/decisions/0010-reviewer-workflow.md) reviews beside the reviewer agent.
+Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft and pass CI. Then follow the `conventions` PR flow.
 
-Three identities take part. The author App writes, the reviewer App reviews and only the owner approves. The `main` ruleset needs one approval and the `check` and `private-data-scan` jobs. It allows only rebase merges and has no bypass actors.
+Two identities take part. The author App writes and only the owner approves. The `main` ruleset needs one approval and the `check` and `private-data-scan` jobs. It allows only rebase merges and has no bypass actors.
 
 An agent merges only after the owner approves the pull request, or under a standing permission the owner wrote. `AGENTS.md` grants one for a simple release pull request. The ruleset still needs the owner's approval on it.
 

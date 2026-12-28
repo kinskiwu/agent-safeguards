@@ -29,8 +29,6 @@ Agents used the owner's `gh` login, an OAuth token with admin rights. With it, a
 - A ruleset that requires one approval makes GitHub hold each merge for the owner. Merging without that approval needs a ruleset that requires none. A count of `0` removes GitHub's hold on every PR, covered by a permission or not. This repo's ruleset requires one, so its release permission still needs the approval.
 - `no-main-push` blocks `gh pr merge --admin` and `--auto`.
 
-This repo has a second App for reviews, which never approves. [0010](0010-reviewer-workflow.md) records it, with its key in a GitHub environment secret.
-
 The owner creates the App, installs it and sets the ruleset. These are settings steps, not code. [Machine safeguards](../machine-safeguards.md#agent-identity) shows the App config and what `doctor --repo` checks. [Change classes](../change-classes.md) and the [threat model](../threat-model.md) describe the approval and the permission.
 
 ## Consequences
