@@ -478,6 +478,7 @@ ENVIRONMENT_READS = (
 PYTHON_SET_CALLS = (
     "python3 - <<'EOF'\nprint(len(set(b)-set(g)))\nEOF",
     "cd src && PYTHONPATH=. python3.14 - x <<'EOF' 2>&1 | tail -5\nx=1; set(a)\nEOF",
+    "cat > a.txt <<'A'\n(1)\nA\npython3 <<\"EOF\"\nset(a)\nEOF",
 )
 HEREDOC_DUMPS = (
     "bash <<EOF\nset\nEOF",
@@ -490,6 +491,10 @@ HEREDOC_DUMPS = (
     "cat <<'EOF' | sh\nset\nEOF",
     "python3 - <<'EOF'\nset(a); os.system('set')\nEOF",
     "python3 - <<'EOF'\nset(a); os.system('env')\nEOF",
+    # A program the guard does not know may be a shell.
+    "runner <<'EOF'\nset\nEOF",
+    "runner <<'EOF'\nenv\nEOF",
+    "$RUNNER python3 <<'EOF'\nset(N)\nEOF",
     # The shell expands an unquoted body before Python reads it.
     "python3 - <<EOF\nset(a); $(set)\nEOF",
     # zsh runs `set` for the glob `set(N)` when a file has that name.
@@ -501,6 +506,24 @@ HEREDOC_DUMPS = (
     "zsh <<'EOF' | python3 -\nset(N)\nEOF",
     "python3 - <<'EOF' > \"$(zsh)\"\nset(N)\nEOF",
     "python3 - <<'EOF' > >(zsh)\nset(N)\nEOF",
+    "{ python3 -V } always { zsh } <<'EOF'\nset(N)\nEOF",
+    "python3 - <<'EOF' > \"${ zsh; }\"\nset(N)\nEOF",
+    "python3() { zsh; }; python3 <<'EOF'\nset(N)\nEOF",
+    # Python runs other code here, which may pass the body on.
+    "python3 -c 'import run' <<'EOF'\nset(N)\nEOF",
+    "python3 run.py <<'EOF'\nset(N)\nEOF",
+    "python3 <<'EOF' run.py\nset(N)\nEOF",
+    # The shell ends each body before `set(N)`, or opens none.
+    "python3 - <<-'\tEOF'\n1\nEOF\nset(N)\n",
+    "python3 - <<$'EOF'\n1\nEOF\nset(N)\nEOF",
+    'python3 - <<"E\\OF"\n1\nE\\OF\nset(N)\nEOF',
+    "python3 - <<'E'\\\nF\n1\nEF\nset(N)\nE",
+    "python3 -V ${x:-<<'EOF'}\nset(N)\nEOF",
+    ': $[\npython3 <<"2"\n]\nset(N)\n2',
+    '((\npython3 <<"2"\n))\nset(N)\n2',
+    "cat <<\"A\\B\"\nAB\npython3 - <<'EOF'\nA\\B\nset(N)\nEOF",
+    "cat <<A\nx\\\nA\npython3 - <<'EOF'\nA\nset(N)\nEOF",
+    "cat <<\\\n'A'\npython3 - <<'EOF'\nA\nset(N)\nEOF",
 )
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (

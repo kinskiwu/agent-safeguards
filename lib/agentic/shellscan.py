@@ -5,6 +5,7 @@ import shlex
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import takewhile
 from pathlib import PurePath
 from typing import NamedTuple
 
@@ -97,6 +98,9 @@ HEREDOC_LINE_END = re.compile(r"[ \t]*\n")
 SUBSTITUTION_END = re.compile(r"[ \t\n]*\)")
 # `gh pr` and `gh issue` read stdin only as body text (`--body-file -`).
 GH_TEXT_READERS = frozenset({"pr", "issue"})
+# A heredoc whose end the reader and every shell agree on.
+PLAIN_HEREDOC = re.compile(r"""<<-?[ \t]*(?:'\w+'|"\w+")(?=[\s;&|<>])""", re.ASCII)
+NESTING_MARKS = frozenset("(){}[]`")
 PYTHON = re.compile(r"python[0-9.]*")
 # Python's call of its set type, and a name that no shell builtin has.
 PYTHON_SET_CALL = re.compile(r"\bset(?=\()")
@@ -523,7 +527,7 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     A body that only `cat` or `tee` writes out, or a quoted one that
     `gh pr` or `gh issue` reads, is text and is left out. A
     `$(cat <<'EOF' ...)` becomes the quoted words it expands to. A body
-    that Python reads has its `set(` calls renamed, so they do not read
+    that `python` runs has its `set(` calls renamed, so they do not read
     as the shell's `set`.
     """
     script: list[str] = []
@@ -531,6 +535,7 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     line_start = 0
     bodies: list[str] = []
     pending: list[Heredoc] = []
+    heredocs = 0
     quote = ""
     trusted = True
     words = WordStarts()
@@ -606,9 +611,11 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
             so_far = "".join(script) if pending else ""
             line = so_far[line_start:]
             opened = bool(pending) and opens_compound(so_far)
+            heredocs += len(pending)
+            exact = bool(pending) and agrees_with_shell(so_far, heredocs)
             for heredoc in pending:
                 body, index, closed = read_body(command, index, heredoc)
-                if feeds_python(line, heredoc):
+                if closed and exact and runs_as_python(line, heredoc):
                     body = PYTHON_SET_CALL.sub(PYTHON_SET_NAME, body)
                 if not (closed and writes_text(line, heredoc, body, opened=opened)):
                     bodies.append(body)
@@ -690,24 +697,29 @@ def feeds_shell(line: str, heredoc: Heredoc) -> bool:
     return any(command_name(token) in STDIN_SHELLS for token in segment)
 
 
-def feeds_python(line: str, heredoc: Heredoc) -> bool:
-    """Whether Python reads the body and no shell can.
+def agrees_with_shell(script: str, heredocs: int) -> bool:
+    """Whether the shell surely sees the `heredocs` read in `script`.
 
-    The shell expands an unquoted body first, a pipe before the heredoc
-    gives it to another command, and a substitution may read it too.
+    Nesting or an odd delimiter can end a body before the reader does,
+    and a group or substitution can hand it to another command.
     """
+    plain = len(PLAIN_HEREDOC.findall(script))
+    return not NESTING_MARKS & set(script) and plain == script.count("<<") == heredocs
+
+
+def runs_as_python(line: str, heredoc: Heredoc) -> bool:
+    """Whether the heredoc is the program that `python` runs."""
     segment = reader_segment(line_tokens(line, heredoc))
-    if not heredoc.quoted or HEREDOC_MARK not in segment:
+    words = list(takewhile(lambda token: not is_operator(token), segment))
+    run_at = command_index(tuple(words))
+    if HEREDOC_MARK not in words or run_at is None:
+        return False
+    if not PYTHON.fullmatch(command_name(words[run_at])):
         return False
 
-    mark = segment.index(HEREDOC_MARK)
-    if any(map(routes, segment[:mark])):
-        return False
-    if any(PAREN in token or BACKTICK in token for token in segment[mark:]):
-        return False
-
-    run_at = command_index(tuple(segment))
-    return run_at is not None and PYTHON.fullmatch(command_name(segment[run_at])) is not None
+    args = [word for word in words[run_at + 1 :] if word != HEREDOC_MARK]
+    program = next((arg for arg in args if arg == "-" or not arg.startswith("-")), "-")
+    return program == "-"
 
 
 def line_tokens(line: str, heredoc: Heredoc) -> list[str]:
