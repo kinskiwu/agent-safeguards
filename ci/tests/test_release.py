@@ -26,7 +26,7 @@ def test_release_pins_match_the_changelog(path: str) -> None:
 GATE_CHANGE = load_script(KIT_ROOT / "checks/gate-change/check")
 RELEASE_SENTENCE = next(
     line
-    for line in (KIT_ROOT / "CONTRIBUTING.md").read_text().splitlines()
+    for line in (KIT_ROOT / "docs/developing.md").read_text().splitlines()
     if " are protected paths" in line
 )
 RELEASE_FILES = [
@@ -45,7 +45,7 @@ PROTECTED = [
 ]
 
 
-def test_contributing_names_the_release_files() -> None:
+def test_developing_doc_names_the_release_files() -> None:
     named = re.findall(r"`([^`]+)`", RELEASE_SENTENCE.split(" are protected paths")[0])
     assert set(named) == set(RELEASE_FILES)
 

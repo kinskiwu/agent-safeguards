@@ -1,6 +1,6 @@
-# Contributing
+# Developing the kit
 
-[AGENTS.md](AGENTS.md) and the [`conventions`](skills/conventions/SKILL.md) skill are the source of truth for changes to this repository.
+[AGENTS.md](../AGENTS.md) and the [`conventions`](../skills/conventions/SKILL.md) skill are the source of truth for changes to this repository.
 
 The kit is public so that other repositories can pin it. Only its owner changes it, so it accepts no outside issues or pull requests.
 
@@ -25,7 +25,7 @@ mise exec -- just check
 - `lib/agentic/` contains shared standard-library code and defaults.
 - `action.yml` and `ci/gate` run the CI gate.
 - `templates/repo/` contains the files adopted repositories copy.
-- `docs/` defines work types, change classes and promotion, and holds a `gh` cheatsheet. [`docs/start-here.md`](docs/start-here.md) gives the reading order, a glossary and a component map.
+- `docs/` defines work types, change classes and promotion, and holds a `gh` cheatsheet. [`docs/start-here.md`](start-here.md) gives the reading order, a glossary and a component map.
 
 ## Workflow
 

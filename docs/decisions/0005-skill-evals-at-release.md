@@ -18,7 +18,7 @@ Status: Accepted.
 
 - `checks/skills-lint/check` only warns on a missing or stale result. With `--release` it fails.
 - `evals/run.py` reuses the last result's without-skill arms while `baseline_key` matches. The key covers the suite hash, the runner files, the promptfoo and SDK versions, the models and the effort.
-- [CONTRIBUTING.md](../../CONTRIBUTING.md#skill-evals) runs `skills-lint --release` and the evals before each release PR.
+- [Developing the kit](../developing.md#skill-evals) runs `skills-lint --release` and the evals before each release PR.
 - `SKILL_BUDGET_USD` in `evals/run.py` caps a run at $50 for `conventions` and $5 for every other skill.
 
 ## Consequences

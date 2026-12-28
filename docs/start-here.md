@@ -1,6 +1,6 @@
 # Start here
 
-This page gives the reading order, the kit's terms and a map of its parts. Adopters start with the README, and the kit's owner starts with [CONTRIBUTING.md](../CONTRIBUTING.md).
+This page gives the reading order, the kit's terms and a map of its parts. Adopters start with the README, and the kit's owner starts with [Developing the kit](developing.md).
 
 ## Reading order
 
@@ -19,7 +19,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 
 ### Maintaining the kit
 
-1. [CONTRIBUTING.md](../CONTRIBUTING.md): setup, the code map, the PR workflow and how a release works.
+1. [Developing the kit](developing.md): setup, the code map, the PR workflow and how a release works.
 2. [AGENTS.md](../AGENTS.md): the rules every agent working on this repo follows.
 3. [`conventions`](../skills/conventions/SKILL.md): the house rules for issues, PRs, commits, code and tests.
 4. [Work types](work-types.md): how the `fast` and `full` lists run, and which files are gate files.
@@ -40,7 +40,7 @@ This page gives the reading order, the kit's terms and a map of its parts. Adopt
 | eval | A prompt with its expected output in `evals/<skill>/evals.json`, run with and without the skill on Claude Code and Codex by `evals/run.py`, which commits `evals/<skill>/result.json`. `skills-lint` fails a kit-authored skill with no evals, or a result not better than baseline. A missing or stale result fails only with `--release`. | [`evals/run.py`](../evals/run.py) |
 | `fast`, `full` | The two check lists in a repo's config. The pre-commit hook runs `fast` before each commit and the CI gate runs `full`; `full` does not include `fast`. | [work types](work-types.md#how-the-lists-run) |
 | gate file | A path that `gate-change` protects: a PR that changes one together with any file other than Markdown docs fails. Gate files wire the gate, hold a kit pin, or change how the checks run. | [work types](work-types.md#gate-files) |
-| gate-only PR | A PR that changes only gate files and Markdown docs, the one way to change gate files. A kit pin bump and a kit release are both gate-only PRs. | [work types](work-types.md#gate-files), [CONTRIBUTING](../CONTRIBUTING.md#release) |
+| gate-only PR | A PR that changes only gate files and Markdown docs, the one way to change gate files. A kit pin bump and a kit release are both gate-only PRs. | [work types](work-types.md#gate-files), [developing the kit](developing.md#release) |
 | guard | A hook the harness runs before a tool call. It reads the hook JSON on stdin, exits 0 to allow or 2 to block, and blocks on its own errors. | [`guards/run`](../guards/run) |
 | harness | The agent CLI the kit supports: Claude Code or Codex. `harness/` holds each one's installer and the shared `update`, `doctor`, `session-start`, `app-token` and `mine-sessions`. | [`harness/`](../harness/) |
 | kit | This repository, `agent-safeguards`, released as `v*` tags: the checks, guards, skills, harness tools and templates other repos pin. | [README](../README.md) |
@@ -104,5 +104,5 @@ flowchart TB
     guardrun --> guards
 ```
 
-TL;DR: read the README, repository adoption and work types to adopt the kit, or CONTRIBUTING and
+TL;DR: read the README, repository adoption and work types to adopt the kit, or developing the kit and
 AGENTS.md to maintain it. The glossary above defines each kit term.

@@ -106,7 +106,7 @@ Only the owner runs `guards/learn-case`, on a command from a real session; `harn
 Two things are not built, because the cases already carry what they would add:
 
 - A log of block events cannot see a miss, and cannot tell a false block from a correct one. It would also add a write path to a guard that must fail closed.
-- Release notes come from the fix pull requests, as [CONTRIBUTING](../CONTRIBUTING.md#release) describes. `CHANGELOG.md` is a gate file, so a case never edits it.
+- Release notes come from the fix pull requests, as [developing the kit](developing.md#release) describes. `CHANGELOG.md` is a gate file, so a case never edits it.
 
 ### Find false blocks in past sessions
 
