@@ -26,7 +26,7 @@ Agents used the owner's `gh` login, an OAuth token with admin rights. With it, a
 - `harness/doctor --repo` fails when the branch needs no pull request or status check, a ruleset has bypass actors or a check has no pinned source.
 - `conventions`, PR flow step 7, waits for the owner's approval in chat or at the `gh pr merge` permission prompt, unless a standing permission covers the merge. It counts from `AGENTS.md` or `CLAUDE.md` on the default branch, or the owner's global agent instructions.
 - The merge is `gh pr merge --rebase --match-head-commit <sha>`.
-- A ruleset that requires one approval makes GitHub hold each merge for the owner. Merging without that approval needs a ruleset that requires none. A count of `0` removes GitHub's hold on every PR, covered by a permission or not. This repo's ruleset requires one, so its release permission still needs the approval.
+- A ruleset that requires one approval makes GitHub hold each merge for the owner. Merging without that approval needs a ruleset that requires none. A count of `0` removes GitHub's hold on every PR, covered by a permission or not. This repo's ruleset requires none, so GitHub holds no merge for the owner.
 - `no-main-push` blocks `gh pr merge --admin` and `--auto`.
 
 The owner creates the App, installs it and sets the ruleset. These are settings steps, not code. [Machine safeguards](../machine-safeguards.md#agent-identity) shows the App config and what `doctor --repo` checks. [Change classes](../change-classes.md) and the [threat model](../threat-model.md) describe the approval and the permission.
@@ -39,7 +39,7 @@ The owner creates the App, installs it and sets the ruleset. These are settings 
 - **Cost.** The owner approves by hand every PR that no standing permission covers.
 - **Cost.** Under a standing permission, GitHub enforces the checks but no review. Only the agent's instructions hold its conditions.
 - **Cost.** The App's private key sits on disk. The deny rules and `no-secret-read` block reads of `*.pem` files.
-- **This repo.** `AGENTS.md` lets an agent merge a simple release PR without asking first. The ruleset still needs the owner's approval.
+- **This repo.** `AGENTS.md` lets an agent merge a simple release PR without asking first. The ruleset requires no approval, so only the agent's instructions hold a merge.
 
 ## What would change the decision
 

@@ -31,9 +31,9 @@ mise exec -- just check
 
 Open an issue before editing and make one core change per feature branch and pull request, as `conventions` defines it: one outcome that works and can be tested. Open the pull request as a draft and pass CI. Then follow the `conventions` PR flow.
 
-Two identities take part. The author App writes and only the owner approves. The `main` ruleset needs one approval and the `check` and `private-data-scan` jobs. It allows only rebase merges and has no bypass actors.
+Two identities take part. The author App writes and only the owner approves. The `main` ruleset needs a pull request and the `check` and `private-data-scan` jobs, and requires no approval. It allows only rebase merges and has no bypass actors.
 
-An agent merges only after the owner approves the pull request, or under a standing permission the owner wrote. `AGENTS.md` grants one for a simple release pull request. The ruleset still needs the owner's approval on it.
+An agent merges only after the owner approves the pull request, or under a standing permission the owner wrote. `AGENTS.md` grants one for a simple release pull request. The ruleset requires no approval, so only the agent's instructions hold a merge.
 
 Put a check, guard, eval, `ci/` or `lib/` change in a pull request of its own, with only the Markdown docs that describe it. `gate-change` enforces this, because the kit config protects `guards/`, `checks/`, `ci/`, `evals/` and `lib/`.
 
