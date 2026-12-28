@@ -1,46 +1,47 @@
 # How it works
 
-The [README](../README.md#how-it-works) shows the path of one change. This page shows the files behind it, how a new kit version reaches a machine and a repository, and where each part lives. The [glossary](glossary.md) defines the terms.
+The [README](../README.md#how-it-works) shows where a change can be stopped. This page covers what the CI gate trusts and how the guards are called. It ends with how a release rolls out and where each part lives. The [glossary](glossary.md) defines the terms.
 
-## How a repository runs the checks
+## What the CI gate trusts
 
-Two of a repository's files pin the kit's hooks and CI action, and one names the checks. The kit holds everything else.
+A pull request is untrusted input. The gate takes the list of checks from the base branch and the kit checks from the pinned release.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'primaryColor':'#f6f8fa','primaryTextColor':'#1f2328','primaryBorderColor':'#57606a','lineColor':'#768390','clusterBkg':'#ffffff','clusterBorder':'#8c959f','titleColor':'#1f2328','edgeLabelBackground':'#ffffff'},'flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
 flowchart TB
-    accTitle: How a repository's files reach the kit's check runner
+    accTitle: What the CI gate takes from each source, and when it fails
 
-    subgraph repo["The repository"]
-        precommit[".pre-commit-config.yaml<br/>pins the hooks"]
-        config[".agent-safeguards.toml<br/>names the checks to run"]
-        workflow[".github/workflows/agentic.yml<br/>pins the CI action"]
+    base["Base branch<br/>list of checks and commands"]
+    head["Pull request<br/>code and tool config"]
+
+    subgraph gate["CI gate"]
+        direction LR
+        kit["1. Kit checks<br/>from the pinned release,<br/>read the pull request"]
+        repo["2. The repository's commands<br/>such as lint and tests,<br/>run the pull request's code"]
+        kit -->|"pass"| repo
     end
 
-    subgraph kit["The kit"]
-        hooks[".pre-commit-hooks.yaml"]
-        gate["action.yml and ci/gate"]
-        runner["checks/run"]
-        checks["Kit checks<br/>checks/#lt;name#gt;/check"]
-    end
+    passed["Check passes"]
+    failed["Check fails"]
 
-    commands["The repository's own commands<br/>such as lint and tests"]
-
-    precommit -->|"each commit"| hooks
-    workflow -->|"each pull request"| gate
-    hooks -->|"fast list"| runner
-    config -->|"both lists"| runner
-    gate -->|"full list"| runner
-    runner --> checks
-    runner --> commands
+    base -->|"trusted: what runs"| gate
+    head -->|"untrusted: what is judged"| gate
+    gate -->|"both pass"| passed
+    gate -->|"either fails or cannot run"| failed
 ```
 
-- **On a commit,** the runner reads the config in the working copy.
-- **On a pull request,** `ci/gate` reads the config from the base branch. A pull request that edits its own checks is still judged by the old list. Until the base branch has a config, the gate warns and uses the pull request's own.
-- **A pull request that edits the workflow** could skip the gate. The agents' GitHub App has no Workflows permission, so GitHub refuses that push from an agent. [Agent identity](machine-safeguards.md#agent-identity) shows the setup.
+- **The old list judges a new list.** A pull request that edits its own checks is judged by the base branch's copy. The edit takes effect for later pull requests.
+- **An edited list travels alone.** `gate-change` fails a pull request that mixes gate files with code. The edit is then easy to see in review.
 - **Kit checks run first** and cannot be replaced by a command of the same name. `full` always adds `instructions-lint`, `gate-change` and `pr-evidence`.
 
-[Work types](work-types.md#how-the-lists-run) has the full rules.
+What this leaves open:
+
+- **What a command does.** A command runs the pull request's code, so a changed test script changes the result. The kit protects common tool config, but not manifests such as `package.json`. A repository adds those to [`protected_paths`](work-types.md#gate-files).
+- **The workflow file.** A pull request that edits it could skip the gate. The agents' [GitHub App](machine-safeguards.md#agent-identity) has no Workflows permission, so GitHub refuses that push from the App.
+- **The first pull request.** Until the base branch has a config, the gate warns and uses the pull request's own.
+- **The merge.** A weaker list can still merge if nobody objects. Only a ruleset that requires an approval holds that merge on the server.
+
+The pre-commit hook runs the same runner, `checks/run`, with the `fast` list and the config in the working copy. [Work types](work-types.md#how-the-lists-run) has the full rules.
 
 ## How a machine runs the guards
 
@@ -55,28 +56,32 @@ The plugin also gives Claude Code the skills. The Codex installer links them int
 
 ## How a new version arrives
 
-A repository and a machine update separately. The third pin is the Renovate preset, which bumps all three. A session warns when the two differ.
+A repository and a machine update separately. A repository holds three pins: the CI action, the pre-commit hooks and the Renovate preset, which bumps all three.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'primaryColor':'#f6f8fa','primaryTextColor':'#1f2328','primaryBorderColor':'#57606a','lineColor':'#768390','clusterBkg':'#ffffff','clusterBorder':'#8c959f','titleColor':'#1f2328','edgeLabelBackground':'#ffffff'},'flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
 flowchart TB
-    accTitle: How a kit release reaches a repository and a machine
+    accTitle: How a kit release reaches a repository and a machine, and what happens when a step fails
 
     release["New release tag"]
 
-    subgraph repo["In each repository"]
+    subgraph repo["In each repository, by pull request"]
         renovate["Renovate opens one pull request<br/>that bumps all three pins"]
-        merged["Merged pull request<br/>pre-commit and CI use the new release"]
-        renovate --> merged
+        merged["Merged<br/>CI and pre-commit use the new release"]
+        kept["Not merged<br/>the old release stays pinned"]
+        renovate -->|"CI passes"| merged
+        renovate -->|"CI fails"| kept
     end
 
-    subgraph machine["On each machine"]
-        update["The owner runs harness/update<br/>with the tag"]
-        doctor["doctor tests the guards<br/>and records the harness versions"]
-        update --> doctor
+    subgraph machine["On each machine, by the owner"]
+        update["harness/update installs the tag"]
+        good["doctor passes<br/>and records the tested versions"]
+        bad["doctor fails<br/>and records nothing"]
+        update -->|"all tests pass"| good
+        update -->|"a test fails"| bad
     end
 
-    start["Session start<br/>warns when the CI pin and the machine differ"]
+    start["Session start<br/>warns if the CI pin and the machine differ"]
 
     release --> repo
     release --> machine
@@ -84,7 +89,7 @@ flowchart TB
     machine --> start
 ```
 
-[Repository adoption](adoption.md#pin-the-kit) lists the three pins. [Machine safeguards](machine-safeguards.md#update-the-machine-safeguards) lists what `harness/update` does.
+Neither side waits for the other, so they can drift. The session-start warning makes the drift visible and names the side to update. [Repository adoption](adoption.md#pin-the-kit) lists the three pins. [Machine safeguards](machine-safeguards.md#update-the-machine-safeguards) lists what `harness/update` does.
 
 ## Where each part lives
 
@@ -96,7 +101,7 @@ flowchart TB
 | `checks/` | The kit checks, and `checks/run`, which runs them with the repository's commands |
 | `action.yml`, `ci/gate` | The CI gate |
 | `.pre-commit-hooks.yaml` | The pre-commit hooks: the fast list and the `CLAUDE.md` sync |
-| `harness/` | Installers, `update`, `doctor` and `session-start` for both harnesses, plus `app-token` and `mine-sessions` |
+| `harness/` | Installers, `update`, `doctor` and `session-start` for both harnesses, the `CLAUDE.md` and hook sync scripts, plus `app-token` and `mine-sessions` |
 | `.claude-plugin/` | The Claude Code plugin and marketplace manifests |
 | `renovate/default.json` | The Renovate preset that bumps all three pins in one pull request |
 | `templates/repo/` | The files a repository copies: pins, deny rules, pull request template, `AGENTS.kit.md` and `docs/plans/` |
