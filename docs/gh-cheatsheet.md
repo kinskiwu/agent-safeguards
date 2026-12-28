@@ -80,7 +80,7 @@ gh pr edit 1 --title "..." --body-file body.md   # retitle or rewrite the body
 gh pr ready 1                                     # draft -> ready for review
 gh pr checks 1 --watch --interval 10              # follow CI until it finishes
 gh pr view 1 --json closingIssuesReferences --jq '[.closingIssuesReferences[].number]'   # which issues it closes
-gh pr merge 1 --rebase --match-head-commit "$SHA" # with the owner's approval or standing permission
+gh pr merge 1 --rebase --match-head-commit <tested-sha> # with the owner's approval or standing permission
 ```
 
 ## Reviewer workflow
