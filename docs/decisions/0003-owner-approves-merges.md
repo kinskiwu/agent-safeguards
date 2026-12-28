@@ -39,7 +39,7 @@ The owner creates the App, installs it and sets the ruleset. These are settings 
 - **Cost.** The owner approves by hand every PR that no standing permission covers.
 - **Cost.** Under a standing permission, GitHub enforces the checks but no review. Only the agent's instructions hold its conditions.
 - **Cost.** The App's private key sits on disk. The deny rules and `no-secret-read` block reads of `*.pem` files.
-- **This repo.** `AGENTS.md` lets an agent merge a simple release PR without asking first. The ruleset requires no approval, so only the agent's instructions hold a merge.
+- **This repo.** `AGENTS.md` lets an agent merge a simple release PR without asking first. The ruleset requires no approval, so GitHub enforces the checks but not the owner's approval.
 
 ## What would change the decision
 
