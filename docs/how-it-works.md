@@ -1,6 +1,37 @@
 # How it works
 
-The [README](../README.md#how-it-works) shows where a change can be stopped. This page covers what the CI gate trusts and how the guards are called. It ends with how a release rolls out and where each part lives. The [glossary](glossary.md) defines the terms.
+The [README](../README.md#how-it-works) shows where a change can be stopped. This page covers the two parts that stop it: the guards on the machine and the gate in CI. It ends with how releases arrive and where each part lives. The [glossary](glossary.md) defines the terms.
+
+## How the guards run
+
+Claude Code and Codex share one set of guards, so each rule is written once.
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#f6f8fa','primaryTextColor':'#1f2328','primaryBorderColor':'#57606a','lineColor':'#768390','clusterBkg':'#ffffff','clusterBorder':'#8c959f','titleColor':'#1f2328','edgeLabelBackground':'#ffffff'},'flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
+flowchart TB
+    accTitle: How one set of guards serves two harnesses, and what blocks a call
+
+    claude["Claude Code<br/>hooks from the plugin"]
+    codex["Codex<br/>hooks from the installer"]
+    wrapper["Wrapper<br/>finds Python, starts the guard"]
+    guard["Guard<br/>parses the call and judges it"]
+    allowed["The call runs"]
+    blocked["The call is blocked<br/>and the agent is told why"]
+
+    claude -->|"tool call"| wrapper
+    codex -->|"tool call"| wrapper
+    wrapper --> guard
+    wrapper -->|"guard cannot run or crashes"| blocked
+    guard -->|"allowed"| allowed
+    guard -->|"risky or unreadable"| blocked
+```
+
+- **A guard that cannot run blocks.** Exit code 2 blocks a call, and a harness may let other failures through. The wrapper turns a missing Python, a missing guard or a crash into exit code 2.
+- **Unreadable means blocked.** A guard parses a shell command before it judges it. When it cannot, it blocks and asks for a simpler form.
+- **A guard never sees run time.** It judges a call before the call runs. The [threat model](threat-model.md) lists what gets through.
+- **Codex has one gap.** It [lets a call through](machine-safeguards.md#guard-timeouts) when a guard times out.
+
+`guards/hooks/` holds the wrappers and `guards/impl/` the guards. Claude Code calls the wrappers from `hooks/hooks.json`, and Codex calls them through `guards/run`. [Machine safeguards](machine-safeguards.md#what-each-guard-sees) lists the tools each guard covers. The plugin also gives Claude Code the skills, and the Codex installer links them into Codex.
 
 ## What the CI gate trusts
 
@@ -43,55 +74,14 @@ What this leaves open:
 
 The pre-commit hook runs the same runner, `checks/run`, with the `fast` list and the config in the working copy. [Work types](work-types.md#how-the-lists-run) has the full rules.
 
-## How a machine runs the guards
-
-Both harnesses call a guard before each tool call it covers, and pass the call as JSON. Exit 0 allows the call and exit 2 blocks it.
-
-- **Claude Code** loads the plugin. Its `hooks/hooks.json` calls each guard in `guards/hooks/`.
-- **Codex** gets hook entries from `harness/codex/install`. They call each guard through `guards/run`.
-
-`guards/hooks/` holds small shell scripts that find Python and block when they cannot. They start the guard itself, in `guards/impl/`. [Machine safeguards](machine-safeguards.md#what-each-guard-sees) lists the tools each guard covers.
-
-The plugin also gives Claude Code the skills. The Codex installer links them into Codex.
-
 ## How a new version arrives
 
-A repository and a machine update separately. A repository holds three pins: the CI action, the pre-commit hooks and the Renovate preset, which bumps all three.
+A repository and a machine update separately:
 
-```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#f6f8fa','primaryTextColor':'#1f2328','primaryBorderColor':'#57606a','lineColor':'#768390','clusterBkg':'#ffffff','clusterBorder':'#8c959f','titleColor':'#1f2328','edgeLabelBackground':'#ffffff'},'flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
-flowchart TB
-    accTitle: How a kit release reaches a repository and a machine, and what happens when a step fails
+- **A repository** updates by pull request. Renovate bumps the CI action, the pre-commit hooks and its own preset together. If CI fails, the old release stays pinned.
+- **A machine** updates when the owner runs `harness/update`, which ends with `doctor`. It does not roll back. After a failed `doctor`, fix what it reports and run it again.
 
-    release["New release tag"]
-
-    subgraph repo["In each repository, by pull request"]
-        renovate["Renovate opens one pull request<br/>that bumps all three pins"]
-        merged["Merged<br/>CI and pre-commit use the new release"]
-        kept["Not merged<br/>the old release stays pinned"]
-        renovate -->|"CI passes, then a merge"| merged
-        renovate -->|"CI fails"| kept
-    end
-
-    subgraph machine["On each machine, by the owner"]
-        update["harness/update installs the tag"]
-        good["doctor passes<br/>and records the tested versions"]
-        bad["doctor fails<br/>the new release stays installed,<br/>but is not recorded as tested"]
-        update -->|"every check passes"| good
-        update -->|"any check fails"| bad
-    end
-
-    start["Session start<br/>warns if the CI pin and the machine differ"]
-
-    release --> repo
-    release --> machine
-    repo --> start
-    machine --> start
-```
-
-`harness/update` does not roll back. After a failed `doctor`, fix what it reports and run it again.
-
-Neither side waits for the other, so they can drift. The session-start warning makes the drift visible and names the side to update. [Repository adoption](adoption.md#pin-the-kit) lists the three pins. [Machine safeguards](machine-safeguards.md#update-the-machine-safeguards) lists what `harness/update` does.
+The two can drift, so a session warns at its start when the CI pin and the machine differ. [Repository adoption](adoption.md#pin-the-kit) lists the pins. [Machine safeguards](machine-safeguards.md#update-the-machine-safeguards) lists what `harness/update` does.
 
 ## Where each part lives
 
