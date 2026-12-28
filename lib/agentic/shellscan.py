@@ -97,6 +97,10 @@ HEREDOC_LINE_END = re.compile(r"[ \t]*\n")
 SUBSTITUTION_END = re.compile(r"[ \t\n]*\)")
 # `gh pr` and `gh issue` read stdin only as body text (`--body-file -`).
 GH_TEXT_READERS = frozenset({"pr", "issue"})
+PYTHON = re.compile(r"python[0-9.]*")
+# Python's call of its set type, and a name that no shell builtin has.
+PYTHON_SET_CALL = re.compile(r"\bset(?=\()")
+PYTHON_SET_NAME = "set_type"
 CHAIN_OPERATORS = frozenset({"&&", "||", ";", "\n"})
 # Characters that could route a heredoc's text into a command, in an
 # operator token: one that is all separators.
@@ -518,7 +522,9 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
 
     A body that only `cat` or `tee` writes out, or a quoted one that
     `gh pr` or `gh issue` reads, is text and is left out. A
-    `$(cat <<'EOF' ...)` becomes the quoted words it expands to.
+    `$(cat <<'EOF' ...)` becomes the quoted words it expands to. A body
+    that Python reads has its `set(` calls renamed, so they do not read
+    as the shell's `set`.
     """
     script: list[str] = []
     length = 0
@@ -602,6 +608,8 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
             opened = bool(pending) and opens_compound(so_far)
             for heredoc in pending:
                 body, index, closed = read_body(command, index, heredoc)
+                if feeds_python(line, heredoc):
+                    body = PYTHON_SET_CALL.sub(PYTHON_SET_NAME, body)
                 if not (closed and writes_text(line, heredoc, body, opened=opened)):
                     bodies.append(body)
                 # A shell reads an unquoted body without its escapes.
@@ -680,6 +688,26 @@ def feeds_shell(line: str, heredoc: Heredoc) -> bool:
     # A shell may read the body through a pipe, or `source /dev/stdin`.
     segment = reader_segment(line_tokens(line, heredoc))
     return any(command_name(token) in STDIN_SHELLS for token in segment)
+
+
+def feeds_python(line: str, heredoc: Heredoc) -> bool:
+    """Whether Python reads the body and no shell can.
+
+    The shell expands an unquoted body first, a pipe before the heredoc
+    gives it to another command, and a substitution may read it too.
+    """
+    segment = reader_segment(line_tokens(line, heredoc))
+    if not heredoc.quoted or HEREDOC_MARK not in segment:
+        return False
+
+    mark = segment.index(HEREDOC_MARK)
+    if any(map(routes, segment[:mark])):
+        return False
+    if any(PAREN in token or BACKTICK in token for token in segment[mark:]):
+        return False
+
+    run_at = command_index(tuple(segment))
+    return run_at is not None and PYTHON.fullmatch(command_name(segment[run_at])) is not None
 
 
 def line_tokens(line: str, heredoc: Heredoc) -> list[str]:

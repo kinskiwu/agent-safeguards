@@ -474,6 +474,34 @@ ENVIRONMENT_READS = (
     "printenv --help",
     "declare -f",
 )
+# Python reads these bodies, where `set(` calls its set type.
+PYTHON_SET_CALLS = (
+    "python3 - <<'EOF'\nprint(len(set(b)-set(g)))\nEOF",
+    "cd src && PYTHONPATH=. python3.14 - x <<'EOF' 2>&1 | tail -5\nx=1; set(a)\nEOF",
+)
+HEREDOC_DUMPS = (
+    "bash <<EOF\nset\nEOF",
+    "bash <<'EOF'\nenv\nEOF",
+    "sh -s <<'EOF'\nset\nEOF",
+    "zsh <<'EOF'\nenv\nEOF",
+    "env bash <<'EOF'\nset\nEOF",
+    "sudo sh <<'EOF'\nenv\nEOF",
+    "command bash <<'EOF'\nset\nEOF",
+    "cat <<'EOF' | sh\nset\nEOF",
+    "python3 - <<'EOF'\nset(a); os.system('set')\nEOF",
+    "python3 - <<'EOF'\nset(a); os.system('env')\nEOF",
+    # The shell expands an unquoted body before Python reads it.
+    "python3 - <<EOF\nset(a); $(set)\nEOF",
+    # zsh runs `set` for the glob `set(N)` when a file has that name.
+    "zsh <<'EOF'\nset(N)\nEOF",
+    "python3 - <<EOF\n$(set(N))\nEOF",
+    "zsh python3 <<'EOF'\nset(N)\nEOF",
+    "python3 a.py | zsh <<'EOF'\nset(N)\nEOF",
+    "python3 a.py & zsh <<'EOF'\nset(N)\nEOF",
+    "zsh <<'EOF' | python3 -\nset(N)\nEOF",
+    "python3 - <<'EOF' > \"$(zsh)\"\nset(N)\nEOF",
+    "python3 - <<'EOF' > >(zsh)\nset(N)\nEOF",
+)
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (
     "git status # don't push yet",
@@ -2491,9 +2519,11 @@ BUILT_IN_CASES = (
     ),
     *(
         bash("no-secret-read", command, blocks=True, reason=ENVIRONMENT_DUMP_REASON)
-        for command in ENVIRONMENT_DUMPS
+        for command in (*ENVIRONMENT_DUMPS, *HEREDOC_DUMPS)
     ),
     *(bash("no-secret-read", command, blocks=False) for command in ENVIRONMENT_READS),
+    *(bash("no-secret-read", command, blocks=False) for command in PYTHON_SET_CALLS),
+    bash("no-secret-read", "python3 - <<'EOF'\nset(open('.env'))\nEOF", blocks=True),
     Case("no-secret-read", "Read", {"file_path": "/proc/self/environ"}, blocks=True),
     bash("no-secret-read", "cat /proc/1/environ", blocks=True),
     *(bash("no-secret-read", f"cat {path}", blocks=True) for path in CREDENTIAL_STORES),
