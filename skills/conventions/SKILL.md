@@ -46,7 +46,7 @@ Act on a sound request without arguing it.
 - **Developer:** builds behaviour changes test-first (`tdd`), runs tests, opens the draft, passes CI and fixes or answers findings. It never reviews or merges its own code.
 - **Reviewer:** a fresh agent given only PR and issue (`/code-review <PR URL>` or new Codex session). After CI, it confirms new tests fail without the change, editing only a never-pushed throwaway copy.
 
-With no tech lead, a session that wrote the code does every step, with a fresh reviewer. At step 7, it waits for the owner's approval of that PR: a standing permission never covers its code unless it says the author may merge. PR comments start with the role.
+With no tech lead, a session that wrote the code does every step, with a fresh reviewer. At step 7, it waits for the owner's approval of that PR: a standing permission never covers its code. PR comments start with the role.
 
 1. Developer: `python3 <kit>/checks/pr-evidence/check --body-file <file>`, also before every `gh pr edit --body-file`. `<kit>`: two folders above this skill's resolved folder (kit: `.`).
 2. Developer: `gh pr create --draft --body-file <file>`, no labels. Fix until CI passes.
