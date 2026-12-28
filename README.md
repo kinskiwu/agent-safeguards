@@ -2,65 +2,72 @@
 
 I work on a lot of personal projects with coding agents, and I want to move fast on them. But I kept giving my agents the same prompts, so I turned them into one kit that all my repos pin.
 
-I mainly built it for myself, but feel free to use it if you find it useful.
+A prompt only asks, though. An agent can still push to `main`, read a secret or loosen the checks that judge its work. So the kit has three parts:
 
-## What you get
+- **Skills** tell an agent how I want code, tests and pull requests done.
+- **Guards** refuse a risky action in Claude Code or Codex before it runs.
+- **Checks** judge the result on each commit, and again in CI.
 
-- **Checks** judge what agents produce. They run before commits and in CI, and a check that cannot run fails closed.
-- **Guards** block risky actions in Claude Code and Codex. Examples: pushes to the default branch, `gh pr merge --admin`, merges without a pull request, secret reads and state-changing Terraform commands.
-- **Skills** guide how agents write code, tests and pull requests. They load project conventions when an agent needs them, not in every session.
+## How it works
 
-It isn't a library: you pin a release and copy a few files. Each release is a `v*` tag, and [CHANGELOG.md](CHANGELOG.md) lists what each one changes.
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#f6f8fa','primaryTextColor':'#1f2328','primaryBorderColor':'#57606a','lineColor':'#768390','clusterBkg':'#ffffff','clusterBorder':'#8c959f','titleColor':'#1f2328','edgeLabelBackground':'#ffffff'},'flowchart':{'htmlLabels':false,'wrappingWidth':760}}}%%
+flowchart TB
+    accTitle: The path of an agent's change through the kit
 
-There are two installs, and you can do either one or both:
+    subgraph machine["On each machine"]
+        direction LR
+        skills["Skills<br/>say how the work is done"]
+        agent["Agent<br/>Claude Code or Codex"]
+        guards["Guards<br/>refuse a risky action"]
+        skills -->|"guide"| agent
+        agent -->|"tool call"| guards
+    end
 
-1. [Adopt the kit in a repository](#adopt-the-kit-in-a-repository): CI, pre-commit and Renovate pins, shared by everyone who works there.
-2. [Install the machine safeguards](#install-the-machine-safeguards): the guards, once per developer machine.
+    subgraph repo["In each repository"]
+        direction LR
+        fast["Fast checks<br/>pre-commit, on each commit"]
+        full["Full checks<br/>CI, on each pull request"]
+        fast -->|"push"| full
+    end
 
-Definitions and the documentation map are in [start here](docs/start-here.md).
+    merge["Merge<br/>only as I allow"]
 
-## Adopt the kit in a repository
+    machine -->|"commit"| repo
+    repo -->|"checks pass"| merge
+```
 
-1. Create `.agent-safeguards.toml` with the repository's work types, `fast` and `full`
-   checks, and repository commands. See [work types](docs/work-types.md).
-2. Copy `templates/repo/`. Replace `OWNER` with the kit owner's GitHub name, `<tag>` with the newest release tag, and `<sha>` with that tag's commit. The copy pins the kit in three files:
+Guards act first, but they only read a command's text. CI judges the result, whatever happened on the machine. An agent then merges only with my approval, or under a rule I wrote for that kind of pull request. [How it works](docs/how-it-works.md) shows the files behind each box.
 
-   | Pin | File |
-   |---|---|
-   | CI action | `.github/workflows/agentic.yml` |
-   | Pre-commit hook | `.pre-commit-config.yaml` |
-   | Renovate preset | `renovate.json` |
+## What it looks like
 
-3. Merge `AGENTS.kit.md` into the repository's `AGENTS.md`, then generate `CLAUDE.md`:
+An agent tries to push to `main`. A guard stops it:
 
-   ```bash
-   pre-commit run sync-claude-md --all-files
-   ```
+```text
+no-main-push: blocked a push that can reach the default branch main: open a PR instead
+```
 
-4. Open the instructions pull request, then the gate-only config and pins pull request. The
-   [repository adoption guide](docs/adoption.md) gives the full order, repository settings and
-   the symlink exception.
-5. Each developer installs the pre-commit hooks once per clone. The guards come from the
-   [machine safeguards](#install-the-machine-safeguards).
+The agent opens a pull request instead, but it changes both the app and the list of checks that judge it. A check fails in CI:
 
-   ```bash
-   pre-commit install
-   ```
+```text
+gate-change FAIL 0.15s 1 finding
+  .agent-safeguards.toml: gate file changed together with files other than docs; move it to its own PR
+```
 
-Renovate proposes one pull request per kit release and updates all three pins.
+## Design choices
 
-## Install the machine safeguards
+- **A pull request cannot pick its own checks.** CI takes the [list from the base branch](docs/work-types.md#how-the-lists-run).
+- **When in doubt, block.** A check that cannot run fails, and a guard refuses a command it cannot read. The [threat model](docs/threat-model.md) lists what still gets past.
+- **Agents have their own identity.** They act as a [GitHub App without admin or workflow rights](docs/machine-safeguards.md#agent-identity), so they cannot change the rules and [I can approve their work](docs/decisions/0003-owner-approves-merges.md).
+- **Guards change only on evidence.** New behaviour needs [a case from a real session](docs/decisions/0004-freeze-guard-scope.md), because false blocks slow real work.
+- **No runtime dependencies.** Guards run on the machine's own Python. The cost is [a hand-written shell parser](docs/decisions/0001-shell-parser.md).
+- **Skills must earn their place.** Before a release, each skill I wrote has to [outscore the same agent without it](docs/decisions/0005-skill-evals-at-release.md).
 
-Requirements:
+## Use it
 
-- Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it. The guards run on `python3.14` or `python3` from `PATH`; without one, every guard blocks and names an install command.
-- `uv` and Claude Code 2.1.295 or newer for `doctor`. Older versions do not block on a [guard timeout](docs/machine-safeguards.md#guard-timeouts).
+There are two installs, and each works alone. `OWNER` is this repo's owner and `<tag>` is the newest release.
 
-Work from a clone at the newest release tag. Replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag. Do the steps for each harness you use. To move an installed machine to a later release, run `python3 harness/update <tag>` from any kit clone.
-
-### Claude Code
-
-Install the plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`. For each additional folder, repeat the last two commands with its path. Without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` first.
+**On a machine**, for guards and skills. For Claude Code, run this in a clone at that tag:
 
 ```bash
 claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
@@ -69,44 +76,15 @@ python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 ```
 
-`doctor` prints `doctor: recorded claude <version> as contract-tested` when everything passes.
+The last command tests the guards. [Requirements and Codex steps](docs/machine-safeguards.md#install).
 
-In each personal repo, `python3 harness/doctor --repo` checks the remote and the server rules agents rely on.
+**In a repository**, for checks. Copy [`templates/repo/`](templates/repo/), fill in the tag and list the repo's checks in `.agent-safeguards.toml`. [Each step](docs/adoption.md).
 
-### Codex
+## Read more
 
-Install once per machine. Then run `/hooks` in Codex to review and trust the installed hooks.
+- **Design:** [how it works](docs/how-it-works.md), [threat model](docs/threat-model.md), [decision records](docs/decisions/), [glossary](docs/glossary.md)
+- **Setup:** [machine safeguards](docs/machine-safeguards.md), [repository adoption](docs/adoption.md), [`gh` cheatsheet](docs/gh-cheatsheet.md)
+- **Policy:** [which checks run](docs/work-types.md), [how deeply to review](docs/change-classes.md), [when agents may work unattended](docs/promotion.md)
+- **The kit itself:** [developing](docs/developing.md), [changelog](CHANGELOG.md)
 
-```bash
-python3 harness/codex/install
-python3 harness/doctor --harness codex
-```
-
-### Agent identity
-
-In the owner's personal repos, agents act as a GitHub App. Write the App's config as [machine safeguards](docs/machine-safeguards.md#agent-identity) shows, then wire git and `gh` once per machine. `--bin-dir` must come before the real `gh` on `PATH`.
-
-```bash
-python3 harness/app-token setup --bin-dir "$HOME/.local/bin"
-```
-
-What the installers change, which tools each guard covers, how timeouts behave and how to update
-an installation are in [machine safeguards](docs/machine-safeguards.md).
-
-## Tech stack
-
-| Area | Tools |
-|---|---|
-| Runtime | ![Python](https://img.shields.io/badge/Python_3.14-3776AB?logo=python&logoColor=white) Standard library only in anything a repository runs |
-| Harnesses | ![Claude Code](https://img.shields.io/badge/Claude_Code-D97757?logo=claude&logoColor=white) ![Codex](https://img.shields.io/badge/Codex-111111) |
-| CI and pins | ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white) ![pre-commit](https://img.shields.io/badge/pre--commit-FAB040?logo=precommit&logoColor=black) ![Renovate](https://img.shields.io/badge/Renovate-1A1F6C?logo=renovate&logoColor=white) |
-| Development | ![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white) ![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white) ![just](https://img.shields.io/badge/just-1E1E1E?logo=just&logoColor=white) ![mise](https://img.shields.io/badge/mise-2B2B2B) |
-
-## License
-
-MIT. Adopted skills retain the licences in their own folders.
-
-## History
-
-Public history begins at v0.14.0 from a privacy-preserving snapshot; earlier releases are
-listed in [CHANGELOG.md](CHANGELOG.md).
+MIT licensed. Skills from other authors keep their own licences.
