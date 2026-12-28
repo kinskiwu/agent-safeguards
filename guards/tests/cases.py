@@ -478,7 +478,7 @@ ENVIRONMENT_READS = (
 PYTHON_SET_CALLS = (
     "python3 - <<'EOF'\nprint(len(set(b)-set(g)))\nEOF",
     "cd src && PYTHONPATH=. python3.14 - x <<'EOF' 2>&1 | tail -5\nx=1; set(a)\nEOF",
-    "cat > a.txt <<'A'\n(1)\nA\npython3 <<\"EOF\"\nset(a)\nEOF",
+    'git status\n.venv/bin/python -B <<"EOF" > out.txt\nset(a)\nEOF\nls',
 )
 HEREDOC_DUMPS = (
     "bash <<EOF\nset\nEOF",
@@ -513,6 +513,8 @@ HEREDOC_DUMPS = (
     "python3 -c 'import run' <<'EOF'\nset(N)\nEOF",
     "python3 run.py <<'EOF'\nset(N)\nEOF",
     "python3 <<'EOF' run.py\nset(N)\nEOF",
+    "python3 <<'EOF' 2>/dev/null run.py\nset(N)\nEOF",
+    "python3 -Bmrun - <<'EOF'\nset(N)\nEOF",
     # The shell ends each body before `set(N)`, or opens none.
     "python3 - <<-'\tEOF'\n1\nEOF\nset(N)\n",
     "python3 - <<$'EOF'\n1\nEOF\nset(N)\nEOF",
@@ -524,6 +526,13 @@ HEREDOC_DUMPS = (
     "cat <<\"A\\B\"\nAB\npython3 - <<'EOF'\nA\\B\nset(N)\nEOF",
     "cat <<A\nx\\\nA\npython3 - <<'EOF'\nA\nset(N)\nEOF",
     "cat <<\\\n'A'\npython3 - <<'EOF'\nA\nset(N)\nEOF",
+    "python3 - <<'EOF'\r\n1\nEOF\r\nset(N)\nEOF",
+    "python3 - <<'EOF'2>&1\n1\nEOF2\nset(N)\nEOF",
+    ": $(cat <<\"A\\B\"\nAB\n)\npython3 - <<'EOF'\nA\\B\n)\nset(N)\nEOF",
+    # An outer shell or filter changes this text before zsh reads it.
+    "zsh <<-'A'\npython3 - <<'EOF'\n1\n\tEOF\nset(N)\nEOF\nA",
+    "E=EOF; zsh -c \"python3 - <<'EOF'\n1\n$E\nset(N)\nEOF\"",
+    "sed s/X/EOF/ <<'A' | zsh\npython3 - <<'EOF'\n1\nX\nset(N)\nEOF\nA",
 )
 # Comments and plain expansions that no Bash guard should block.
 READABLE_COMMENTS = (

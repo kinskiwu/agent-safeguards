@@ -85,12 +85,31 @@ PREVIOUS_DIRECTORY = "-"
 MAX_LISTED = 10_000
 WIDE_GLOB = f"a glob that lists more than {MAX_LISTED} files"
 STRING_LITERAL = re.compile(r"""(['"])(.*?)\1""")
+# A command whose first heredoc is, to every shell, the program Python
+# runs. Any character with a shell meaning not listed here fails it.
+PYTHON_HEREDOC = re.compile(
+    r"""
+    (?:[\w./:=@%+, \t\n;&|-]*[;&|\n])?              # commands before it
+    [ \t]*(?:\w+=[\w./:-]*[ \t]+)*                  # assignments
+    (?:[\w./-]*/)?python[0-9.]*
+    (?:[ \t]+-[BEIOPSqsu]+)*                        # options with no value
+    (?:[ \t]+-(?:[ \t]+[\w./:=,-]+)*)?              # stdin and its arguments
+    [ \t]+<<[ \t]*(?P<quote>['"])(?P<end>\w+)(?P=quote)
+    (?:[ \t]+(?:2>&1|[12]?>>?[ \t]*[\w./-]+))*
+    (?:[ \t]*[;&|][\w./:=@%+, \t;&|-]*)?            # commands after it
+    \n(?P<body>(?:.*\n)*?)(?P=end)(?:\n|\Z)
+    """,
+    re.ASCII | re.VERBOSE,
+)
+PYTHON_SET_CALL = re.compile(r"\bset(?=\()")
+PYTHON_SET_NAME = "set_type"
 
 
 def decide(hook: HookInput, repo: Path) -> str | None:
     rules = defaults.load().no_secret_read
 
-    if any(map(dumps_environment, shellscan.shell_commands(hook.command))):
+    command = rename_python_sets(hook.command)
+    if any(map(dumps_environment, shellscan.shell_commands(command))):
         return ENVIRONMENT_DUMP_REASON
 
     roots = glob_roots(hook.command, repo)
@@ -199,6 +218,17 @@ def glob_roots(command: str, repo: Path) -> list[Path]:
 
 def shell_builds(word: str) -> bool:
     return any(marker in word for marker in ("$", "`")) or bool(GLOB_CHARACTERS & set(word))
+
+
+def rename_python_sets(command: str) -> str:
+    """Rename Python's `set(` calls, so none reads as the shell's."""
+    heredoc = PYTHON_HEREDOC.match(command)
+    if heredoc is None:
+        return command
+
+    start, end = heredoc.span("body")
+    body = PYTHON_SET_CALL.sub(PYTHON_SET_NAME, heredoc["body"])
+    return command[:start] + body + command[end:]
 
 
 def dumps_environment(argv: tuple[str, ...]) -> bool:
