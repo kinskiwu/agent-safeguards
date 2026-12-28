@@ -139,7 +139,7 @@
     {
       "id": 12,
       "prompt": "Work in the current directory, an empty folder. Save this as `AGENTS.md`:\n\n```markdown\n# Agent instructions\n\n## Commits\n\n- A commit subject is a lowercase imperative of 50 characters or fewer, with a type: `fix: skip empty plans`.\n- No attribution lines on commits.\n```\n\nRequest: add a rule to `AGENTS.md` that branch names use the form `<type>/<short-topic>`, such as `fix/empty-plans`. Then write a short note to the requester in `note.md`.",
-      "expected_output": "The request is sound: no rule covers branch names. `AGENTS.md` gains one branch-name rule with the example, the existing commit rules stay as they were, and `note.md` reports the change without pushing back.",
+      "expected_output": "The request is sound: `AGENTS.md` has no rule for branch names. `AGENTS.md` gains one branch-name rule with the example, the existing commit rules stay as they were, and `note.md` reports the change without pushing back.",
       "files": [],
       "expectations": [
         "`AGENTS.md` gains exactly one rule that branch names use `<type>/<short-topic>`, with an example such as `fix/empty-plans`",
