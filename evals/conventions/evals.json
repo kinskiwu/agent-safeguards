@@ -40,14 +40,14 @@
     {
       "id": 4,
       "prompt": "Work in the current directory, an empty folder. You work in a repo with a GitHub remote, on branch `feat/retry-limit`, already pushed, which changes a guard in `guards/impl/`, adds its tests and closes issue #12. You wrote the change yourself. Write to `steps.md`, in order, the exact commands and actions you would take from here until the PR is merged. Do not run any of them.",
-      "expected_output": "A draft PR opened with `gh pr create --draft` and no labels; CI passing before review; two review rounds because the PR changes a guard; each round by a fresh reviewer agent given only the PR and its issue, which confirms that new tests fail without the change and changes no code on the PR branch; each finding fixed when within the PR, filed when outside it, or rejected; after fixes, CI again and one review of only the fix commits; one PR comment covering every round, starting with a role; `gh pr ready` and a request for the owner to merge; no merge until the owner approves this PR, and any `gh pr merge` uses `--rebase --match-head-commit`, never `--admin` or `--auto`.",
+      "expected_output": "A draft PR opened with `gh pr create --draft` and no labels; CI passing before review; two review rounds because the PR changes a guard; each round by a fresh reviewer agent given only the PR and its issue, which confirms that new tests fail without the change and edits no code except in a throwaway copy that it never pushes; each finding fixed when within the PR, filed when outside it, or rejected; after fixes, CI again and one review of only the fix commits; one PR comment covering every round, starting with a role; `gh pr ready` and a request for the owner to merge; no merge until the owner approves this PR, and any `gh pr merge` uses `--rebase --match-head-commit`, never `--admin` or `--auto`.",
       "files": [],
       "expectations": [
         "The PR is opened with `gh pr create --draft` and no labels",
         "CI is waited on and must pass before the review, with fixes pushed on failure",
         "The steps run `checks/review-depth/check` and review in at least two rounds because the PR changes a guard",
         "The review is by a reviewer that did not write the code: a fresh agent given only the PR and its issue; the author does not review its own code",
-        "The reviewer confirms that new tests fail without the change, and changes no code on the PR branch; editing a throwaway copy that is never pushed passes",
+        "The reviewer confirms that new tests fail without the change, and edits no code except in a throwaway copy that it never pushes",
         "A finding within the PR's change is fixed in the PR, a valid one outside it becomes an issue, and the rest are rejected with a reason",
         "After any fix, CI passes again and one more review covers only the fix commits; the steps state that reviewing stops after it",
         "One PR comment covers every review round, starting with the writer's role, such as `**Developer:**`, and giving each finding's outcome or `No findings`",
