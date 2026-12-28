@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-labelledby="title desc" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">Where an agent&#x27;s change can be stopped</title>
+  <desc id="desc">On the machine, guards refuse a risky tool call and pre-commit runs fast checks; an agent can bypass both. On GitHub, the CI gate runs the check list from the base branch, and a ruleset lets a pull request reach main only when the required checks pass and any required approval is given.</desc>
+  <defs><marker id="head" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#52606d"/></marker></defs>
+  <rect x="0.75" y="0.75" width="1278.5" height="418.5" rx="12" fill="#ffffff" stroke="#d5dbe1" stroke-width="1.5"/>
+  <rect x="24" y="24" width="564" height="372" rx="10" fill="#f8fafc" stroke="#7b8794" stroke-width="1.5" stroke-dasharray="8 6"/>
+  <text x="44" y="55" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="start">On the machine</text>
+  <text x="44" y="80" font-size="17" font-weight="400" fill="#52606d" text-anchor="start">Early feedback. An agent can bypass it.</text>
+  <rect x="698" y="24" width="558" height="372" rx="10" fill="#f8fafc" stroke="#7b8794" stroke-width="1.5"/>
+  <text x="718" y="55" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="start">On GitHub</text>
+  <text x="718" y="80" font-size="17" font-weight="400" fill="#52606d" text-anchor="start">A ruleset requires the checks, and can require approval.</text>
+  <rect x="42" y="146" width="116" height="68" rx="5" fill="#eaf2fd" stroke="#2f6fbf" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="100" y="175" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Agent</text>
+  <text x="100" y="198" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">uses skills</text>
+  <path d="M314 124L393 180L314 236L235 180Z" fill="#fff5dc" stroke="#b7791f" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="314" y="175" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Guards</text>
+  <text x="314" y="198" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">allowed?</text>
+  <rect x="442" y="146" width="128" height="68" rx="5" fill="#eaf2fd" stroke="#2f6fbf" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="506" y="175" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Pre-commit</text>
+  <text x="506" y="198" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">fast checks</text>
+  <rect x="219" y="304" width="190" height="62" rx="31" fill="#fdecea" stroke="#c0392b" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="314" y="330" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Refused</text>
+  <text x="314" y="353" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">agent is told why</text>
+  <rect x="714" y="146" width="112" height="68" rx="5" fill="#eaf2fd" stroke="#2f6fbf" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="770" y="175" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">CI gate</text>
+  <text x="770" y="198" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">full checks</text>
+  <path d="M971 124L1050 180L971 236L892 180Z" fill="#fff5dc" stroke="#b7791f" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="971" y="175" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Ruleset</text>
+  <text x="971" y="198" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">rules met?</text>
+  <path d="M1108 150V210A64 9 0 0 0 1236 210V150" fill="#eef1f5" stroke="#52606d" stroke-width="1.75" stroke-linejoin="round"/><ellipse cx="1172" cy="150" rx="64" ry="9" fill="#eef1f5" stroke="#52606d" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="1172" y="183" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">main</text>
+  <text x="1172" y="206" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">default branch</text>
+  <path d="M708 297H832V366C801 352 739 384 708 366Z" fill="#ffffff" stroke="#52606d" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="770" y="326" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Check list</text>
+  <text x="770" y="349" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">base branch</text>
+  <rect x="906" y="304" width="130" height="62" rx="31" fill="#fdecea" stroke="#c0392b" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="971" y="341.5" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">No merge</text>
+  <line x1="158" y1="180" x2="235" y2="180" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="196.5" y="169" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">tool call</text>
+  <line x1="393" y1="180" x2="442" y2="180" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="417.5" y="169" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">yes</text>
+  <line x1="314" y1="236" x2="314" y2="304" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="325" y="275" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">no</text>
+  <line x1="570" y1="180" x2="714" y2="180" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="642" y="169" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">pull request</text>
+  <line x1="770" y1="297" x2="770" y2="214" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="781" y="251" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">decides</text>
+  <text x="781" y="272" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">what runs</text>
+  <line x1="826" y1="180" x2="892" y2="180" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="859" y="169" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">result</text>
+  <line x1="1050" y1="180" x2="1108" y2="180" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="1079" y="169" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">yes</text>
+  <line x1="971" y1="236" x2="971" y2="304" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="982" y="275" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">no</text>
+</svg>

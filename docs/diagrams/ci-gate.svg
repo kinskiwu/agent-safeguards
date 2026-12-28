@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 350" width="1240" height="350" role="img" aria-labelledby="title desc" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">What the CI gate trusts</title>
+  <desc id="desc">The base branch supplies the trusted list of checks and commands. The pull request supplies untrusted code. The gate runs the kit checks, then the repository&#x27;s commands, and fails if either fails or cannot run.</desc>
+  <defs><marker id="head" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#52606d"/></marker></defs>
+  <rect x="0.75" y="0.75" width="1238.5" height="348.5" rx="12" fill="#ffffff" stroke="#d5dbe1" stroke-width="1.5"/>
+  <path d="M24 52H232V157C180 143 76 175 24 157Z" fill="#ffffff" stroke="#52606d" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="128" y="87.5" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Check list</text>
+  <text x="128" y="110.5" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">checks and commands</text>
+  <text x="128" y="133.5" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">from the base branch</text>
+  <path d="M38 210H232L218 294H24Z" fill="#ffffff" stroke="#52606d" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="128" y="247" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Pull request</text>
+  <text x="128" y="270" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">code, tool config</text>
+  <rect x="378" y="24" width="500" height="302" rx="10" fill="#f8fafc" stroke="#7b8794" stroke-width="1.5"/>
+  <text x="398" y="55" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="start">CI gate</text>
+  <text x="398" y="80" font-size="17" font-weight="400" fill="#52606d" text-anchor="start">Kit checks come from a pinned release.</text>
+  <rect x="396" y="136" width="176" height="112" rx="5" fill="#eaf2fd" stroke="#2f6fbf" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="484" y="175.5" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">1. Kit checks</text>
+  <text x="484" y="198.5" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">read the</text>
+  <text x="484" y="221.5" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">pull request</text>
+  <rect x="643" y="136" width="218" height="112" rx="5" fill="#eaf2fd" stroke="#2f6fbf" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="752" y="175.5" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">2. Repo commands</text>
+  <text x="752" y="198.5" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">run the pull</text>
+  <text x="752" y="221.5" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">request&#x27;s code</text>
+  <rect x="1050" y="76" width="166" height="64" rx="32" fill="#e6f5ec" stroke="#2f855a" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="1133" y="114.5" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Gate passes</text>
+  <rect x="1050" y="220" width="166" height="64" rx="32" fill="#fdecea" stroke="#c0392b" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="1133" y="258.5" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Gate fails</text>
+  <line x1="232" y1="108" x2="378" y2="108" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="305" y="97" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">what runs</text>
+  <text x="305" y="76" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">trusted:</text>
+  <line x1="225" y1="252" x2="378" y2="252" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="301.5" y="241" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">what is judged</text>
+  <text x="301.5" y="220" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">untrusted:</text>
+  <line x1="572" y1="192" x2="643" y2="192" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="607.5" y="181" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">pass</text>
+  <line x1="878" y1="108" x2="1050" y2="108" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="964" y="97" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">both pass</text>
+  <line x1="878" y1="252" x2="1050" y2="252" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="964" y="241" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">or cannot run</text>
+  <text x="964" y="220" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">either fails</text>
+</svg>

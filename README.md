@@ -10,88 +10,47 @@ I mainly built it for myself, but feel free to use it if you find it useful.
 - **Guards** block risky actions in Claude Code and Codex. Examples: pushes to the default branch, `gh pr merge --admin`, merges without a pull request, secret reads and state-changing Terraform commands.
 - **Skills** guide how agents write code, tests and pull requests. They load project conventions when an agent needs them, not in every session.
 
-It isn't a library: you pin a release and copy a few files. Each release is a `v*` tag, and [CHANGELOG.md](CHANGELOG.md) lists what each one changes.
+## How it works
 
-There are two installs, and you can do either one or both:
+![On the machine, guards refuse a risky tool call and pre-commit runs fast checks. An agent can bypass both. On GitHub, the CI gate runs the check list from the base branch, and a ruleset lets a pull request reach main only when the required checks pass and any required approval is given.](docs/diagrams/change-path.svg)
 
-1. [Adopt the kit in a repository](#adopt-the-kit-in-a-repository): CI, pre-commit and Renovate pins, shared by everyone who works there.
-2. [Install the machine safeguards](#install-the-machine-safeguards): the guards, once per developer machine.
+Guards catch mistakes early, and GitHub is the boundary for the default branch. The [threat model](docs/threat-model.md) covers what a guard cannot see, and how to protect secrets and infrastructure.
 
-Definitions and the documentation map are in [start here](docs/start-here.md).
+## What it looks like
 
-## Adopt the kit in a repository
+An agent tries to push to `main`. A guard stops it:
 
-1. Create `.agent-safeguards.toml` with the repository's work types, `fast` and `full`
-   checks, and repository commands. See [work types](docs/work-types.md).
-2. Copy `templates/repo/`. Replace `OWNER` with the kit owner's GitHub name, `<tag>` with the newest release tag, and `<sha>` with that tag's commit. The copy pins the kit in three files:
-
-   | Pin | File |
-   |---|---|
-   | CI action | `.github/workflows/agentic.yml` |
-   | Pre-commit hook | `.pre-commit-config.yaml` |
-   | Renovate preset | `renovate.json` |
-
-3. Merge `AGENTS.kit.md` into the repository's `AGENTS.md`, then generate `CLAUDE.md`:
-
-   ```bash
-   pre-commit run sync-claude-md --all-files
-   ```
-
-4. Open the instructions pull request, then the gate-only config and pins pull request. The
-   [repository adoption guide](docs/adoption.md) gives the full order, repository settings and
-   the symlink exception.
-5. Each developer installs the pre-commit hooks once per clone. The guards come from the
-   [machine safeguards](#install-the-machine-safeguards).
-
-   ```bash
-   pre-commit install
-   ```
-
-Renovate proposes one pull request per kit release and updates all three pins.
-
-## Install the machine safeguards
-
-Requirements:
-
-- Python 3.14 or newer as `python3`. The installers, `doctor` and the session-start hook use it. The guards run on `python3.14` or `python3` from `PATH`; without one, every guard blocks and names an install command.
-- `uv` and Claude Code 2.1.295 or newer for `doctor`. Older versions do not block on a [guard timeout](docs/machine-safeguards.md#guard-timeouts).
-
-Work from a clone at the newest release tag. Replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag. Do the steps for each harness you use. To move an installed machine to a later release, run `python3 harness/update <tag>` from any kit clone.
-
-### Claude Code
-
-Install the plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder; the default is `~/.claude`. For each additional folder, repeat the last two commands with its path. Without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` first.
-
-```bash
-claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
-claude plugin install agent-safeguards@agent-safeguards --scope user
-python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+```text
+no-main-push: blocked a push that can reach the default branch main: open a PR instead
 ```
 
-`doctor` prints `doctor: recorded claude <version> as contract-tested` when everything passes.
+The agent opens a pull request instead. It changes both the app and the list of checks that judge it, so CI fails:
 
-In each personal repo, `python3 harness/doctor --repo` checks the remote and the server rules agents rely on.
-
-### Codex
-
-Install once per machine. Then run `/hooks` in Codex to review and trust the installed hooks.
-
-```bash
-python3 harness/codex/install
-python3 harness/doctor --harness codex
+```text
+gate-change FAIL 0.08s exit 1
+  | gate-change FAIL 0.04s 1 finding
+  |   .agent-safeguards.toml: gate file changed together with files other than docs; move it to its own PR
 ```
 
-### Agent identity
+## Design choices
 
-In the owner's personal repos, agents act as a GitHub App. Write the App's config as [machine safeguards](docs/machine-safeguards.md#agent-identity) shows, then wire git and `gh` once per machine. `--bin-dir` must come before the real `gh` on `PATH`.
+- **A pull request cannot change the list of checks that judges it.** CI reads that list from the base branch. [How it works](docs/how-it-works.md#what-the-ci-gate-trusts) covers what the gate trusts.
+- **Agents have their own identity.** They act as a [GitHub App without admin or workflow rights](docs/machine-safeguards.md#agent-identity). A ruleset can then require [my approval](docs/decisions/0003-owner-approves-merges.md) for their pull requests.
+- **Review depth follows risk.** A check reads the changed files and sets the [minimum number of review rounds](docs/decisions/0007-review-depth.md). A fresh agent that did not write the code does each one.
+- **Skills are measured.** In the latest [eval](evals/conventions/result.json), Claude Code met 96% of expectations with the `conventions` skill and 54% without it. Codex met 85% and 41%.
 
-```bash
-python3 harness/app-token setup --bin-dir "$HOME/.local/bin"
-```
+## Use it
 
-What the installers change, which tools each guard covers, how timeouts behave and how to update
-an installation are in [machine safeguards](docs/machine-safeguards.md).
+It isn't a library: you pin a release and copy a few files. There are two installs, and you can do either one or both:
+
+1. **On a machine**, for guards and skills. Install a release, then let `doctor` test the guards: [machine safeguards](docs/machine-safeguards.md#install).
+2. **In a repository**, for checks. Copy [`templates/repo/`](templates/repo/), pin a release and list the repo's checks: [repository adoption](docs/adoption.md).
+
+## Read more
+
+- **Design:** [how it works](docs/how-it-works.md), [threat model](docs/threat-model.md), [decision records](docs/decisions/)
+- **Policy:** [which checks run](docs/work-types.md), [how deeply to review](docs/change-classes.md), [when agents may work unattended](docs/promotion.md)
+- **Reference:** [glossary](docs/glossary.md), [`gh` cheatsheet](docs/gh-cheatsheet.md), [developing the kit](CONTRIBUTING.md), [changelog](CHANGELOG.md)
 
 ## Tech stack
 
