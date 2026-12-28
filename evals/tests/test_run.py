@@ -104,13 +104,13 @@ def test_a_result_scores_each_arm_and_prices_the_graders() -> None:
     }
 
     summary = RUN.summarize(output)
-    outcome = RUN.result("tidy", "abc", "key", RUN.Run(summary, 3), {}, date(2026, 11, 13))
+    outcome = RUN.result("tidy", "abc", "key", summary, {}, date(2026, 11, 13))
 
     # Agents $0.23, plus four graders at 1000 * $4/M + 100 * $10/M.
     assert (summary.cost_usd, summary.unpriced) == (0.25, 1)
     assert outcome["hash"] == "abc"
     assert outcome["date"] == "2026-11-13"
-    assert (outcome["repeats"], outcome["cost_usd"]) == (3, 0.25)
+    assert outcome["cost_usd"] == 0.25
     # Rounded only after subtracting: 2/3 - 1/3, not 0.667 - 0.333.
     assert outcome["delta"] == {"claude": 0.5, "codex": 0.333}
     assert outcome["arms"]["claude-with-skill"] == {
@@ -118,12 +118,14 @@ def test_a_result_scores_each_arm_and_prices_the_graders() -> None:
         "skill_used": 1.0,
         "runs": 1,
         "errors": 0,
+        "failed": [],
     }
     assert outcome["arms"]["codex-without-skill"] == {
         "pass_rate": 0.333,
         "skill_used": 0.0,
         "runs": 1,
         "errors": 0,
+        "failed": ["7.2", "7.3"],
     }
 
 
@@ -182,27 +184,19 @@ def stub(price: Price, broken: Broken | None = None) -> tuple[Any, list[float]]:
     return evaluate, spent
 
 
-@pytest.mark.parametrize(
-    ("price", "repeats", "cost"),
-    [
-        # Each call's graders add 1000 * $4/M + 100 * $10/M.
-        pytest.param(0.05, 3, 2.64, id="three-rounds-fit"),
-        pytest.param(0.2, 1, 3.28, id="one-round-fits"),
-    ],
-)
-def test_a_clean_run_records_its_result(
-    git_repo: GitRepoFactory, price: float, repeats: int, cost: float
-) -> None:
+def test_a_clean_run_records_its_result(git_repo: GitRepoFactory) -> None:
     kit = git_repo(KIT).path
-    evaluate, spent = stub(lambda unit: price)
+    evaluate, spent = stub(lambda unit: 0.05)
 
     outcome = RUN.record(kit, "tidy", kit / "run", evaluate, TODAY)
 
     assert json.loads((kit / "evals/tidy/result.json").read_text()) == outcome
-    assert (outcome["repeats"], len(spent)) == (repeats, 16 * repeats)
-    assert outcome["cost_usd"] == pytest.approx(cost)
+    assert len(spent) == 16
+    # Each call's graders add 1000 * $4/M + 100 * $10/M.
+    assert outcome["cost_usd"] == pytest.approx(0.88)
     assert outcome["delta"] == {"claude": 0.5, "codex": 0.5}
-    assert outcome["arms"]["codex-without-skill"]["runs"] == 4 * repeats
+    assert outcome["arms"]["codex-without-skill"]["runs"] == 4
+    assert outcome["arms"]["codex-without-skill"]["failed"] == ["0.2", "1.2", "2.2", "3.2"]
 
 
 @pytest.mark.parametrize(
@@ -300,7 +294,7 @@ def test_a_second_run_reuses_the_baseline_arms_only_while_their_inputs_hold(
 @pytest.mark.parametrize(
     ("codex", "error"),
     [
-        pytest.param(2.5, r"stopped within \$5\.00: codex-\S+ round 1 cost", id="within-cap"),
+        pytest.param(2.5, r"stopped within \$5\.00: codex-\S+ cost", id="within-cap"),
         pytest.param(6.0, r"stopped after \$6\.\d\d, over the \$5\.00 cap", id="over-cap"),
     ],
 )
@@ -316,7 +310,7 @@ def test_a_codex_call_over_its_bound_stops_the_run_alone(
     assert sum(spent) <= RUN.BUDGET_USD + codex - 1.15
 
 
-# A round of 16 calls costs $4.88; only the conventions cap fits it.
+# 16 calls cost $4.88; only the conventions cap has room for them.
 @pytest.mark.parametrize(("skill", "recorded"), [("conventions", True), ("tidy", False)])
 def test_conventions_alone_has_a_higher_cap(
     git_repo: GitRepoFactory, skill: str, recorded: bool
@@ -326,7 +320,7 @@ def test_conventions_alone_has_a_higher_cap(
 
     if recorded:
         outcome = RUN.record(kit, skill, kit / "run", evaluate, TODAY)
-        assert (outcome["repeats"], outcome["cost_usd"]) == (3, pytest.approx(14.64))
+        assert outcome["cost_usd"] == pytest.approx(4.88)
     else:
         with pytest.raises(RUN.BudgetError, match=r"stopped within \$5\.00"):
             RUN.record(kit, skill, kit / "run", evaluate, TODAY)
@@ -343,7 +337,7 @@ def test_conventions_alone_lets_a_grader_call_spend_up_to_25_cents(
     tmp_path: Path, skill: str, cap: float, bound: float
 ) -> None:
     config = RUN.build_config(skill, SUITE["evals"], RUN.ARMS, RUN.Workspace(tmp_path))
-    unit = RUN.Unit(skill, SUITE["evals"][0], RUN.ARMS[0], 0)
+    unit = RUN.Unit(skill, SUITE["evals"][0], RUN.ARMS[0])
 
     assert config["defaultTest"]["options"]["provider"]["config"]["max_budget_usd"] == cap
     assert unit.bound_usd == pytest.approx(bound)
