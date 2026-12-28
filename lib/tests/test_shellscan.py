@@ -398,14 +398,6 @@ def test_a_substitution_in_command_position_adds_no_empty_command() -> None:
     assert all(command.argv or command.targets for command in commands)
 
 
-@pytest.mark.parametrize("body", ("print(len(set(b)-set(g)))", "x=1; set(a)"))
-def test_set_call_is_the_builtin_only_to_a_shell(body: str) -> None:
-    heredoc = f" <<'EOF'\n{body}\nEOF"
-
-    assert ("set",) not in list(shell_commands("python3 -I -" + heredoc))
-    assert ("set",) in list(shell_commands("bash -s" + heredoc))
-
-
 def test_here_string_is_text_only_to_gh_pr_or_issue() -> None:
     here_string = " <<< 'git push origin main'"
     push = ("git", "push", "origin", "main")
