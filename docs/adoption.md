@@ -44,9 +44,9 @@ The copied files pin the kit in three places:
 | Pre-commit hooks | `.pre-commit-config.yaml` |
 | Renovate preset | `renovate.json` |
 
-In all three, replace `OWNER` with the kit owner's GitHub name, `<tag>` with the newest release tag
-and `<sha>` with that tag's commit. This lists the newest tags, each after its commit; where a tag
-has a second line ending in `^{}`, use that one:
+In all three, replace `OWNER` with the kit owner's GitHub name. Replace `<tag>` with the newest
+release tag and `<sha>` with that tag's commit. This lists the newest tags, each after its commit.
+Where a tag has a second line ending in `^{}`, use that one:
 
 ```bash
 git ls-remote --tags --sort=-v:refname https://github.com/OWNER/agent-safeguards | head -4

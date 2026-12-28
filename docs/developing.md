@@ -73,7 +73,7 @@ What limits its cost, in API-equivalent dollars:
 | Each skill's run | $50 for `conventions`, $5 for every other skill |
 
 - A `conventions` run has 56 calls, or 28 when it reuses the without-skill arms.
-- Before a call starts, the runner reserves its agent budget or Codex reservation plus twice each grader call's budget. It doubles the grader budget because it prices grader input at Sonnet 5.5's 1-hour cache-write rate.
+- Before a call starts, the runner reserves its agent budget or Codex reservation plus twice each grader call's budget. The grader budget is doubled because grader input is priced at Sonnet 5.5's 1-hour cache-write rate.
 - A grader call's cost depends mainly on the workspace `evals/show-workspace.js` passes it: up to 20,000 characters of each file, adding files until past 60,000 in all.
 - The runner starts no call whose reservation would take the run past the cap. It stops after any call that costs more than its reservation or reports no cost.
 - The SDK lets the response that reaches a budget complete, so a call can pass its budget by that response. A run passes its cap by at most one Codex call's overspend plus the last response of a Claude call at its budget.
@@ -124,7 +124,7 @@ The `retro` skill runs `mine-sessions` and reads its summary instead of raw sess
 
 ## Release
 
-Before the release pull request, run `python3 checks/skills-lint/check --release`. For each missing or stale result it names, run the evals and commit the new results in their own pull request.
+Before the release pull request, run `python3 checks/skills-lint/check --release`. For each missing or stale result it names, run the evals and commit the new results in their own pull request. The README quotes the `conventions` pass rates, so update them with a new result.
 
 A release is one gate-only pull request and then the owner's tag. `CHANGELOG.md`, `VERSION`, `pyproject.toml`, `uv.lock` and `.claude-plugin/plugin.json` are protected paths, and the release pull request changes only them:
 

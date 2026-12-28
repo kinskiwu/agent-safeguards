@@ -1,6 +1,6 @@
 # Machine safeguards
 
-This page installs and updates the kit on a machine, then says what the installers change and what each guard sees. The [threat model](threat-model.md) says what the guards defend against and where they stop.
+This page installs and updates the kit on a machine. It then says what the installers change and what each guard sees. The [threat model](threat-model.md) says what the guards defend against and where they stop.
 
 ## Install
 
