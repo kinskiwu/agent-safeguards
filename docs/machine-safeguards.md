@@ -45,6 +45,8 @@ The session-start hook runs once, when a new session starts. It warns when the r
 
 Repos of other owners, such as a work organisation, keep their normal login.
 
+The agents' App has no Workflows, Secrets, Environments or Variables permission.
+
 Inside the scope nothing falls back. A missing config or key, or a failed mint, stops git and `gh` with the next step. After the App helper, a last helper prints `quit=1`, so git stops even when the App helper crashes.
 
 `app-token token` prints the installation token. It caches the token in `~/.cache/agent-safeguards/app-token.json`, mode 0600, and mints a new one when under 5 minutes remain.
@@ -60,26 +62,6 @@ git matches the scope's path case-sensitively, so a remote spelled `https://gith
 - the branch requires no status check, or a required check has no pinned source;
 - the token can list deploy keys, which needs Administration access;
 - GitHub's answer cannot be read, or holds more rules than one page.
-
-### Reviewer identity
-
-Three identities keep the duties apart: the author App writes, the reviewer App reviews and only the owner approves. The [reviewer workflow](../.github/workflows/reviewer.yml) posts reviews as the reviewer App. That App needs only **Pull requests: Read and write**. It never approves, and an approval from it would not count.
-
-The workflow reads these settings, which only the owner changes:
-
-| Where | Name | Holds |
-|---|---|---|
-| Repository variable | `REVIEWER_LOGIN` | The reviewer App's login, ending in `[bot]` |
-| Repository variable | `AUTHOR_LOGIN` | The author App's login, ending in `[bot]` |
-| `reviewer-model` environment secret | `CLAUDE_CODE_OAUTH_TOKEN` | The owner's subscription token, from `claude setup-token` |
-| `reviewer-post` environment variable | `REVIEWER_CLIENT_ID` | The reviewer App's client ID |
-| `reviewer-post` environment secret | `REVIEWER_PRIVATE_KEY` | The reviewer App's private key |
-
-The subscription token is static and valid for one year. Runs draw on the plan's usage limits, and the workflow sets no cap across runs. The owner replaces it before it expires. Keep [usage credits](https://support.claude.com/en/articles/12429409-extra-usage-for-paid-claude-plans) off, or set their monthly spend limit.
-
-To revoke it, the owner uses [claude.ai settings](https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions). Deleting the GitHub secret does not revoke the token.
-
-Both environments must accept only the `main` branch. [This command](gh-cheatsheet.md#reviewer-workflow) checks it. An Actions policy allows `pull_request_target` for this workflow file only. The author App has no Workflows, Secrets, Environments or Variables permission.
 
 ## What each guard sees
 

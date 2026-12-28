@@ -83,36 +83,6 @@ gh pr view 1 --json closingIssuesReferences --jq '[.closingIssuesReferences[].nu
 gh pr merge 1 --rebase --match-head-commit <tested-sha> # with the owner's approval or standing permission
 ```
 
-## Reviewer workflow
-
-Set the two [login variables](machine-safeguards.md#reviewer-identity) the workflow reads, with the real `gh`:
-
-```bash
-gh variable set REVIEWER_LOGIN -R $R --body 'REVIEWER-APP[bot]'
-gh variable set AUTHOR_LOGIN -R $R --body 'AUTHOR-APP[bot]'
-```
-
-Check the branches of both environments. Each must print exactly `[["branch","main"]]`:
-
-```bash
-gh api repos/$R/environments/reviewer-model/deployment-branch-policies --jq '[.branch_policies[]|[.type,.name]]'
-gh api repos/$R/environments/reviewer-post/deployment-branch-policies --jq '[.branch_policies[]|[.type,.name]]'
-```
-
-Create the model token, then store it. `gh` asks you to paste it, so it stays out of your shell history:
-
-```bash
-claude setup-token
-gh secret set CLAUDE_CODE_OAUTH_TOKEN -R $R --env reviewer-model
-```
-
-Find its runs, and read why one failed:
-
-```bash
-gh run list -R $R --workflow reviewer.yml
-gh run view <run-id> -R $R --log-failed
-```
-
 ## Pinning actions by SHA
 
 Latest release tag, then the commit it points to (`^{}` peels annotated tags):

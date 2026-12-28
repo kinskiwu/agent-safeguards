@@ -28,12 +28,6 @@ That left the depth to the agent's judgment. A docs PR with one code file in a s
 
 `conventions`, PR flow step 3, runs the check. A fresh reviewer agent does each round, in at least that many rounds. A security control gets two rounds wherever it lives.
 
-In a repo with the [reviewer workflow](0010-reviewer-workflow.md), the work splits:
-
-- With one round or more, a reviewer agent reviews beside the workflow's first review.
-- A push after that review starts the workflow's second review. It replaces the second agent round.
-- When a workflow review does not arrive, reviewer agents do its rounds.
-
 Each round covers the same perspectives. The `## Code Review Rules` block in `AGENTS.md` and `templates/repo/AGENTS.kit.md` names them. They follow [Google's code review guide](https://google.github.io/eng-practices/review/reviewer/looking-for.html), plus security and reuse. A perspective with no evidence goes under `Unproven`, never as an issue.
 
 ## Consequences
