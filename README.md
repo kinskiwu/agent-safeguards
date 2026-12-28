@@ -12,9 +12,9 @@ I mainly built it for myself, but feel free to use it if you find it useful.
 
 ## How it works
 
-![On the machine, guards refuse a risky tool call and pre-commit runs fast checks. An agent can bypass both. On GitHub, the CI gate runs the check list from the base branch, and a ruleset lets a pull request reach main only when the required checks pass and any required approval is given.](docs/diagrams/change-path.svg)
+![On the machine, guards refuse a risky tool call and pre-commit runs fast checks. An agent can bypass both. On GitHub, the CI gate runs the check list from the base branch. A ruleset then lets a pull request reach main only when its rules are met.](docs/diagrams/change-path.svg)
 
-Guards catch mistakes early, and GitHub is the boundary for the default branch. The [threat model](docs/threat-model.md) covers what a guard cannot see, and how to protect secrets and infrastructure.
+Guards catch mistakes early, and GitHub is the boundary for the default branch. You set its ruleset, and `doctor --repo` checks it. The [threat model](docs/threat-model.md) covers what a guard cannot see, and how to protect secrets and infrastructure.
 
 ## What it looks like
 
@@ -34,10 +34,10 @@ gate-change FAIL 0.08s exit 1
 
 ## Design choices
 
-- **A pull request cannot change the list of checks that judges it.** CI reads that list from the base branch. [How it works](docs/how-it-works.md#what-the-ci-gate-trusts) covers what the gate trusts.
-- **Agents have their own identity.** They act as a [GitHub App without admin or workflow rights](docs/machine-safeguards.md#agent-identity). A ruleset can then require [my approval](docs/decisions/0003-owner-approves-merges.md) for their pull requests.
-- **Review depth follows risk.** A check reads the changed files and sets the [minimum number of review rounds](docs/decisions/0007-review-depth.md). A fresh agent that did not write the code does each one.
-- **Skills are measured.** In the latest [eval](evals/conventions/result.json), Claude Code met 96% of expectations with the `conventions` skill and 54% without it. Codex met 85% and 41%.
+- **The base branch decides what judges a pull request.** CI reads the list of checks from there, so an edited list never judges its own pull request once a repo has one. [How it works](docs/how-it-works.md#what-the-ci-gate-trusts) covers what the gate trusts.
+- **Agents have their own identity.** In my repos they act as a [GitHub App without admin or workflow rights](docs/machine-safeguards.md#agent-identity). A ruleset can then require [my approval](docs/decisions/0003-owner-approves-merges.md) for their pull requests.
+- **Review depth follows risk.** A check reads the changed files and prints the [minimum number of review rounds](docs/decisions/0007-review-depth.md). The pull request flow follows it, with a fresh agent that did not write the code.
+- **The skills I wrote are measured.** In the last recorded [eval](evals/conventions/result.json), Claude Code met 96% of expectations with the `conventions` skill and 54% without it. Codex met 85% and 41%.
 
 ## Use it
 
