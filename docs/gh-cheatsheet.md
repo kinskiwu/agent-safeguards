@@ -35,7 +35,7 @@ List the rules that protect `main`. An empty list means no ruleset protects it:
 gh api repos/$R/rules/branches/main
 ```
 
-Create this ruleset where agents act as the GitHub App, so the owner can approve their PRs. It blocks deletion and force pushes, and needs one approval and the `check` job. It lists no bypass actors, and `integration_id` 15368 pins the check to GitHub Actions. Where a standing permission lets agents merge, set `required_approving_review_count` to `0`:
+Create this ruleset where agents act as the GitHub App, so the owner can approve their PRs. It blocks deletion and force pushes, and needs one approval and the `check` job. It lists no bypass actors, and `integration_id` 15368 pins the check to GitHub Actions. Where a standing permission lets agents merge without the owner's approval, set `required_approving_review_count` to `0`. That removes GitHub's hold on every PR, covered by the permission or not:
 
 ```bash
 gh api -X POST repos/$R/rulesets --input - <<'EOF'
@@ -50,7 +50,7 @@ gh api -X POST repos/$R/rulesets --input - <<'EOF'
 EOF
 ```
 
-To change it, send the whole body again with `gh api -X PUT repos/$R/rulesets/<id>`. `python3 harness/doctor --repo` checks the required checks, their pinned sources and the bypass actors with the agent's token. [Machine safeguards](machine-safeguards.md#agent-identity) lists what it fails.
+To change it, send the whole body again with `gh api -X PUT repos/$R/rulesets/<id>`. `python3 harness/doctor --repo` checks the pull request rule, the required checks and their sources, and the bypass actors with the agent's token. [Machine safeguards](machine-safeguards.md#agent-identity) lists what it fails.
 
 ## Issues
 

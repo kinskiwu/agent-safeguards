@@ -69,7 +69,7 @@ It runs only for same-repository pull requests from the owner or the author App.
 
 | An injected model could | Bound |
 |---|---|
-| Write false or empty findings | The review is advisory, and the owner still reads the diff. |
+| Write false or empty findings | The review is advisory, and the owner reads the diff of each PR they approve. |
 | Put a link or a mention in a finding | `ci/reviewer post` renders model text as code and caps each field. |
 | Copy a token into a finding | `Read(//proc/**)` is denied, and `post` refuses token patterns. It would not catch an encoded, split or spaced token. |
 | Use up the plan's usage limits | A $1 estimated budget per run and a job timeout. The workflow caps no total across runs. |
