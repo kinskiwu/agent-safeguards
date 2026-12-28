@@ -17,7 +17,7 @@ Claude Code and Codex share one set of guards, so each rule is written once.
 
 ## What the CI gate trusts
 
-A pull request is untrusted input. The gate takes the list of checks and commands from the base branch, and the kit checks from the pinned release.
+A pull request is untrusted input. The gate takes the list of checks and commands from the base branch. The kit checks come from the pinned release.
 
 ![The base branch supplies the trusted list of checks and commands, and the pull request supplies untrusted code. The CI gate runs the kit checks, then the repository's commands. It fails if either fails or cannot run.](diagrams/ci-gate.svg)
 
@@ -29,7 +29,7 @@ What this leaves open:
 
 - **What a command does.** A command runs the pull request's code, so a changed test script changes the result. The kit protects common tool config, but not manifests such as `package.json`. A repository adds those to [`protected_paths`](work-types.md#gate-files).
 - **The workflow file.** A pull request that edits it could skip the gate. The agents' [GitHub App](machine-safeguards.md#agent-identity) has no Workflows permission, so GitHub refuses that push from the App.
-- **The first pull request.** Until the base branch has a config, the gate warns and uses the pull request's own.
+- **The first pull request.** It has no older list to be judged by, as [work types](work-types.md#how-the-lists-run) explains.
 - **The merge.** A weaker list can still merge if nobody objects. Only a ruleset that requires an approval holds that merge on the server.
 
 The pre-commit hook runs the same runner, `checks/run`, with the `fast` list and the config in the working copy. [Work types](work-types.md#how-the-lists-run) has the full rules.

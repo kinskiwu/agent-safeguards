@@ -67,7 +67,7 @@ What limits its cost, in API-equivalent dollars:
 - Before a call starts, the runner reserves its agent budget or Codex reservation plus twice each grader call's budget. The grader budget is doubled because grader input is priced at Sonnet 5.5's 1-hour cache-write rate.
 - A grader call's cost depends mainly on the workspace `evals/show-workspace.js` passes it: up to 20,000 characters of each file, adding files until past 60,000 in all.
 - The runner starts no call whose reservation would take the run past the cap. It stops after any call that costs more than its reservation or reports no cost.
-- The SDK lets the response that reaches a budget complete, so a call can pass its budget by that response. A run passes its cap by at most one Codex call's overspend plus the last response of a Claude call at its budget.
+- The SDK lets the response that reaches a budget complete, so a call can pass its budget by that response. A run can therefore pass its cap. The most it adds is one Codex call's overspend plus the last response of a Claude call.
 - The stop message says whether the run stayed within the cap.
 
 If a skill does not beat its baseline on a harness, report the result to the owner. Do not tune the skill or its suite just to make it pass.

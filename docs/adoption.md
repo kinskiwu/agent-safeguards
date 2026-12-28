@@ -1,7 +1,7 @@
 # Repository adoption
 
-This page adds the kit's checks to a repository: the files to copy, the pull requests to open and
-the settings to change. The [glossary](glossary.md) defines the terms.
+This page adds the kit's checks to a repository. It covers the files to copy, the pull requests to
+open and the settings to change. The [glossary](glossary.md) defines the terms.
 
 You need:
 
@@ -15,14 +15,14 @@ You need:
 
 1. Create `.agent-safeguards.toml` with the repository's work types, `fast` and `full` checks,
    and repository commands. [Work types](work-types.md) defines the lists and starting sets.
-   Until the base branch has this file, CI warns and uses the pull request's copy. CI runs the
-   kit's checks, then the optional `setup` script, then the repository commands.
+   CI runs the kit's checks, then the optional `setup` script, then the repository commands.
 2. Copy the files in [`templates/repo/`](../templates/repo/), hidden ones included, and
    [pin the kit](#pin-the-kit).
 3. Merge the rules in `AGENTS.kit.md` into the repository's `AGENTS.md`, then delete
    `AGENTS.kit.md`. The rules call the repository's gate `just check`; add that recipe, or name
-   your own command. `templates/repo/` also holds the pull request template and an empty
-   `docs/plans/` folder for agents' plans.
+   your own command. A `justfile` goes in the [gate-only pull request](#merge-in-two-pull-requests).
+   `templates/repo/` also holds the pull request template and an empty `docs/plans/` folder for
+   agents' plans.
 4. Generate `CLAUDE.md` from `AGENTS.md`. The hook needs the filled-in `.pre-commit-config.yaml`
    on disk, not committed. It reports a failure when it writes the file; that is expected.
 
@@ -61,9 +61,9 @@ Open the instructions pull request first. It adds the pull request template, `do
 `AGENTS.md` and `CLAUDE.md`.
 
 After it merges, open a gate-only pull request with `.agent-safeguards.toml`,
-`.claude/settings.json` and the three pin files. `gate-change` rejects a pull request that
-mixes these files, or any path in `protected_paths`, with changes other than a few
-[Markdown docs](work-types.md#gate-files).
+`.claude/settings.json` and the three pin files. Add the `justfile` if you wrote one.
+`gate-change` rejects a pull request that mixes gate files with other changes.
+[Work types](work-types.md#gate-files) lists the gate files and the docs that may go with them.
 
 ## Set the repository policy
 

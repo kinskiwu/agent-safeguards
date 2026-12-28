@@ -44,7 +44,7 @@ python3 harness/codex/install
 python3 harness/doctor --harness codex
 ```
 
-**Expected result:** `doctor` prints `doctor: recorded codex <version> as contract-tested` when everything passes.
+**Expected result:** `doctor` prints `doctor: recorded codex codex-cli <version> as contract-tested` when everything passes.
 
 Then run `/hooks` in Codex to review and trust the installed hooks.
 
