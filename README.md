@@ -60,7 +60,7 @@ gate-change FAIL 0.08s exit 1
 ## Design choices
 
 - **A pull request cannot change the list that judges it.** Once a repo has a list, CI reads it from the base branch. The checks still run the pull request's code, so [some limits remain](docs/how-it-works.md#what-the-ci-gate-trusts).
-- **Agents have their own identity.** They act as a [GitHub App without admin or workflow rights](docs/machine-safeguards.md#agent-identity), so GitHub can tell their work from mine. A ruleset can then require my approval. This repo's requires only passing checks, so [approval rests on the agents' instructions](docs/decisions/0003-owner-approves-merges.md).
+- **Agents have their own identity.** They act as a [GitHub App without admin or workflow rights](docs/machine-safeguards.md#agent-identity), so GitHub can tell their work from mine. A ruleset can then require my approval. This repo's requires a pull request and passing checks, so [approval rests on the agents' instructions](docs/decisions/0003-owner-approves-merges.md).
 - **I stopped hardening the guards.** Reviews kept finding bypasses the threat model accepts, while real sessions hit false blocks. [New behaviour now needs a real case](docs/decisions/0004-freeze-guard-scope.md). The cost is that a known bypass can stay open.
 - **When in doubt, block.** A check that cannot run fails, and a guard refuses a command it cannot read. One exception: Codex [lets a call through](docs/machine-safeguards.md#guard-timeouts) when a guard times out.
 - **Standard library only.** Guards run on the machine's own Python. The cost is a hand-written shell parser, which I kept after [testing three existing ones](docs/decisions/0001-shell-parser.md) on 689 commands.
