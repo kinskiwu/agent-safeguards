@@ -2656,6 +2656,16 @@ LEARNED_CASES = (
         'grep -n "\\$\'" notes.md && git log -1',
         blocks=False,
     ),
+    bash(
+        "no-secret-read",
+        "python3 -I - <<'EOF'\nprint(len(set(b)-set(g)))\nEOF",
+        blocks=False,
+    ),
+    bash(
+        "no-secret-read",
+        "python3 -I - <<'EOF'\nx=1; set(a)\nEOF",
+        blocks=False,
+    ),
     # learn-case adds new cases above this line
 )
 
