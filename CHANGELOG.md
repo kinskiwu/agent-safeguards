@@ -6,6 +6,16 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 
 ## Unreleased
 
+## 0.18.0 - 2026-12-27
+
+### Changed
+
+- The PR flow in `conventions` has three roles. A tech lead opens the issues and merges, and a developer writes the code. A fresh reviewer reviews each PR that `review-depth` gives a round. With no tech lead, the session that wrote the code takes every step, with a fresh reviewer. PR comments start with the writer's role.
+- An agent merges a PR with the owner's approval of it, or under a standing permission. A permission counts only from `AGENTS.md` or `CLAUDE.md` on the default branch, or the owner's global agent instructions. Under one, an agent merges no code it wrote and no PR that adds or changes a standing permission. It also merges no PR with an unsettled blocking finding.
+- Agents merge with `gh pr merge --rebase --match-head-commit <sha>`, then run the repo's checks on the default branch.
+- `harness/doctor --repo` no longer requires an approval, so a pull request rule with a count of 0 passes. It fails a default branch with no pull request rule or no required status check. A repo that requires no check adds one. To use a standing permission, set the ruleset's `required_approving_review_count` to `0`. That removes GitHub's hold on every PR, covered by the permission or not.
+- The owner may record a standing permission without first counting clean PRs. [Promotion](docs/promotion.md#standing-permission) says what that gives up.
+
 ## 0.17.0 - 2026-12-25
 
 ### Added
