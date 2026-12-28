@@ -86,7 +86,7 @@ MAX_LISTED = 10_000
 WIDE_GLOB = f"a glob that lists more than {MAX_LISTED} files"
 STRING_LITERAL = re.compile(r"""(['"])(.*?)\1""")
 # A command whose first heredoc is, to every shell, the program Python
-# runs. Any character with a shell meaning not listed here fails it.
+# runs. A character with any other shell meaning fails the match.
 PYTHON_HEREDOC = re.compile(
     r"""
     (?:[\w./:=@%+, \t\n;&|-]*[;&|\n])?              # commands before it
@@ -108,7 +108,10 @@ PYTHON_SET_NAME = "set_type"
 def decide(hook: HookInput, repo: Path) -> str | None:
     rules = defaults.load().no_secret_read
 
-    command = rename_python_sets(hook.command)
+    # make and just may run each line of a recipe in its own shell, so
+    # only the text the tool was given is sure to hold a whole heredoc.
+    typed = hook.command == hook.tool_input.get("command")
+    command = rename_python_sets(hook.command) if typed else hook.command
     if any(map(dumps_environment, shellscan.shell_commands(command))):
         return ENVIRONMENT_DUMP_REASON
 

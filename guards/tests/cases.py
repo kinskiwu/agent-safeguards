@@ -476,7 +476,7 @@ ENVIRONMENT_READS = (
 )
 # Python reads these bodies, where `set(` calls its set type.
 PYTHON_SET_CALLS = (
-    "python3 - <<'EOF'\nprint(len(set(b)-set(g)))\nEOF",
+    "python3 -I -u - <<'EOF'\nprint(len(set(b)-set(g)))\nEOF",
     "cd src && PYTHONPATH=. python3.14 - x <<'EOF' 2>&1 | tail -5\nx=1; set(a)\nEOF",
     'git status\n.venv/bin/python -B <<"EOF" > out.txt\nset(a)\nEOF\nls',
 )
@@ -1537,6 +1537,9 @@ SCRIPT_FILES: dict[str, str | bytes] = {
     "inc4/Makefile": "Makefile: FORCE\n\tgit push origin main\nFORCE:\nbuild:\n\techo hi\n",
     "wd3/justfile": '[working-directory: """sub"""]\nwd:\n    ./only.sh\n',
     "inc/Makefile": "include gen.mk\nbuild:\n\techo hi\ngen.mk:\n\tgit push origin main\n",
+    # make and just run each of these lines in a shell of its own.
+    "pyset/Makefile": "SHELL := zsh\nx:\n\tpython3 - <<'EOF'\n\tset(N)\n\tEOF\n",
+    "pyset/justfile": "set shell := ['zsh', '-c']\nx:\n  -python3 - <<'EOF'\n  -set(N)\n  EOF\n",
     "big/Makefile": "".join(f"{goal}:\n\techo {goal * 11000}\n" for goal in "abcde"),
     "only.sh": "echo clean\n",
     "np.cmd": "git push origin main\n",
@@ -1686,6 +1689,8 @@ SCRIPT_RUNS = (
     ("no-main-push", "make -C inc4 build", True),
     ("no-secret-read", "bash read-env.sh", True),
     ("no-secret-read", "make env", True),
+    ("no-secret-read", "make -k -C pyset x", True),
+    ("no-secret-read", "just -f pyset/justfile x", True),
     ("no-secret-read", "./build.sh", False),
     ("no-iac-mutation", "./apply.sh", True),
     ("no-iac-mutation", "bash scripts/deploy.sh", True),
