@@ -6,6 +6,14 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 
 ## Unreleased
 
+### Added
+
+- `conventions` states a branch naming rule: `<type>/<short-slug>`, such as `feat/reviewer-script`. Rename a generated branch before its first push.
+
+### Removed
+
+- The kit's reviewer workflow, which ran in this repo only, is gone. `conventions` drops its PR flow steps and the `pull_request_target` exception.
+
 ## 0.18.0 - 2026-12-27
 
 ### Changed
