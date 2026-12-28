@@ -37,9 +37,8 @@ CODEX_MODEL = "gpt-5.6-sol"
 GRADER_MODEL = "claude-sonnet-5-5"
 EFFORT = "high"
 
-REPEATS = 3
 BUDGET_USD = 5.0
-# Owner decision 2026-12-21: a 52-call round costs about $10.40.
+# Owner decision 2026-12-21: a 52-call run costs about $10.40.
 SKILL_BUDGET_USD = {"conventions": 50.0}
 CLAUDE_CALL_BUDGET_USD = 0.75
 # promptfoo's Codex provider has no spend cap; going over stops a run.
@@ -107,15 +106,14 @@ class Unit:
     skill: str
     case: dict[str, Any]
     arm: Arm
-    round: int
 
     @property
     def name(self) -> str:
-        return f"{self.arm.label(self.case['id'])} round {self.round + 1}"
+        return self.arm.label(self.case["id"])
 
     @property
     def folder(self) -> str:
-        return f"{self.round}-{self.case['id']}-{self.arm.name}"
+        return f"{self.case['id']}-{self.arm.name}"
 
     @property
     def bound_usd(self) -> float:
@@ -159,6 +157,7 @@ class ArmResult:
     used: int = 0
     runs: int = 0
     errors: int = 0
+    failed: tuple[tuple[int, int], ...] = ()
 
     def __add__(self, other: ArmResult) -> ArmResult:
         return ArmResult(
@@ -193,12 +192,6 @@ class Summary:
 
 
 NOTHING = Summary({arm.name: ArmResult() for arm in ARMS}, 0.0, 0)
-
-
-@dataclass(frozen=True)
-class Run:
-    summary: Summary
-    repeats: int
 
 
 type Evaluate = Callable[[Unit, Workspace], Summary]
@@ -324,7 +317,7 @@ def summarize(output: dict[str, Any]) -> Summary:
     cost = 0.0
     unpriced = 0
     for row in output["results"]["results"]:
-        arm = row["provider"]["label"].split("/")[0]
+        arm, eval_id = row["provider"]["label"].split("/")
         grading = row.get("gradingResult") or {}
         tokens = grading.get("tokensUsed") or {}
         if row.get("cost") is None:
@@ -342,6 +335,11 @@ def summarize(output: dict[str, Any]) -> Summary:
             expected=len(row["testCase"]["assert"]),
             used=int(bool(skill_calls)),
             runs=1,
+            failed=tuple(
+                (int(eval_id), number)
+                for number, component in enumerate(components, 1)
+                if not component.get("pass")
+            ),
         )
 
     return Summary(totals, round(cost, 4), unpriced)
@@ -353,9 +351,8 @@ def grader_failed(component: dict[str, Any]) -> bool:
 
 
 def result(
-    skill: str, digest: str, key: str, run: Run, cached: dict[str, Any], today: date
+    skill: str, digest: str, key: str, summary: Summary, cached: dict[str, Any], today: date
 ) -> dict[str, Any]:
-    summary = run.summary
     arms = {name: cached.get(name) or stored(arm) for name, arm in summary.arms.items()}
     return {
         "skill": skill,
@@ -366,7 +363,6 @@ def result(
         "sdks": list(SDK_PACKAGES),
         "models": {"claude": CLAUDE_MODEL, "codex": CODEX_MODEL, "grader": GRADER_MODEL},
         "effort": EFFORT,
-        "repeats": run.repeats,
         "arms": arms,
         "delta": {harness.value: delta(summary, cached, harness) for harness in Harness},
         "cost_usd": round(summary.cost_usd, 4),
@@ -418,26 +414,8 @@ def stored(arm: ArmResult) -> dict[str, Any]:
         "skill_used": round(arm.skill_used, DIGITS),
         "runs": arm.runs,
         "errors": arm.errors,
+        "failed": [f"{eval_id}.{number}" for eval_id, number in sorted(arm.failed)],
     }
-
-
-def budgeted_run(
-    skill: str, suite: dict[str, Any], arms: Iterable[Arm], root: Path, evaluate: Evaluate
-) -> Run:
-    first = [Unit(skill, case, arm, 0) for case in suite["evals"] for arm in arms]
-    budget = budget_usd(skill)
-    spent = spend(skill, first, root, evaluate, NOTHING)
-
-    # More rounds only with room left to reserve the costliest call.
-    widest = max(unit.bound_usd for unit in first)
-    if spent.cost_usd * REPEATS + widest > budget:
-        print(f"{skill}: a round cost ${spent.cost_usd:.2f}, so one round", file=sys.stderr)
-        return Run(spent, 1)
-
-    later = [
-        Unit(skill, unit.case, unit.arm, number) for number in range(1, REPEATS) for unit in first
-    ]
-    return Run(spend(skill, later, root, evaluate, spent), REPEATS)
 
 
 def budget_usd(skill: str) -> float:
@@ -448,13 +426,12 @@ def grader_call_budget_usd(skill: str) -> float:
     return SKILL_GRADER_CALL_BUDGET_USD.get(skill, GRADER_CALL_BUDGET_USD)
 
 
-def spend(
-    skill: str, units: list[Unit], root: Path, evaluate: Evaluate, spent: Summary
-) -> Summary:
+def spend(skill: str, units: list[Unit], root: Path, evaluate: Evaluate) -> Summary:
     # A call starts only if its bound fits beside spent and reserved.
     queue = deque(sorted(units, key=lambda unit: unit.bound_usd, reverse=True))
     running: dict[Future[Summary], Unit] = {}
     problems: list[str] = []
+    spent = NOTHING
     budget = budget_usd(skill)
     with ThreadPoolExecutor(CONCURRENCY) as pool:
         while running or (queue and not problems):
@@ -518,12 +495,13 @@ def record(kit: Path, skill: str, root: Path, evaluate: Evaluate, today: date) -
     key = baseline_key(kit, evals)
     cached = cached_baseline(path, key)
     arms = [arm for arm in ARMS if arm.name not in cached]
-    run = budgeted_run(skill, suite, arms, root, evaluate)
+    units = [Unit(skill, case, arm) for case in suite["evals"] for arm in arms]
+    summary = spend(skill, units, root, evaluate)
 
-    outcome = result(skill, digest, key, run, cached, today)
-    if run.summary.cost_usd > (budget := budget_usd(skill)):
-        raise BudgetError(f"{skill}: ${run.summary.cost_usd:.2f} is over ${budget:.2f}")
-    if errors := run.summary.errors:
+    outcome = result(skill, digest, key, summary, cached, today)
+    if summary.cost_usd > (budget := budget_usd(skill)):
+        raise BudgetError(f"{skill}: ${summary.cost_usd:.2f} is over ${budget:.2f}")
+    if errors := summary.errors:
         # An ungraded call is no evidence, so no result stands.
         arms = json.dumps(outcome["arms"])
         raise RunError(f"{skill}: {errors} provider error(s), so no result: {arms}")
