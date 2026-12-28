@@ -1,6 +1,85 @@
 # Machine safeguards
 
-What `harness/claude/install`, `harness/codex/install`, `harness/update`, `harness/doctor` and `harness/app-token` do, and where the guards stop. The install commands are in the [README](../README.md#install-the-machine-safeguards). The [threat model](threat-model.md) says what the guards defend against.
+This page installs and updates the kit on a machine. It then says what the installers change and what each guard sees. The [threat model](threat-model.md) says what the guards defend against and where they stop.
+
+## Install
+
+You need:
+
+- **Python 3.14 or newer** as `python3`. The installers, `doctor` and the session-start hook use it. The guards run on `python3.14` or `python3` from `PATH`. Without one, every guard blocks and names an install command.
+- **`uv`**, for `doctor`.
+- **Claude Code 2.1.295 or newer**, if you use Claude Code. Older versions do not block on a [guard timeout](#guard-timeouts), and `doctor` fails them.
+
+Work from a clone at the newest release tag. In every command, replace `OWNER` with the kit owner's GitHub name and `<tag>` with that tag:
+
+```bash
+git clone https://github.com/OWNER/agent-safeguards.git
+cd agent-safeguards
+git checkout <tag>
+```
+
+Then do the steps for each harness you use.
+
+### Claude Code
+
+Install the plugin and safeguards once per config folder. `CLAUDE_CONFIG_DIR` selects the folder, and the default is `~/.claude`. Without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` first.
+
+```bash
+claude plugin marketplace add 'OWNER/agent-safeguards#<tag>'
+claude plugin install agent-safeguards@agent-safeguards --scope user
+python3 harness/claude/install --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+python3 harness/doctor --harness claude --config-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+```
+
+**Expected result:** `doctor` prints `doctor: recorded claude <version> as contract-tested` when everything passes.
+
+For each additional config folder, set `CLAUDE_CONFIG_DIR` to its path and run all four commands again.
+
+### Codex
+
+Install once per machine:
+
+```bash
+python3 harness/codex/install
+python3 harness/doctor --harness codex
+```
+
+**Expected result:** `doctor` prints `doctor: recorded codex <version> as contract-tested` when everything passes.
+
+Then run `/hooks` in Codex to review and trust the installed hooks.
+
+### Agents' GitHub App
+
+This step is optional. It gives agents their own GitHub login in the owner's personal repos. [Agent identity](#agent-identity) shows it.
+
+## Kit versions
+
+`harness/update` moves a machine to a kit release.
+
+Each session warns when the repository's CI action pin differs from the running kit. For a newer pin, the warning names the `harness/update` command. For an older pin, it asks you to update the repository's pins.
+
+### Update the machine safeguards
+
+Run `harness/update` with the new release tag from any kit clone:
+
+```bash
+python3 harness/update <tag>
+```
+
+It runs these steps and stops at the first that fails:
+
+1. It checks out the tag in `${XDG_DATA_HOME:-~/.local/share}/agent-safeguards/<tag>`. It refuses a folder at another commit or with local changes.
+2. It points the user-scope `agent-safeguards` marketplace at that folder, then installs and updates the plugin at user scope.
+3. It removes the kit's project-scope plugin installs. It names and skips a project that still enables the plugin in `.claude/settings.json`. It also skips a deleted project folder it cannot recreate.
+4. It runs that folder's Claude Code and Codex installers, then `doctor` for both harnesses.
+
+`--config-dir` selects a Claude Code config folder; repeat it for each folder. The default is `$CLAUDE_CONFIG_DIR`, or `~/.claude`.
+
+### Plugin updates
+
+The Claude Code installer sets `DISABLE_AUTOUPDATER=1`, which stops Claude Code and plugin auto-updates. Pass `--no-freeze-plugins` to `harness/update` or `harness/claude/install` to set `FORCE_AUTOUPDATE_PLUGINS=1` as well. Plugins then update again, while Claude Code stays frozen.
+
+Frozen is the default. An updated plugin can add hooks that run beside the guards, and `doctor` never tested them.
 
 ## What the installers change
 
@@ -23,7 +102,7 @@ Codex calls each guard through `guards/run`. A call passes only when the kit's w
 - the deny-rule tests, which check the deny rules directly;
 - the parity tests, which route sample payloads through the kit's hook wiring for both harnesses.
 
-It records each running harness version only when every check passes, both harnesses included. `--skip-tests` runs the other checks and records nothing.
+It records each running harness version only when every check passes. Without `--harness`, it checks both harnesses and both must pass. `--skip-tests` runs the other checks and records nothing.
 
 `doctor` also fails when Codex enables the kit as a plugin. `harness/update` never moves that copy, so it falls behind.
 
@@ -31,11 +110,21 @@ The session-start hook runs once, when a new session starts. It warns when the r
 
 ## Agent identity
 
-`harness/app-token` makes git and `gh` act as the agents' GitHub App in the owner's repos. It reads `~/.config/agent-safeguards/app-token.json`:
+In the owner's personal repos, agents act as a GitHub App. `harness/app-token` makes git and `gh` use it there.
+
+Write the App's config to `~/.config/agent-safeguards/app-token.json`:
 
 ```json
 {"client_id": "Iv23...", "installation_id": 12345678, "private_key": "~/keys/agents-app.pem", "owner": "OWNER"}
 ```
+
+Then wire git and `gh` once per machine. `--bin-dir` must come before the real `gh` on `PATH`:
+
+```bash
+python3 harness/app-token setup --bin-dir "$HOME/.local/bin"
+```
+
+In each personal repo, run the kit clone's `harness/doctor --repo`. It checks the remote and the server rules agents rely on.
 
 `setup` scopes both tools to `https://github.com/OWNER/`:
 
@@ -53,7 +142,7 @@ Inside the scope nothing falls back. A missing config or key, or a failed mint, 
 
 git matches the scope's path case-sensitively, so a remote spelled `https://github.com/Owner/` escapes it. Keep remotes spelled as the scope is.
 
-`doctor --repo` checks only the current repo's remote and server rules, with the `gh` token an agent gets there. It reads, and changes nothing. It fails when:
+`doctor --repo` reads only the current repo's remote and server rules, with the `gh` token an agent gets there. It changes nothing. It fails when:
 
 - any `origin` push URL goes over SSH, holds a password, or reaches another credential helper before the App's;
 - no ruleset protects the default branch;
@@ -88,76 +177,6 @@ Gaps:
 
 Before running `doctor` for a new Claude Code version, check its tools reference. Look for new tools that run commands, or read or send files.
 
-## Learn from a guard miss or false block
-
-A miss is an unsafe command a guard allowed. A false block is a safe command a guard blocked. Record each one as a case before fixing it:
-
-```bash
-guards/learn-case <guard> '<command text>' --blocks   # a miss: the guard should block it
-guards/learn-case <guard> '<command text>' --allows   # a false block: the guard should allow it
-```
-
-The command runs the guard on the text in the current directory and prints today's decision. The saved case runs in a plain test repo, so a `no-main-push` decision that depends on your repo's config can differ. It then appends a `bash(...)` case to `LEARNED_CASES` in [`guards/tests/cases.py`](../guards/tests/cases.py). It refuses an unknown guard and a guard and command that already have a case.
-
-`just test` now fails on that case until the guard decides the other way. Commit the failing case first, then the fix. A guard fix goes in a pull request of its own. Keep the case afterwards, because a known-bad case is never deleted.
-
-Only the owner runs `guards/learn-case`, on a command from a real session; `harness/mine-sessions --candidates` proposes them. The [threat model](threat-model.md#reporting-a-miss-or-a-false-block) says why a guard changes only on such a case.
-
-Two things are not built, because the cases already carry what they would add:
-
-- A log of block events cannot see a miss, and cannot tell a false block from a correct one. It would also add a write path to a guard that must fail closed.
-- Release notes come from the fix pull requests, as [CONTRIBUTING](../CONTRIBUTING.md#release) describes. `CHANGELOG.md` is a gate file, so a case never edits it.
-
-### Find false blocks in past sessions
-
-[`harness/mine-sessions`](../harness/mine-sessions) reads Claude Code transcripts and Codex session logs. It counts guard blocks, skill loads and CI failures. It reads only sessions from repos that `~/.config/agent-safeguards/learn.toml` lists by folder name:
-
-```toml
-include = ["agent-safeguards", "my-app"]
-```
-
-With no file it collects nothing, and a session in any other repo leaves no record.
-
-```bash
-harness/mine-sessions --since 2026-12-01
-harness/mine-sessions --since 2026-12-01 --candidates
-```
-
-The first prints blocks by guard and reason code, and each guard's unjudged share: blocks the guard could not read or crashed on. The second also prints a `guards/learn-case ... --allows` command for each unjudged block. Records go to `~/.local/state/agent-safeguards/` with mode 0600, never into a repo.
-
-Rewrite each candidate in a generic form before running it, with no private project, person, host or path, because `cases.py` is public.
-
-The `retro` skill runs `mine-sessions` and reads its summary instead of raw session logs.
-
 ## Guard timeouts
 
 A guard that runs past its 10-second timeout blocks the call in Claude Code. The hook's `"onFailure": "block"` does this and needs [Claude Code 2.1.295 or later](https://code.claude.com/docs/en/hooks). Codex has no such setting and [lets the call through](https://github.com/openai/codex/blob/7194b2177643f3c639cfc5b29f6398c545b0e7e2/codex-rs/hooks/src/events/pre_tool_use.rs#L211-L217).
-
-## Kit versions
-
-`harness/update` moves a machine to a kit release.
-
-Each session warns when the repository's CI action pin differs from the running kit. For a newer pin, the warning names the `harness/update` command. For an older pin, it asks you to update the repository's pins.
-
-### Update the machine safeguards
-
-Run `harness/update` with the new release tag from any kit clone:
-
-```bash
-python3 harness/update <tag>
-```
-
-It runs these steps and stops at the first that fails:
-
-1. It checks out the tag in `${XDG_DATA_HOME:-~/.local/share}/agent-safeguards/<tag>`. It refuses a folder at another commit or with local changes.
-2. It points the user-scope `agent-safeguards` marketplace at that folder, then installs and updates the plugin at user scope.
-3. It removes the kit's project-scope plugin installs. It names and skips a project that still enables the plugin in `.claude/settings.json`. It also skips a deleted project folder it cannot recreate.
-4. It runs that folder's Claude Code and Codex installers, then `doctor` for both harnesses.
-
-`--config-dir` selects a Claude Code config folder; repeat it for each folder. The default is `$CLAUDE_CONFIG_DIR`, or `~/.claude`.
-
-### Plugin updates
-
-The Claude Code installer sets `DISABLE_AUTOUPDATER=1`, which stops Claude Code and plugin auto-updates. Pass `--no-freeze-plugins` to `harness/update` or `harness/claude/install` to set `FORCE_AUTOUPDATE_PLUGINS=1` as well. Plugins then update again, while Claude Code stays frozen.
-
-Frozen is the default. An updated plugin can add hooks that run beside the guards, and `doctor` never tested them.

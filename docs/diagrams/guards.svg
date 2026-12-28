@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1124 330" width="1124" height="330" role="img" aria-labelledby="title desc" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">How a guard judges a tool call</title>
+  <desc id="desc">The coding agent, Claude Code or Codex, sends each tool call a guard covers to a wrapper, which starts the guard. An allowed call runs. A call is blocked when the guard refuses it, cannot read it, cannot run or crashes.</desc>
+  <defs><marker id="head" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#52606d"/></marker></defs>
+  <rect x="0.75" y="0.75" width="1122.5" height="328.5" rx="12" fill="#ffffff" stroke="#d5dbe1" stroke-width="1.5"/>
+  <rect x="24" y="66" width="200" height="76" rx="5" fill="#eaf2fd" stroke="#2f6fbf" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="124" y="99" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Coding agent</text>
+  <text x="124" y="122" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">Claude Code or Codex</text>
+  <rect x="327" y="66" width="190" height="76" rx="5" fill="#eaf2fd" stroke="#2f6fbf" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="422" y="99" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Wrapper</text>
+  <text x="422" y="122" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">finds Python</text>
+  <path d="M716 34L821 104L716 174L611 104Z" fill="#fff5dc" stroke="#b7791f" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="716" y="99" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">Guard</text>
+  <text x="716" y="122" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">call allowed?</text>
+  <rect x="930" y="73" width="170" height="62" rx="31" fill="#e6f5ec" stroke="#2f855a" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="1015" y="110.5" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">The call runs</text>
+  <rect x="309" y="241" width="520" height="66" rx="33" fill="#fdecea" stroke="#c0392b" stroke-width="1.75" stroke-linejoin="round"/>
+  <text x="569" y="269" font-size="19.5" font-weight="600" fill="#1f2933" text-anchor="middle">The call is blocked</text>
+  <text x="569" y="292" font-size="17" font-weight="400" fill="#52606d" text-anchor="middle">and the agent is told why</text>
+  <line x1="224" y1="104" x2="327" y2="104" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="275.5" y="93" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">tool call</text>
+  <line x1="517" y1="104" x2="611" y2="104" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="564" y="93" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">starts</text>
+  <line x1="821" y1="104" x2="930" y2="104" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="875.5" y="93" font-size="17" font-weight="400" fill="#1f2933" text-anchor="middle">yes</text>
+  <line x1="422" y1="142" x2="422" y2="241" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="433" y="187" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">guard cannot run</text>
+  <text x="433" y="208" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">or crashes</text>
+  <line x1="716" y1="174" x2="716" y2="241" stroke="#52606d" stroke-width="2" marker-end="url(#head)"/>
+  <text x="727" y="203" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">no, or</text>
+  <text x="727" y="224" font-size="17" font-weight="400" fill="#1f2933" text-anchor="start">unreadable</text>
+</svg>
