@@ -7,7 +7,7 @@ Agents earn autonomy one step at a time, separately for each change class within
 1. **Interactive only.** An agent works in a session the owner is watching.
 2. **A report-only unattended job,** once corrections stop: the class's tasks fit a one-paragraph prompt and a pass/fail check command with no mid-session steering, and the last 10 agent PRs in the class were clean. The job is scripted locally on an API key with a spending budget, and reports without changing anything.
 3. **Unattended draft PRs,** after 20 consecutive clean PRs and two weeks of good reports.
-4. **Auto-merge,** only after the owner records the decision in the repo. The decision names an automated test strong enough to judge the class, a recovery drill, and demotion on the first revert. The decision takes effect once `AGENTS.md` states it.
+4. **Auto-merge,** only after the owner records the decision in the repo. The decision names an automated test strong enough to judge the class, a recovery drill, and demotion on the first revert. The decision takes effect once `AGENTS.md` on the default branch states it.
 
 A PR is clean when CI passed on its first run and it was not reverted within 14 days. Commits carry no attribution lines, so owner edits on a PR are not counted. In the owner's personal repos the App authors every agent PR, so streaks can count PRs by author. Counting per class needs the repo to record each PR's class, as [change classes](change-classes.md#is-light-review-too-light) describes.
 
@@ -17,7 +17,7 @@ Each step also needs a passing [`doctor`](machine-safeguards.md#doctor) run and 
 
 ## Standing permission
 
-The four steps cover unattended work. A standing permission for a session the owner gave work to sits outside them. The owner may record it without first counting clean PRs. It takes effect once `AGENTS.md` states it.
+The four steps cover unattended work. A standing permission for a session the owner gave work to sits outside them. The owner may record it without first counting clean PRs. It takes effect once `AGENTS.md` on the default branch states it.
 
 The owner gives up the evidence the steps provide. No streak, named test, recovery drill or demotion rule stands behind the merge. A bad change can merge before the owner sees it, and a revert is the first signal.
 
