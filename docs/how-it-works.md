@@ -21,8 +21,8 @@ flowchart TB
         kit -->|"pass"| repo
     end
 
-    passed["Check passes"]
-    failed["Check fails"]
+    passed["Gate passes"]
+    failed["Gate fails"]
 
     base -->|"trusted: what runs"| gate
     head -->|"untrusted: what is judged"| gate
@@ -69,16 +69,16 @@ flowchart TB
         renovate["Renovate opens one pull request<br/>that bumps all three pins"]
         merged["Merged<br/>CI and pre-commit use the new release"]
         kept["Not merged<br/>the old release stays pinned"]
-        renovate -->|"CI passes"| merged
+        renovate -->|"CI passes, then a merge"| merged
         renovate -->|"CI fails"| kept
     end
 
     subgraph machine["On each machine, by the owner"]
         update["harness/update installs the tag"]
         good["doctor passes<br/>and records the tested versions"]
-        bad["doctor fails<br/>and records nothing"]
-        update -->|"all tests pass"| good
-        update -->|"a test fails"| bad
+        bad["doctor fails<br/>the new release stays installed,<br/>but is not recorded as tested"]
+        update -->|"every check passes"| good
+        update -->|"any check fails"| bad
     end
 
     start["Session start<br/>warns if the CI pin and the machine differ"]
@@ -88,6 +88,8 @@ flowchart TB
     repo --> start
     machine --> start
 ```
+
+`harness/update` does not roll back. After a failed `doctor`, fix what it reports and run it again.
 
 Neither side waits for the other, so they can drift. The session-start warning makes the drift visible and names the side to update. [Repository adoption](adoption.md#pin-the-kit) lists the three pins. [Machine safeguards](machine-safeguards.md#update-the-machine-safeguards) lists what `harness/update` does.
 

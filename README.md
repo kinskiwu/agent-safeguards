@@ -1,10 +1,10 @@
 # agent-safeguards
 
-Coding agents work in my repos with real credentials. A prompt can ask one not to push to `main`, read a secret or weaken its own checks. It cannot stop it. This kit puts the limits outside the agent, and all my repos pin it.
+Coding agents work in my repos with real credentials. A prompt can ask one not to push to `main`, read a secret or weaken its own checks. It cannot stop it. This kit puts the limits outside the agent.
 
 - **Skills** tell an agent how I want code, tests and pull requests done.
-- **Guards** refuse a risky action in Claude Code or Codex before it runs: a push to the default branch, an admin merge, a secret read or a Terraform change.
-- **Checks** judge the result on each commit and again in CI: the repo's own lint and tests, plus the kit's rules for pull requests.
+- **Guards** refuse a risky action in Claude Code or Codex before it runs, such as a push to `main`, a secret read or a Terraform change.
+- **Checks** judge the result on each commit and again in CI. They cover the repo's lint and tests and the kit's pull request rules.
 
 ## How it works
 
@@ -23,24 +23,23 @@ flowchart TB
         guards -->|"allowed"| precommit
     end
 
-    subgraph github["On GitHub: enforced outside the agent"]
+    subgraph github["On GitHub: enforced by a ruleset, outside the agent"]
         direction LR
         base["Check list<br/>from the base branch"]
         ci["CI gate<br/>full checks"]
         ruleset["Ruleset<br/>required checks, optional approval"]
+        main["Default branch"]
         stop["No merge"]
         base -->|"decides what runs"| ci
-        ci -->|"pass"| ruleset
-        ci -->|"fail or cannot run"| stop
+        ci -->|"result"| ruleset
+        ruleset -->|"pass"| main
+        ruleset -->|"fail or cannot run"| stop
     end
 
-    main["Default branch"]
-
     machine -->|"pull request"| github
-    github -->|"merge"| main
 ```
 
-Guards catch a mistake early and say what to do instead. They judge a call before it runs, so a program that builds its command at run time gets through. GitHub is the boundary. The [threat model](docs/threat-model.md) lists each accepted limit with the control that covers it.
+Guards catch mistakes early, but a program that builds its command at run time gets through. For the default branch, GitHub is the boundary. Secrets and infrastructure need their own: secrets kept outside the repo and a read-only cloud identity. The [threat model](docs/threat-model.md) lists each accepted limit.
 
 ## What it looks like
 
@@ -60,19 +59,19 @@ gate-change FAIL 0.08s exit 1
 
 ## Design choices
 
-- **A pull request cannot change the list that judges it.** CI reads the checks from the base branch, and changing them takes a separate pull request. The checks still run the pull request's code, so [some limits remain](docs/how-it-works.md#what-the-ci-gate-trusts).
-- **Agents have their own identity.** They act as a [GitHub App without admin or workflow rights](docs/machine-safeguards.md#agent-identity), so GitHub can tell their work from mine. A ruleset can then [require my approval](docs/decisions/0003-owner-approves-merges.md). This repo's ruleset requires only the checks, so here the approval rests on the agents' instructions.
+- **A pull request cannot change the list that judges it.** Once a repo has a list, CI reads it from the base branch. The checks still run the pull request's code, so [some limits remain](docs/how-it-works.md#what-the-ci-gate-trusts).
+- **Agents have their own identity.** They act as a [GitHub App without admin or workflow rights](docs/machine-safeguards.md#agent-identity), so GitHub can tell their work from mine. A ruleset can then require my approval. This repo's requires only passing checks, so [approval rests on the agents' instructions](docs/decisions/0003-owner-approves-merges.md).
 - **I stopped hardening the guards.** Reviews kept finding bypasses the threat model accepts, while real sessions hit false blocks. [New behaviour now needs a real case](docs/decisions/0004-freeze-guard-scope.md). The cost is that a known bypass can stay open.
-- **When in doubt, block.** A check that cannot run fails, and a guard refuses a command it cannot read. The exception is Codex, which [lets a call through](docs/machine-safeguards.md#guard-timeouts) when a guard times out.
-- **Standard library only.** Guards run on the machine's own Python. The cost is a hand-written shell parser, which I kept after [testing three maintained ones](docs/decisions/0001-shell-parser.md) on 689 commands.
-- **Skills are measured.** Evals run each skill I wrote [with and without it](docs/decisions/0005-skill-evals-at-release.md). In the [last run](evals/conventions/result.json), Claude Code met 96% of expectations with `conventions` and 54% without.
+- **When in doubt, block.** A check that cannot run fails, and a guard refuses a command it cannot read. One exception: Codex [lets a call through](docs/machine-safeguards.md#guard-timeouts) when a guard times out.
+- **Standard library only.** Guards run on the machine's own Python. The cost is a hand-written shell parser, which I kept after [testing three existing ones](docs/decisions/0001-shell-parser.md) on 689 commands.
+- **Skills are measured.** Evals run each skill I wrote [with and without it](docs/decisions/0005-skill-evals-at-release.md). On [2026-12-27](evals/conventions/result.json), Claude Code met 96% of expectations with `conventions` and 54% without, over 42 runs each. Codex met 85% and 41%.
 
 ## Use it
 
 There are two installs, and each works alone:
 
-1. **On a machine**, for guards and skills: check out a release tag, install the plugin, run the installer, then let `doctor` test the guards. [Machine safeguards](docs/machine-safeguards.md#install) has the commands for Claude Code and Codex.
-2. **In a repository**, for checks: copy [`templates/repo/`](templates/repo/), pin it to a release and list the repo's checks in `.agent-safeguards.toml`. [Repository adoption](docs/adoption.md) gives each step.
+1. **On a machine**, for guards and skills. Install a release, then let `doctor` test the guards: [machine safeguards](docs/machine-safeguards.md#install).
+2. **In a repository**, for checks. Copy [`templates/repo/`](templates/repo/), pin a release and list the repo's checks: [repository adoption](docs/adoption.md).
 
 ## Read more
 
