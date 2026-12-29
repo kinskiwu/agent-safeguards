@@ -19,7 +19,7 @@ Report anything that gets past a control the kit claims, such as:
 - a check that passes when it could not run
 - a secret shown in a check's output or a CI log
 
-The threat model lists [what the guards do not defend against](docs/threat-model.md#does-not-defend-against) and the [accepted limits](docs/threat-model.md#accepted-limits). A bypass listed there is already known.
+The threat model lists [what the guards do not defend against](docs/threat-model.md#does-not-defend-against) and the [accepted limits](docs/threat-model.md#accepted-limits). [How it works](docs/how-it-works.md#what-the-ci-gate-trusts) covers what the CI gate trusts. A bypass listed in either is already known.
 
 ## Fixes
 
