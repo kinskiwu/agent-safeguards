@@ -366,6 +366,18 @@ APPROVE_MUTATION = (
     'gh api graphql -f query=\'mutation {{ {name}(input: {{pullRequestId: "P", event: {event}}})'
     " {{ clientMutationId }} }}'"
 )
+MERGE_ONCE_ALLOWED = (
+    "gh pr merge --rebase after the owner approves the PR,"
+    " or under a standing permission the owner wrote"
+)
+APPROVAL_REASON = (
+    "blocked a PR approval: an agent reviews with a comment, never an approval,"
+    f" and merges with plain {MERGE_ONCE_ALLOWED}"
+)
+AUTO_MERGE_REASON = (
+    "blocked arming auto-merge: an agent does not use --auto;"
+    f" it merges with plain {MERGE_ONCE_ALLOWED}"
+)
 OWNER_MERGE_STEPS = (
     "gh pr review 5 --approve",
     "gh pr review --approve",
@@ -2536,6 +2548,8 @@ BUILT_IN_CASES = (
     *(bash("no-iac-mutation", command, blocks=False) for command in BUILT_IAC_READS),
     *(bash("no-main-push", command, blocks=True) for command in OWNER_MERGE_STEPS),
     *(bash("no-main-push", command, blocks=False) for command in AGENT_REVIEW_STEPS),
+    bash("no-main-push", "gh pr review 5 --approve", blocks=True, reason=APPROVAL_REASON),
+    bash("no-main-push", "gh pr merge 5 --auto", blocks=True, reason=AUTO_MERGE_REASON),
     mcp(
         "no-main-push",
         "create_and_submit_pull_request_review",
