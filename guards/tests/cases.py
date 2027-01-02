@@ -504,6 +504,21 @@ RULESET_WRITES = (
     "sudo python3.14 -W error harness/rulesets.py o/r --apply",
     "bash -c 'python3 harness/rulesets.py o/r --apply'",
     "echo --apply | xargs python3 harness/rulesets.py o/r",
+    # Launchers the guard does not parse.
+    '"$PY" harness/rulesets.py o/r --apply',
+    "python3 $OPTS harness/rulesets.py o/r --apply",
+    "uv run -w requests python harness/rulesets.py o/r --apply",
+    "mise exec python -- python3 harness/rulesets.py o/r --apply",
+    "mise -C ../kit exec -- python3 harness/rulesets.py o/r --apply",
+    "op run -- python3 harness/rulesets.py o/r --apply",
+    "python3 -m pdb harness/rulesets.py o/r --apply",
+    "some-launcher python3 -mharness.rulesets o/r --apply",
+    '"$PY" harness/rulesets.py o/r $MODE',
+    "python3 $OPTS harness/rulesets.py o/r $MODE",
+    "uv run -w requests python harness/rulesets.py o/r $MODE",
+    "mise exec python -- python3 harness/rulesets.py o/r $MODE",
+    "op run -- python3 harness/rulesets.py o/r $MODE",
+    "python3 -m pdb harness/rulesets.py o/r $MODE",
 )
 RULESET_READS = (
     "python3 harness/rulesets.py o/r --check lint",
