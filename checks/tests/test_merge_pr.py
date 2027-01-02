@@ -487,6 +487,19 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
         ),
         pytest.param(setting(PULL, {**ready()[PULL], "draft": True}), "is a draft", id="draft"),
         pytest.param(
+            setting(COMMENTS, [turn(), turn(), review()]),
+            "more than one tech lead turn",
+            id="two-tech-lead-turns",
+        ),
+        pytest.param(
+            also(
+                setting(COMMENTS, [turn(OLD), review(OLD)]),
+                also(setting(compare(HEAD), ""), setting(compare(OLD), "")),
+            ),
+            "not the patch of head",
+            id="empty-patch",
+        ),
+        pytest.param(
             setting(PULL, {**ready()[PULL], "state": "closed"}), "is not open", id="closed"
         ),
     ],
@@ -520,3 +533,34 @@ def test_stops_when_it_cannot_read_an_answer(change: Change) -> None:
 
     assert (status, merged) == (1, [])
     assert out.startswith("merge-pr: stopped: ")
+
+
+@pytest.mark.parametrize(
+    ("failing", "message"),
+    [
+        pytest.param("config", "no record can be trusted", id="no-app-config"),
+        pytest.param("git", "git patch-id --verbatim failed", id="patch-id-fails"),
+        pytest.param("gh", "gh api repos/o/r/pulls/7: HTTP 500", id="gh-fails"),
+    ],
+)
+def test_stops_when_a_tool_or_the_config_fails(
+    failing: str, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if failing == "config":
+        monkeypatch.setenv("AGENTIC_APP_CONFIG", str(tmp_path / "none.json"))
+    else:
+        tool = tmp_path / failing
+        tool.write_text("#!/bin/sh\necho HTTP 500 >&2\nexit 1\n")
+        tool.chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    # A commit other than the head needs `git patch-id` to compare.
+    answers = ready() | {COMMENTS: [turn(OLD), review(OLD)]}
+    merged: list[Sequence[str]] = []
+    gh = merge_pr.run_gh if failing == "gh" else fake_gh(answers, merged)
+    out = io.StringIO()
+
+    status = merge_pr.main([URL], os.environ, out, gh)
+
+    assert (status, merged) == (1, [])
+    assert out.getvalue().startswith("merge-pr: stopped: ")
+    assert message in out.getvalue()
