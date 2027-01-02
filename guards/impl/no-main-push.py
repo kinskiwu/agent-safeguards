@@ -113,6 +113,8 @@ MERGE_REASON = (
     " which needs the review records; for another owner's repo, name it with -R OWNER/REPO"
 )
 MCP_MERGE_TOOLS = frozenset({"mergepullrequest", "mergepr"})
+# gh does not merge with these.
+MERGES_NOTHING = frozenset({"--disable-auto", "--help", "-h"})
 GRAPHQL_MERGES = frozenset({"mergePullRequest", "enqueuePullRequest"})
 MERGE_PATH = re.compile(r"(?:repos/[^/]+/[^/]+|repositories/[^/]+)/pulls/[^/]+/merge")
 # gh fills these from the current repo.
@@ -276,6 +278,11 @@ class GhLine(NamedTuple):
     hosts: list[str | None]  # assigned GH_HOST values, None where unread
     repos: list[str | None]  # assigned GH_REPO values, None where unread
     moved: bool  # a command may change folder
+
+
+class MergeCall(NamedTuple):
+    targets: list[str | None]  # named repos and PR URLs
+    switches: set[str]  # words gh reads as options, not as values
 
 
 class Unread:
@@ -510,25 +517,33 @@ def changes_folder(argv: tuple[str, ...]) -> bool:
     return bool(FOLDER_CHANGES & names) or env_moves
 
 
-def merge_targets(args: Iterable[str]) -> list[str | None]:
-    """Return the repos a `gh pr merge` names: its flags and URL."""
-    targets: list[str | None] = []
+def parse_merge(args: Iterable[str]) -> MergeCall:
+    """Return the repos and switches a `gh pr merge` names."""
+    call = MergeCall([], set())
     remaining = iter(args)
     for arg in remaining:
         if arg.startswith("--"):
             name, equals, value = arg.partition("=")
-            if name in MERGE_LONG_WITH_VALUE:
-                value = value if equals else next(remaining, "")
-                targets += [value] if name == "--repo" else []
+            if name not in MERGE_LONG_WITH_VALUE:
+                call.switches.add(arg)
+                continue
+            value = value if equals else next(remaining, "")
+            call.targets.extend([value] if name == "--repo" else [])
         elif arg.startswith("-"):
             for index, letter in enumerate(arg[1:], start=2):
                 if letter in MERGE_SHORT_WITH_VALUE:
                     value = arg[index:].removeprefix("=") or next(remaining, "")
-                    targets += [value] if letter == "R" else []
+                    call.targets.extend([value] if letter == "R" else [])
                     break
+                call.switches.add(f"-{letter}")
         elif "://" in arg:
-            targets.append(arg)
-    return targets
+            call.targets.append(arg)
+    return call
+
+
+def merges_for_owner(args: Iterable[str], line: GhLine, repo: Path) -> bool:
+    call = parse_merge(args)
+    return not call.switches & MERGES_NOTHING and reaches_owner(call.targets, line, repo)
 
 
 def reaches_owner(targets: list[str | None], line: GhLine, repo: Path) -> bool:
@@ -588,9 +603,7 @@ def gh_reason(argv: tuple[str, ...], line: GhLine, repo: Path) -> str | None:
             return "blocked gh pr merge --admin, which skips branch protection"
         case ["pr", "merge"] if any("--auto" in option_names(arg) for arg in args):
             return AUTO_MERGE_REASON
-        case ["pr", "merge"] if "--disable-auto" not in args and reaches_owner(
-            merge_targets(args), line, repo
-        ):
+        case ["pr", "merge"] if merges_for_owner(args, line, repo):
             return MERGE_REASON
         case ["pr", "review"] if any(APPROVE_OPTIONS & set(option_names(arg)) for arg in args):
             return APPROVAL_REASON
