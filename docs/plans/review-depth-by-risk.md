@@ -18,10 +18,9 @@ Status: approved by the owner.
 
 ## Order
 
-1. **Add the monthly group** to [`renovate/default.json`](../../renovate/default.json) in its own kit pull request. [`test_preset.py`](../../tests/test_preset.py) allows only one named group today, so change it too.
-2. **Run the paid [quality run](#risks-that-remain).** The owner approves it first.
-3. **Release the kit.** First fix any config that holds a key the kit rejects, or `merge-pr` stops there.
-4. **Give each repo its path list**, after bumping its kit pin. A repo with no config also needs `work_types` and `checks`. A repo outside the shared Renovate preset extends it in this step.
+1. **Run the paid [quality run](#risks-that-remain).** The owner approves it first.
+2. **Release the kit.** First fix any config that holds a key the kit rejects, or `merge-pr` stops there.
+3. **Give each repo its path list**, after bumping its kit pin. A repo with no config also needs `work_types` and `checks`. A repo outside the shared Renovate preset extends it in this step.
 
 ## Rounds by kind of change
 
