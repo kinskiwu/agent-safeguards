@@ -117,6 +117,7 @@ def test_prints_the_rounds_and_the_path_that_set_them(
             id="docs-people-read",
         ),
         pytest.param(["docs/shot.png"], 1, "docs/shot.png", id="picture"),
+        pytest.param(["docs/SECURITY.md"], 1, "docs/SECURITY.md", id="security-policy"),
         pytest.param(
             ["LICENSE", "docs/superpowers/a.md", "action.yml"],
             2,

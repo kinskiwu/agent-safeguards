@@ -25,7 +25,7 @@ That left the depth to the agent's judgment. A docs PR with one code file in a s
 | `guards/`, `checks/`, `ci/`, `hooks/`, `harness/`, `lib/`, `.github/workflows/` | 2 |
 | `.agent-safeguards.toml`, `.claude/settings.json`, `action.yml`, at the repo root | 2 |
 | A path the repo lists in `two_round_paths` | 2 |
-| Any other path, such as pictures, plans under `docs/plans/` and files agents follow | 1 |
+| Any other path, such as pictures, `SECURITY.md`, plans under `docs/plans/` and files agents follow | 1 |
 | Any other `docs/**/*.md`, `README.md`, `CHANGELOG.md`, the root `LICENSE` | 0 |
 
 Under `docs/`, agents follow these files, in any letter case:
