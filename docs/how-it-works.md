@@ -48,6 +48,7 @@ The two can drift, so a session warns at its start when the CI pin and the machi
 | Path | What it holds |
 |---|---|
 | `skills/` | Agent guidance, one `SKILL.md` per skill |
+| `agents/` | The Claude Code reviewer agent, which has no Edit or Write tools |
 | `guards/` | The guards `no-main-push`, `no-secret-read` and `no-iac-mutation`, their test cases and the deny rules |
 | `hooks/hooks.json` | Claude Code wiring for the guards and the session-start hook |
 | `checks/` | The kit checks, and `checks/run`, which runs them with the repository's commands |
