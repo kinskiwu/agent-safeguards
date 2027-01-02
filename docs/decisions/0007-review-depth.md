@@ -34,6 +34,7 @@ two_round_paths = ["infra/", "justfile"]
 ```
 
 - An entry is a path from the repo root. A folder entry covers everything under it. Globs such as `*.tf` are rejected.
+- Matching ignores case.
 - The list only raises the depth.
 - The base branch's list counts as well as the branch's own, so a PR cannot drop a path to lower its depth.
 - A repo with no config file lists nothing. An unreadable or invalid config fails the check.
