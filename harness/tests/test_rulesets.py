@@ -13,6 +13,7 @@ RULESETS = load_script(SCRIPT)
 ACTIONS = 15368
 CHECK = {"context": "check", "integration_id": ACTIONS}
 ACTOR = {"actor_id": 5}
+DEPLOY = {"context": "deploy", "integration_id": ACTIONS}
 PULL_REQUEST = {
     "required_approving_review_count": 0,
     "dismiss_stale_reviews_on_push": False,
@@ -303,6 +304,14 @@ SERVER_ERROR = "gh: Server Error (HTTP 500)"
             ["o/b: not changed: ruleset 1 has bypass actors and holds update"],
             ["repos/o/a/rulesets"],
             id="blocked-before-any-change",
+        ),
+        pytest.param(
+            [ruleset(checks=(CHECK, DEPLOY), bypass=(ACTOR,))],
+            True,
+            {},
+            ["o/b: not changed: no recent pull request ran deploy from app 15368"],
+            ["repos/o/a/rulesets"],
+            id="pinned-check-that-no-pull-request-runs",
         ),
         pytest.param(
             [ruleset(RULESETS.NAME) | {"enforcement": "disabled"}],
