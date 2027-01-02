@@ -169,7 +169,9 @@ Name another repo with `-R OWNER/REPO` or the pull request's URL. It merges only
 - every blocking finding is closed, or settled in the tech lead's comment;
 - no issue titled "Agent merges paused" is open.
 
-The exact revert of a broken merge needs no review and passes the pause. The pause issue must name that one pull request, as `#12` or its URL. The App or the owner must open it.
+A `**Reviewer:**` comment with a line outside the `conventions` record format stops the merge.
+
+The exact revert of a broken merge needs no review and passes the pause. The pause issue must name that one pull request, as `#12` or its URL. The App or the owner must open it. The broken pull request must have merged by rebase.
 
 `merge-pr` and `no-main-push` read the owner from `app-token.json`. Without the file, `merge-pr` merges nothing, and the guard allows plain `gh` merges. `AGENTIC_APP_CONFIG` names another file, for tests.
 
