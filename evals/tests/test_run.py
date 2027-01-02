@@ -275,21 +275,27 @@ def failed_entry(entry: object) -> Callable[[dict[str, Any]], None]:
 
 
 @pytest.mark.parametrize(
-    ("edits", "model", "forget", "rerun"),
+    ("edits", "pins", "forget", "rerun"),
     [
-        pytest.param(CHANGED_SKILL, RUN.CLAUDE_MODEL, None, [], id="skill-edit-reuses"),
-        pytest.param(CHANGED_CASE, RUN.CLAUDE_MODEL, None, [2], id="case-edit"),
-        pytest.param(CHANGED_FILE, RUN.CLAUDE_MODEL, None, [1], id="case-file-edit"),
-        pytest.param({}, "claude-other", None, EVERY_CASE, id="model-change"),
-        pytest.param(
-            {"runner.py": "# edited\n"}, RUN.CLAUDE_MODEL, None, EVERY_CASE, id="runner-edit"
-        ),
-        pytest.param({}, RUN.CLAUDE_MODEL, old_result, EVERY_CASE, id="old-format-result"),
-        pytest.param({}, RUN.CLAUDE_MODEL, no_failed_list, EVERY_CASE, id="no-failed-list"),
+        pytest.param(CHANGED_SKILL, {}, None, [], id="skill-edit-reuses"),
+        pytest.param(CHANGED_CASE, {}, None, [2], id="case-edit"),
+        pytest.param(CHANGED_FILE, {}, None, [1], id="case-file-edit"),
         *(
-            pytest.param(
-                {}, RUN.CLAUDE_MODEL, failed_entry(entry), EVERY_CASE, id=f"failed-{entry}"
+            pytest.param({}, {name: value}, None, EVERY_CASE, id=f"{name}-change")
+            for name, value in (
+                ("PROMPTFOO_VERSION", "0.0.0"),
+                ("SDK_PACKAGES", ("sdk@0.0.0",)),
+                ("CLAUDE_MODEL", "claude-other"),
+                ("CODEX_MODEL", "codex-other"),
+                ("GRADER_MODEL", "grader-other"),
+                ("EFFORT", "low"),
             )
+        ),
+        pytest.param({"runner.py": "# edited\n"}, {}, None, EVERY_CASE, id="runner-edit"),
+        pytest.param({}, {}, old_result, EVERY_CASE, id="old-format-result"),
+        pytest.param({}, {}, no_failed_list, EVERY_CASE, id="no-failed-list"),
+        *(
+            pytest.param({}, {}, failed_entry(entry), EVERY_CASE, id=f"failed-{entry}")
             for entry in (0.2, None, "0.2.1", "2", "a.b")
         ),
     ],
@@ -298,7 +304,7 @@ def test_a_second_run_reuses_a_cases_baseline_only_while_its_inputs_hold(
     git_repo: GitRepoFactory,
     monkeypatch: pytest.MonkeyPatch,
     edits: dict[str, str],
-    model: str,
+    pins: dict[str, object],
     forget: Callable[[dict[str, Any]], None] | None,
     rerun: list[int],
 ) -> None:
@@ -309,7 +315,8 @@ def test_a_second_run_reuses_a_cases_baseline_only_while_its_inputs_hold(
     RUN.record(kit, "tidy", kit / "first", evaluate, TODAY)
     for name, text in edits.items():
         (kit / name).write_text(text)
-    monkeypatch.setattr(RUN, "CLAUDE_MODEL", model)
+    for name, value in pins.items():
+        monkeypatch.setattr(RUN, name, value)
     if forget is not None:
         previous = json.loads(path.read_text())
         forget(previous)
