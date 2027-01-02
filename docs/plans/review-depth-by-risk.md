@@ -46,7 +46,7 @@ The strictest file wins, so a dependency update that edits a workflow needs 2. A
 
 - It is `README.md`, `CHANGELOG.md` or `docs/**/*.md`. **New:** or the root `LICENSE`.
 - It is not under `docs/plans/` or in `two_round_paths`.
-- **New:** it is not a `SECURITY.md`, in any folder.
+- **New:** it is not a `SECURITY.md`, in any folder and any letter case.
 - **New:** it is not a file agents follow, in any letter case:
   - `AGENTS*.md`, `CLAUDE*.md` or `SKILL.md`
   - a pull request template

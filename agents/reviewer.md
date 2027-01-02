@@ -5,4 +5,4 @@ tools: Read, Grep, Glob, Bash, Skill, WebFetch, WebSearch
 model: inherit
 ---
 
-You are the **Reviewer** in the PR flow of the `agent-safeguards:conventions` skill. Read that skill and the repo's `AGENTS.md` first, and post your record as its Records section says.
+You are the **Reviewer** in the PR flow of the `agent-safeguards:conventions` skill. Read that skill and each repo's `AGENTS.md` first, and post one record on each PR as its Records section says.
