@@ -156,6 +156,22 @@ def empties_bypass(found: Found) -> bool:
     return any(ruleset["bypass_actors"] for ruleset in found.rulesets.values())
 
 
+def review_demands(ruleset: dict[str, Any], standard: Standard) -> list[str]:
+    """Name the reviews the ruleset asks for beyond the standard."""
+    demands = []
+    for rule in ruleset["rules"]:
+        if rule["type"] != "pull_request":
+            continue
+        parameters = rule["parameters"]
+        if (count := parameters["required_approving_review_count"]) > standard.approvals:
+            demands.append(f"{count} approvals")
+        if parameters.get("require_code_owner_review"):
+            demands.append("code owner review")
+        if parameters.get("required_reviewers"):
+            demands.append("required reviewers")
+    return demands
+
+
 def unpinned(found: Found, standard: Standard) -> list[str]:
     checks = repo_rules.required_checks(found.rules)
     pinned = {check["context"] for check in checks if check.get("integration_id")}
@@ -190,6 +206,11 @@ def blockers(
         if ruleset["bypass_actors"] and beyond:
             reasons.append(
                 f"ruleset {ruleset_id} has bypass actors and holds {', '.join(beyond)};"
+                " emptying the list could stop every merge"
+            )
+        if ruleset["bypass_actors"] and (demands := review_demands(ruleset, standard)):
+            reasons.append(
+                f"ruleset {ruleset_id} has bypass actors and needs {', '.join(demands)};"
                 " emptying the list could stop every merge"
             )
     # With no bypass, a required check nothing runs stops every merge.
