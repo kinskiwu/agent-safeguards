@@ -1,6 +1,6 @@
 # One pull request workflow for every repo
 
-Status: proposed. Nothing here is built.
+Status: approved by the owner. Nothing here is built yet.
 
 **Goal:** a tech lead runs every pull request. A developer builds it, a fresh reviewer checks it, and the developer merges when nothing is disputed. The owner hears only about work that needs the owner.
 
@@ -171,7 +171,7 @@ The pause issue has a fixed title and names the broken pull request. `merge-pr` 
 
 ## When the owner is pinged
 
-This part delivers issue 251 of this repo.
+Issue 251 of this repo adds the first and last rule to `conventions`.
 
 - **At the start:** one message with every foreseeable question and every folder the work needs.
 - **During the work:** only when everything left is blocked on the owner.
@@ -258,7 +258,7 @@ An agent's own workflow change has one extra step. The agents' App cannot push w
 
 Each step lands separately, and the flow works after every step. Steps 3 and 4 take effect together, because the new guard blocks the old way to merge.
 
-1. **Flow text:** rewrite the PR flow in `conventions` with the records, claims, worktrees and owner messages. The tech lead still merges. This closes issue 251.
+1. **Flow text:** rewrite the PR flow in `conventions` with the records, claims and worktrees, after issue 251 lands its owner messages there. The tech lead still merges.
 2. **Depth:** add `two_round_paths`, and score plans at 1.
 3. **Merge script:** add `merge-pr`, the guard rule and the reviewer agent. Tests cover a pass, each refusal, an unreadable answer and the guard cases.
 4. **Owner's rule:** the owner approves the new global agent instructions and this repo's release permission. They name the developer, `merge-pr` and the exact revert. Only then does the kit release with step 3 reach the machine. The old merge rule holds until then.
