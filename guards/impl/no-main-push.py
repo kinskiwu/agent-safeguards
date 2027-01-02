@@ -112,7 +112,8 @@ MERGE_REASON = (
     "blocked a direct merge in the owner's repos: run the kit's checks/merge-pr <PR>,"
     " which needs the review records; for another owner's repo, name it with -R OWNER/REPO"
 )
-MCP_MERGE_TOOLS = frozenset({"mergepullrequest", "mergepr"})
+# Names such as merge_pull_request, never get_pull_request_merge_status.
+MCP_MERGE_TOOL = re.compile(r"(?:merge|enqueue)\w*(?:pr|pullrequest)s?|(?:pr|pullrequest)merge")
 # gh does not merge with these.
 MERGES_NOTHING = frozenset({"--disable-auto", "--help", "-h"})
 GRAPHQL_MERGES = frozenset({"mergePullRequest", "enqueuePullRequest"})
@@ -506,11 +507,11 @@ def approves_input(tool_input: Mapping[str, object]) -> bool:
 
 def mcp_merge_reason(tool_name: str, tool_input: Mapping[str, object]) -> str | None:
     # An MCP tool may name no repo, so every owner's repo is blocked.
-    tool = tool_name.rpartition("__")[2].lower().replace("_", "")
+    tool = tool_name.rpartition("__")[2].lower().replace("_", "").replace("-", "")
     if "automerge" in tool:
         disarms = "disable" in tool or tool_input.get("enabled") is False
         return None if disarms else AUTO_MERGE_REASON
-    if tool in MCP_MERGE_TOOLS:
+    if MCP_MERGE_TOOL.fullmatch(tool):
         return f"blocked {tool_name}: merge from the shell with {MERGE_ONCE_ALLOWED}"
     return None
 
