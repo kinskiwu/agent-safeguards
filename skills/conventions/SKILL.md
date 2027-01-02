@@ -49,7 +49,7 @@ No agent holds two roles, except a session with no tech lead and a scheduled Ren
 - **Developer:** on a lighter model. It builds behaviour changes test-first (`tdd`), runs tests, opens the draft, passes CI and answers findings. It posts no comment and never reviews or merges its own code.
 - **Reviewer:** on the tech lead's model, never a fork (in Codex, no inherited turns), given only the PR link and the issue. It posts its first findings before it hears the developer's reasons. It confirms new tests fail without the change, editing only a never-pushed throwaway copy.
 
-With no tech lead, a session that wrote the code takes the tech lead's steps, with a fresh reviewer. At step 6, it waits for the owner's approval of that PR: a standing permission never covers its code.
+With no tech lead, a session that wrote the code takes the tech lead's steps, with a fresh reviewer. Once the review is done, it asks the owner in chat to approve that PR, with the evidence for anything it rejected. Only then does it post its comment and merge. A standing permission never covers its code.
 
 Before the first task, the tech lead asks in one message for every folder the work needs and every question it can foresee. At the end, it sends one message with each owner step as one script, which the owner runs and never an agent. The script checks sign-ins and permissions before it changes anything, then runs the whole step. It prints one result for the owner to paste, with no secrets in it.
 
