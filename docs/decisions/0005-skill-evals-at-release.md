@@ -19,14 +19,15 @@ The release gate compares totals only, so one broken rule can pass unseen.
 
 ## Decision
 
-**Run evals at release, cache without-skill results per case, and recheck each new failure.**
+**Run evals at release, cache without-skill results per case, and recheck each failure.**
 
 - `checks/skills-lint/check` only warns on a missing or stale result. With `--release` it fails.
 - `evals/run.py` runs every case with the skill.
 - It reuses a case's without-skill results while that case's key matches. The key covers the case, its files, the runner, the versions, the models and the effort.
 - It prints each failed with-skill expectation with the grader's reason. `--case` rechecks one case.
 - A model or effort change reruns all three skills. `skills-lint --release` does not detect it.
-- A new failure blocks a release if it fails both of two rechecks, until fixed or accepted by the owner.
+- Every with-skill failure is rechecked, unless the owner accepted it in an earlier result PR.
+- A failure blocks a release if it fails both of two rechecks, until fixed or accepted by the owner.
 - `evals/review-block` is not a release gate.
 - [CONTRIBUTING.md](../../CONTRIBUTING.md#release) gives the steps.
 - `SKILL_BUDGET_USD` in `evals/run.py` caps a run at $50 for `conventions` and $5 for every other skill.
@@ -39,7 +40,7 @@ Anthropic's guide for enterprise skills says [the full suite must pass](https://
 - **Gained.** A release run pays for without-skill calls only for changed cases.
 - **Gained.** Each broken rule gets a reason, a recheck and a decision.
 - **Cost.** A without-skill result for an unchanged case can come from an earlier run.
-- **Cost.** A new failure that passes either recheck does not block, so a rule that fails sometimes can ship.
+- **Cost.** A failure that passes either recheck does not block, so a rule that fails sometimes can ship.
 - **Cost.** A skill can regress between releases, and the release run is the first to show it.
 - **Cost.** A grader and the skill it grades must not change in one PR, so new eval cases land first.
 
