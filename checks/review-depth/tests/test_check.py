@@ -94,6 +94,7 @@ def test_prints_the_rounds_and_the_path_that_set_them(
             for path in (
                 "docs/AGENTS.kit.md",
                 "docs/a/claude.md",
+                "docs/CLAUDE.local.md",
                 "docs/ref/Skill.md",
                 "docs/PULL_REQUEST_TEMPLATE.md",
                 "docs/pull-request-template.md",
