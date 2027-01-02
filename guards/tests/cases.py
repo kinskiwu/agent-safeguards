@@ -367,16 +367,19 @@ APPROVE_MUTATION = (
     " {{ clientMutationId }} }}'"
 )
 MERGE_ONCE_ALLOWED = (
-    "gh pr merge --rebase after the owner approves the PR,"
-    " or under a standing permission the owner wrote"
+    "the kit's checks/merge-pr <PR> (gh pr merge --rebase in another owner's repo),"
+    " after the owner approves the PR or under a standing permission the owner wrote"
 )
 APPROVAL_REASON = (
     "blocked a PR approval: an agent reviews with a comment, never an approval,"
-    f" and merges with plain {MERGE_ONCE_ALLOWED}"
+    f" and merges with {MERGE_ONCE_ALLOWED}"
 )
 AUTO_MERGE_REASON = (
-    "blocked arming auto-merge: an agent does not use --auto;"
-    f" it merges with plain {MERGE_ONCE_ALLOWED}"
+    f"blocked arming auto-merge: an agent does not use --auto; it merges with {MERGE_ONCE_ALLOWED}"
+)
+MERGE_REASON = (
+    "blocked a direct merge in the owner's repos: run the kit's checks/merge-pr <PR>,"
+    " which needs the review records; for another owner's repo, name it with -R OWNER/REPO"
 )
 OWNER_MERGE_STEPS = (
     "gh pr review 5 --approve",
@@ -419,13 +422,71 @@ OWNER_MERGE_STEPS = (
 AGENT_REVIEW_STEPS = (
     "gh pr review 5 --comment -b ok",
     "gh pr review 5 --request-changes -b x",
-    "gh pr merge 5 --rebase",
     "gh pr merge 5 --disable-auto",
-    "gh pr merge 5 --rebase --delete-branch",
     "gh pr review 5 --comment",
     "gh api repos/o/r/pulls/5/reviews -f event=COMMENT -f body=x",
     APPROVE_MUTATION.format(name="addPullRequestReview", event="COMMENT"),
     "gh api repos/o/reviews/issues -f title=x --input b.json",
+)
+MERGE_MUTATION = "gh api graphql -f query='mutation {{ {name}(input: {{}}) {{ x }} }}'"
+# The tests' App config names o as the owner, and origin is o/r.
+DIRECT_MERGES = (
+    "gh pr merge 12",
+    "gh pr merge 5 --rebase",
+    "gh pr merge 5 --rebase --delete-branch",
+    "/usr/bin/gh -R o/r pr merge 1 --squash",
+    "gh pr -R o/r merge 12",
+    "gh pr merge 12 -RO/x",
+    "gh pr merge 12 --repo=github.com/o/x",
+    "gh pr merge https://github.com/o/x/pull/3",
+    "gh pr merge https://github.com/else/x/pull/3 -R o/r",
+    "gh pr merge 5 -b https://github.com/else/x/pull/1",
+    "gh pr merge 5 --body '-Relse/x'",
+    'gh pr merge 5 -R "$REPO"',
+    "cd ../other && gh pr merge 5",
+    "GH_REPO=o/x gh pr merge 5",
+    "gh api -X PUT repos/o/r/pulls/12/merge",
+    "gh api -X PUT repos/o/x/pulls/12/merge -f merge_method=rebase",
+    "gh api --method PUT 'repos/{owner}/{repo}/pulls/12/merge'",
+    "gh api -X PUT https://api.github.com/repos/o/r/pulls/12/merge",
+    "gh api -X PUT repositories/5/pulls/12/merge",
+    'gh api -X PUT "repos/$OWNER/r/pulls/12/merge"',
+    MERGE_MUTATION.format(name="mergePullRequest"),
+    MERGE_MUTATION.format(name="enqueuePullRequest"),
+)
+OTHER_OWNER_MERGES = (
+    "gh pr merge 5 -R else/x",
+    "gh pr merge --rebase --repo=else/x 5",
+    "gh pr merge https://github.com/else/x/pull/3 --rebase",
+    "cd ../other && gh pr merge 5 -R else/x",
+    "gh api -X PUT repos/else/x/pulls/12/merge",
+)
+MERGE_TOOLS = (
+    ("mcp__github__merge_pull_request", {"owner": "else", "repo": "x", "pullNumber": 12}),
+    ("mcp__github__enable_auto_merge", {}),
+    ("mcp__linear__MergePullRequest", {"pullRequest": {"id": "x"}}),
+    ("mcp__linear__EnablePullRequestAutoMerge", {"pullRequest": {"id": "x"}}),
+    ("mcp__linear__SubmitPullRequestReview", {"decision": "approved"}),
+    ("mcp__ccd_pr__set_auto_merge", {"enabled": True, "url": "u"}),
+)
+OTHER_MCP_TOOLS = (
+    ("mcp__linear__SubmitPullRequestReview", {"decision": "commented", "body": "x"}),
+    ("mcp__linear__MergeIssueLabels", {}),
+    ("mcp__ccd_pr__set_auto_merge", {"enabled": False, "url": "u"}),
+    ("mcp__github__disable_auto_merge", {}),
+)
+# harness/rulesets.py --apply changes repository settings.
+RULESET_WRITES = (
+    "python3 harness/rulesets.py o/r --apply",
+    "harness/rulesets.py --appl o/r",
+    "uv run --locked python harness/rulesets.py --apply o/r",
+    "python3 -m harness.rulesets o/r --apply",
+    'python3 "$KIT"/harness/rulesets.py o/r $MODE',
+)
+RULESET_READS = (
+    "python3 harness/rulesets.py o/r --check lint",
+    "harness/rulesets.py o/r --approvals 1",
+    "grep -n -- --apply harness/rulesets.py",
 )
 ENVIRONMENT_DUMP_REASON = (
     "blocked an environment dump, which prints every variable and token:"
@@ -1970,16 +2031,7 @@ BUILT_IN_CASES = (
         "gh api https://api.github.com/graphql -f query='mutation { mergeBranch { x } }'",
         blocks=True,
     ),
-    bash("no-main-push", "gh pr merge 12", blocks=False),
-    bash("no-main-push", "/usr/bin/gh -R o/r pr merge 1 --squash", blocks=False),
-    bash("no-main-push", "gh api -X PUT repos/o/r/pulls/12/merge", blocks=False),
-    bash(
-        "no-main-push",
-        "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'",
-        blocks=False,
-    ),
-    mcp("no-main-push", "merge_pull_request", {"pullNumber": 12}, blocks=False),
-    mcp("no-main-push", "enable_auto_merge", {}, blocks=False),
+    mcp("no-main-push", "merge_pull_request", {"pullNumber": 12}, blocks=True),
     bash("no-main-push", "gh api repos/o/r/merges --input body.json", blocks=True),
     bash("no-main-push", "gh pr create --draft", blocks=False),
     bash(
@@ -2548,6 +2600,13 @@ BUILT_IN_CASES = (
     *(bash("no-iac-mutation", command, blocks=False) for command in BUILT_IAC_READS),
     *(bash("no-main-push", command, blocks=True) for command in OWNER_MERGE_STEPS),
     *(bash("no-main-push", command, blocks=False) for command in AGENT_REVIEW_STEPS),
+    *(bash("no-main-push", command, blocks=True) for command in DIRECT_MERGES),
+    *(bash("no-main-push", command, blocks=False) for command in OTHER_OWNER_MERGES),
+    *(Case("no-main-push", tool, fields, True) for tool, fields in MERGE_TOOLS),
+    *(Case("no-main-push", tool, fields, False) for tool, fields in OTHER_MCP_TOOLS),
+    *(bash("no-main-push", command, blocks=True) for command in RULESET_WRITES),
+    *(bash("no-main-push", command, blocks=False) for command in RULESET_READS),
+    bash("no-main-push", "gh pr merge 5", blocks=True, reason=MERGE_REASON),
     bash("no-main-push", "gh pr review 5 --approve", blocks=True, reason=APPROVAL_REASON),
     bash("no-main-push", "gh pr merge 5 --auto", blocks=True, reason=AUTO_MERGE_REASON),
     mcp(

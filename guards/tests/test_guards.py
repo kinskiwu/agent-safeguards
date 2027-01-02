@@ -270,3 +270,28 @@ def test_block_messages_name_the_next_step(
     stdin = io.StringIO(hook_payload(tool_name, tool_input))
 
     assert blocking_reason(decide_of(guard), stdin, tmp_path) == expected
+
+
+@pytest.mark.parametrize(
+    ("app_config", "blocks"),
+    [
+        pytest.param('{"client_id": "Iv-test", "owner": "O"}', True, id="owner"),
+        pytest.param('{"client_id": "Iv-test", "owner": "else"}', False, id="another-owner"),
+        pytest.param(None, False, id="no-app"),
+        pytest.param("{}", True, id="unreadable-app"),
+    ],
+)
+def test_the_app_config_names_the_owner(
+    app_config: str | None, blocks: bool, agent_app_config: Path, git_repo: GitRepoFactory
+) -> None:
+    repo = git_repo({"README.md": "readme\n"})
+    repo.git("remote", "add", "origin", "git@github.com:o/r.git")
+    if app_config is None:
+        agent_app_config.unlink()
+    else:
+        agent_app_config.write_text(app_config)
+    stdin = io.StringIO(hook_payload("Bash", {"command": "gh pr merge 12 --rebase"}))
+
+    reason = blocking_reason(decide_of("no-main-push"), stdin, repo.path)
+
+    assert (reason is not None) == blocks
