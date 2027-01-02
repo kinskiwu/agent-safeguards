@@ -282,10 +282,7 @@ TWO_APPS = {
             [ruleset(pull_request={"required_approving_review_count": 2}, bypass=(ACTOR,))],
             True,
             {},
-            [
-                "o/b: not changed: ruleset 1 has bypass actors and needs"
-                " 2 approvals (--approvals 2 requires them);"
-            ],
+            ["o/b: not changed: ruleset 1 has bypass actors and needs 2 approvals;"],
             ["repos/o/a/rulesets"],
             id="bypass-of-required-approvals",
         ),
