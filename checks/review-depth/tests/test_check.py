@@ -90,7 +90,7 @@ def test_prints_the_rounds_and_the_path_that_set_them(
 def test_the_strictest_changed_path_sets_the_rounds(
     paths: list[str], rounds: int, path: str | None
 ) -> None:
-    assert depth.required_depth(paths) == depth.Depth(rounds, path)
+    assert depth.required_depth(paths, ()) == depth.Depth(rounds, path)
 
 
 @pytest.mark.parametrize(
