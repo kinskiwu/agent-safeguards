@@ -54,8 +54,8 @@ def required_depth(paths: Sequence[str], two_round_paths: Sequence[str]) -> Dept
 
 def rounds_for(path: str, two_round_paths: Sequence[str]) -> int:
     # A case-insensitive checkout runs Guards/ as guards/.
-    folded = path.lower()
-    listed = [entry.lower() for entry in two_round_paths]
+    folded = path.casefold()
+    listed = [entry.casefold() for entry in two_round_paths]
     gate = folded.startswith(GATE_CODE_FOLDERS) or folded in RULE_FILES
     if gate or config.is_listed(folded, listed):
         return TWO_ROUNDS
