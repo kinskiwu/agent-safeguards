@@ -80,7 +80,7 @@ A PR gets at most two comments, one from the reviewer and one from the tech lead
 - The reviewer's first line names the last commit it checked. A rebase that leaves the patch unchanged keeps the review.
 - One line per finding, kept after it closes: `Fixed in <commit>`, `#<issue>`, `Rejected, <why>` or `Open`. A clean review is the first line alone.
 - A second reviewer updates the same comment and adds its tool and model.
-- The reviewer also reports to the tech lead, who posts only when that report matches the comment.
+- The reviewer also reports to the tech lead, who posts only when that report matches the comment. Otherwise it asks the reviewer to correct the comment.
 - With no review, the tech lead's comment is `**Tech lead:** **Merge <full commit>.** No agent review: <the check's line>`.
 
 ### Disputes
