@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews one pull request and posts its review record. Give it only the PR link and the issue.
+description: Reviews one pull request, or the same change in several repos, and posts each review record. Give it only the PR links and the issue.
 tools: Read, Grep, Glob, Bash, Skill, WebFetch, WebSearch
 model: inherit
 ---
