@@ -85,11 +85,11 @@ A PR gets at most two comments, one from the reviewer and one from the tech lead
 
 `merge-pr` refuses a record it cannot read:
 
-- Every line after the reviewer's first is `- <label>: <defect>. <outcome>`, with no headings or other prose. The label is a Conventional Comments one, with an optional `(blocking)` or `(non-blocking)`; a bare `issue` blocks.
-- A finding holds one outcome: its defect never has `. Fixed in`, `. Rejected` or `. #` before a number.
+- Every line after the reviewer's first is `- <label>: <defect>. <outcome>`, with no headings or other prose: an unproven concern is a `question (non-blocking)` or `thought (non-blocking)` line. The label is a Conventional Comments one, with an optional `(blocking)` or `(non-blocking)`; a bare `issue` blocks. The defect ends with a full stop, never `?`.
+- A finding holds one outcome: its defect never has `. Fixed in`, `. Rejected` or `. #` before a number. `Fixed in` names one commit, the last one.
 - `Open` ends the line, or `.` or `,` follows it.
 - The first line's counts match the lines.
-- A `Settled` line repeats the whole defect text of one open finding.
+- A `Settled` line repeats the whole defect text of one open finding, with the evidence on the same line.
 - Write the first lines' commit in full, all 40 characters.
 
 ### Disputes
