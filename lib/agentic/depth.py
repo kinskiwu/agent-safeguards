@@ -22,7 +22,7 @@ TWO_ROUNDS = 2
 RULE_FILES = (".agent-safeguards.toml", ".claude/settings.json", "action.yml")
 PLANS_FOLDER = "docs/plans/"
 DOCS_PATTERNS = ("docs/**/*.md", "README.md", "CHANGELOG.md", "LICENSE")
-AGENT_FILE_NAMES = ("agents*.md", "claude*.md", "skill.md", "pull_request_template.md")
+AGENT_FILE_NAMES = ("agents*.md", "claude*.md", "skill.md", "pull[_-]request[_-]template*.md")
 DOCS_ROUNDS = 0
 OTHER_ROUNDS = 1
 

@@ -96,6 +96,8 @@ def test_prints_the_rounds_and_the_path_that_set_them(
                 "docs/a/claude.md",
                 "Docs/ref/Skill.md",
                 "docs/PULL_REQUEST_TEMPLATE.md",
+                "docs/pull-request-template.md",
+                "docs/PULL_REQUEST_TEMPLATE.fix.md",
                 "docs/PULL_REQUEST_TEMPLATE/fix.md",
                 "docs/superpowers/specs/a.md",
                 "docs/a/.codex/notes.md",
