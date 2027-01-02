@@ -353,10 +353,6 @@ def handle(api: Api, repo: str, standard: Standard, apply: bool) -> Outcome:
         if "bypass_actors" not in ruleset:
             raise ApiError(f"GitHub did not show the bypass actors of ruleset {ruleset_id}")
 
-    if not reasons:
-        print(f"{repo}: matches")
-        return Outcome.MATCH
-
     # Printed before any write, so the owner can put them back.
     for ruleset_id, ruleset in found.rulesets.items():
         if actors := ruleset["bypass_actors"]:
@@ -370,6 +366,11 @@ def handle(api: Api, repo: str, standard: Standard, apply: bool) -> Outcome:
         for reason in blocked:
             print(f"{repo}: not changed: {reason}")
         return Outcome.DIFFER
+
+    # After the blockers: a repo no merge can reach does not match.
+    if not reasons:
+        print(f"{repo}: matches")
+        return Outcome.MATCH
 
     for name in unpinned(found, standard):
         for app_id, app in sources[name].items():
