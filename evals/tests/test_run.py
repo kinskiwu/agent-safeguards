@@ -267,6 +267,13 @@ def no_failed_list(result: dict[str, Any]) -> None:
     del result["arms"]["codex-without-skill"]["failed"]
 
 
+def failed_entry(entry: object) -> Callable[[dict[str, Any]], None]:
+    def forget(result: dict[str, Any]) -> None:
+        result["arms"]["codex-without-skill"]["failed"] = [entry]
+
+    return forget
+
+
 @pytest.mark.parametrize(
     ("edits", "model", "forget", "rerun"),
     [
@@ -279,6 +286,12 @@ def no_failed_list(result: dict[str, Any]) -> None:
         ),
         pytest.param({}, RUN.CLAUDE_MODEL, old_result, EVERY_CASE, id="old-format-result"),
         pytest.param({}, RUN.CLAUDE_MODEL, no_failed_list, EVERY_CASE, id="no-failed-list"),
+        *(
+            pytest.param(
+                {}, RUN.CLAUDE_MODEL, failed_entry(entry), EVERY_CASE, id=f"failed-{entry}"
+            )
+            for entry in (0.2, None, "0.2.1", "2", "a.b")
+        ),
     ],
 )
 def test_a_second_run_reuses_a_cases_baseline_only_while_its_inputs_hold(

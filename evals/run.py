@@ -406,11 +406,14 @@ def reused_baselines(
         old_keys = dict(previous[CASE_KEYS])
         failed = {
             arm.name: [
-                tuple(map(int, label.split("."))) for label in previous["arms"][arm.name]["failed"]
+                (int(case_id), int(number))
+                for case_id, number in (
+                    label.split(".") for label in previous["arms"][arm.name]["failed"]
+                )
             ]
             for arm in BASELINE_ARMS
         }
-    except OSError, ValueError, KeyError, TypeError:
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
         return {}
 
     reused = {}
