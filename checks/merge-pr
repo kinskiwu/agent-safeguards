@@ -235,7 +235,8 @@ def is_exact_revert(
     if not trusted or len(named) != 1:
         return False
 
-    broken = github.get(f"pulls/{named.pop()}")
+    number = int(named.pop())
+    broken = github.get(f"pulls/{number}")
     merged_last = broken["merged"] and broken["merge_commit_sha"] == pr.base_tip
     if not merged_last or broken["base"]["ref"] != pr.base_ref:
         return False
@@ -243,6 +244,10 @@ def is_exact_revert(
     # A rebase merge adds one commit to the base per commit of the PR.
     before = pr.base_tip
     for _ in range(broken["commits"]):
+        # A squash merge adds only one, so the count would undo others.
+        introduced = github.every(f"commits/{before}/pulls?per_page=100")
+        if [pull["number"] for pull in introduced] != [number]:
+            return False
         parents = github.get(f"commits/{before}")["parents"]
         if len(parents) != 1:
             return False
