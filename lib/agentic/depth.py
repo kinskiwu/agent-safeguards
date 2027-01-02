@@ -3,6 +3,7 @@
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 
 from agentic import config, defaults, gitrange
@@ -17,8 +18,11 @@ GATE_CODE_FOLDERS = (
     ".github/workflows/",
 )
 TWO_ROUNDS = 2
+# Files that set these rules, at the repo root.
+RULE_FILES = (".agent-safeguards.toml", ".claude/settings.json", "action.yml")
 PLANS_FOLDER = "docs/plans/"
-DOCS_PATTERNS = ("docs/**/*.md", "README.md", "CHANGELOG.md")
+DOCS_PATTERNS = ("docs/**/*.md", "README.md", "CHANGELOG.md", "LICENSE")
+AGENT_FILE_NAMES = ("agents*.md", "claude*.md", "skill.md", "pull_request_template.md")
 DOCS_ROUNDS = 0
 OTHER_ROUNDS = 1
 
@@ -52,11 +56,24 @@ def rounds_for(path: str, two_round_paths: Sequence[str]) -> int:
     # A case-insensitive checkout runs Guards/ as guards/.
     folded = path.lower()
     listed = [entry.lower() for entry in two_round_paths]
-    if folded.startswith(GATE_CODE_FOLDERS) or config.is_listed(folded, listed):
+    gate = folded.startswith(GATE_CODE_FOLDERS) or folded in RULE_FILES
+    if gate or config.is_listed(folded, listed):
         return TWO_ROUNDS
     # Agents follow plans, so a plan is not a doc that only people read.
-    if folded.startswith(PLANS_FOLDER):
+    if folded.startswith(PLANS_FOLDER) or agents_follow(folded):
         return OTHER_ROUNDS
     if any(PurePosixPath(path).full_match(pattern) for pattern in DOCS_PATTERNS):
         return DOCS_ROUNDS
     return OTHER_ROUNDS
+
+
+def agents_follow(folded: str) -> bool:
+    """Return whether agents follow this lowercase path under docs."""
+    *folders, name = PurePosixPath(folded).parts
+    if folders[:1] != ["docs"]:
+        return False
+    return (
+        any(fnmatchcase(name, pattern) for pattern in AGENT_FILE_NAMES)
+        or folders[1:2] == ["superpowers"]
+        or any(part.startswith(".") or part == "pull_request_template" for part in folders)
+    )

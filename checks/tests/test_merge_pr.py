@@ -457,6 +457,14 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
             "no reviewer comment",
             id="file-moved-out-of-a-guarded-folder",
         ),
+        pytest.param(
+            also(
+                setting(FILES, [{"filename": "docs/a.md", "previous_filename": "docs/AGENTS.md"}]),
+                setting(COMMENTS, [turn()]),
+            ),
+            "no reviewer comment",
+            id="file-agents-follow-renamed",
+        ),
         pytest.param(also(revert, two_commits("t-root", 5)), None, id="revert-of-two-commits"),
         pytest.param(also(revert, two_commits("t-root", 4)), "paused", id="revert-of-a-squash"),
         pytest.param(also(revert, broken(merged=False)), "paused", id="revert-of-an-unmerged-pr"),

@@ -59,7 +59,7 @@ def test_prints_the_rounds_and_the_path_that_set_them(
         pytest.param(["docs/Plans/a/b.md"], 1, "docs/Plans/a/b.md", id="nested-plan-any-case"),
         pytest.param(["notes/guide.md"], 1, "notes/guide.md", id="markdown-outside-docs"),
         pytest.param(["skills/tdd/README.md"], 1, "skills/tdd/README.md", id="nested-readme"),
-        pytest.param([".agent-safeguards.toml"], 1, ".agent-safeguards.toml", id="gate-only"),
+        pytest.param([".python-version"], 1, ".python-version", id="gate-only"),
         pytest.param(
             [".github/pull_request_template.md"],
             1,
@@ -84,6 +84,39 @@ def test_prints_the_rounds_and_the_path_that_set_them(
                 "lib/agentic/report.py",
                 ".github/workflows/ci.yml",
             )
+        ),
+        *(
+            pytest.param([path], 2, path, id=f"rule-file-{path}")
+            for path in (".agent-safeguards.toml", ".Claude/Settings.json", "action.yml")
+        ),
+        *(
+            pytest.param([path], 1, path, id=f"agents-follow-{path}")
+            for path in (
+                "docs/AGENTS.kit.md",
+                "docs/a/claude.md",
+                "Docs/ref/Skill.md",
+                "docs/PULL_REQUEST_TEMPLATE.md",
+                "docs/PULL_REQUEST_TEMPLATE/fix.md",
+                "docs/superpowers/specs/a.md",
+                "docs/a/.codex/notes.md",
+            )
+        ),
+        pytest.param(["LICENSE", "docs/guide.md"], 0, "LICENSE", id="root-licence"),
+        pytest.param(["tools/LICENSE"], 1, "tools/LICENSE", id="nested-licence"),
+        pytest.param(["docs/LICENSE"], 1, "docs/LICENSE", id="docs-licence"),
+        pytest.param(["sub/action.yml"], 1, "sub/action.yml", id="nested-action"),
+        pytest.param(
+            ["docs/agents-guide/a.md", "docs/skills.md", "docs/a/superpowers/b.md"],
+            0,
+            "docs/agents-guide/a.md",
+            id="docs-people-read",
+        ),
+        pytest.param(["docs/shot.png"], 1, "docs/shot.png", id="picture"),
+        pytest.param(
+            ["LICENSE", "docs/superpowers/a.md", "action.yml"],
+            2,
+            "action.yml",
+            id="strictest-of-the-new-rules",
         ),
     ],
 )
@@ -135,12 +168,13 @@ def test_the_base_list_and_the_branch_list_both_count(
     files = {} if on_main is None else {".agent-safeguards.toml": on_main}
     repo = git_repo({"README.md": "kit\n", **files})
     repo.git("switch", "--quiet", "--create", "feature")
-    if on_branch is None:
-        repo.git("rm", "--quiet", ".agent-safeguards.toml")
-    else:
-        (repo.path / ".agent-safeguards.toml").write_text(on_branch)
-        repo.git("add", ".agent-safeguards.toml")
     repo.commit({"infra/main.tf": "x\n"}, "Change")
+    # Left uncommitted, so only the listed path can ask for two rounds.
+    config_file = repo.path / ".agent-safeguards.toml"
+    if on_branch is None:
+        config_file.unlink()
+    else:
+        config_file.write_text(on_branch)
 
     result = run_script(CHECK, cwd=repo.path, env=repo.env)
 
@@ -193,7 +227,7 @@ def test_a_subfolder_run_reads_the_root_config(
     # With this set, git diff lists only the current folder's changes.
     repo.git("config", "diff.relative", "true")
     repo.git("switch", "--quiet", "--create", "feature")
-    repo.commit({".agent-safeguards.toml": LISTS_INFRA, "infra/main.tf": "x\n"}, "Change")
+    repo.commit({"infra/main.tf": "x\n"}, "Change")
     (repo.path / ".agent-safeguards.toml").write_text(on_disk)
 
     result = run_script(CHECK, cwd=repo.path / "docs", env=repo.env)
