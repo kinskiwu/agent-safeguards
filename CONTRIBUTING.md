@@ -43,7 +43,7 @@ A skill pull request needs no eval run. Before a release, run the evals on your 
 uv run --locked python evals/run.py <skill> [<skill> ...]
 ```
 
-The runner needs Node 22.22 or newer, a Claude Code login and a Codex login (`codex login`). It reads no API key.
+The runner needs Node `^22.22.2`, `^24.15.0` or `>=26`, a Claude Code login and a Codex login (`codex login`). It reads no API key.
 
 What a run does:
 

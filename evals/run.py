@@ -33,8 +33,8 @@ sys.path.insert(0, str(KIT_DIR / "lib"))
 
 from agentic import skill_evals  # noqa: E402
 
-PROMPTFOO_VERSION = "0.125.1"
-SDK_PACKAGES = ("@anthropic-ai/claude-agent-sdk@0.3.312", "@openai/codex-sdk@0.179.0")
+PROMPTFOO_VERSION = "0.128.0"
+SDK_PACKAGES = ("@anthropic-ai/claude-agent-sdk@0.3.312", "@openai/codex-sdk@0.172.0")
 CLAUDE_MODEL = "claude-sonnet-5-5"
 CODEX_MODEL = "gpt-6.1-sol"
 GRADER_MODEL = "claude-sonnet-5-5"
