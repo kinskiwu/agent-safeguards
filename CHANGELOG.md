@@ -27,7 +27,7 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 - `review-depth` gives two rounds to root `.agent-safeguards.toml`, `.claude/settings.json` and `action.yml`. It fails on an invalid config.
 - `review-depth` gives at least one round to plans under `docs/plans/`, agent files under `docs/` and `SECURITY.md`. The root `LICENSE` needs none.
 - The Renovate preset waits 14 days after a release, in every repo that extends it. Fixes raised from a vulnerability alert skip the wait and the monthly schedule.
-- The Renovate preset groups minor, patch and digest updates monthly. GitHub raises no alert for an action pinned by commit, so its security fix waits for the monthly group.
+- The Renovate preset groups minor, patch and digest updates monthly. Major updates and kit releases still come on their own. GitHub raises no alert for an action pinned by commit, so its security fix waits for the monthly group.
 - To request such a fix sooner, a repo needs Renovate's Dependency Dashboard. The preset does not turn it on, so add `:dependencyDashboard` to `extends`.
 - `harness/doctor --repo` passes a required check that any one ruleset pins, even if another leaves it unpinned.
 
