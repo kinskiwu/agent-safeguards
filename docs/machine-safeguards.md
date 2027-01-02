@@ -206,16 +206,23 @@ With `--apply`, the command:
 
 1. checks that the login administers every repo, and changes nothing if not;
 2. adds or updates one ruleset, `agent-safeguards standard`;
-3. empties the bypass list of other rulesets on the default branch;
+3. prints, then empties, the bypass list of other rulesets on the default branch;
 4. reads each changed repo again and reports what still differs.
 
-[Rulesets add up](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), and the strictest rule wins, so stricter rules stay. The command names them.
+[Rulesets add up](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), and the strictest rule wins, so stricter rules stay. The command names them. With `--check`, it also names the other required checks.
+
+Before it changes a repo, it names the app each check will be pinned to. Keep the printed bypass actors to restore them by hand.
 
 It leaves a repo unchanged, and says why, when:
 
 - no check is required and you named none with `--check`;
-- a required check has no recent run to pin it to, or several apps run it;
-- a ruleset or repo setting forbids rebase merges.
+- no recent pull request ran a required check, or several apps run it;
+- a ruleset or repo setting forbids rebase merges;
+- signed commits are required, because GitHub does not sign rebased commits;
+- a ruleset with bypass actors holds a rule outside the standard, such as `update`;
+- `agent-safeguards standard` exists but is not in force on the default branch.
+
+A repo is `partly changed` when a run stops or still differs after a write. Read its lines, then run the command again.
 
 The last line is a short result to paste. The exit code is `0` only when every repo matches or changed to the standard.
 
