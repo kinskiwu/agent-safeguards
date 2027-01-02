@@ -113,7 +113,9 @@ MERGE_REASON = (
     " which needs the review records; for another owner's repo, name it with -R OWNER/REPO"
 )
 # Names such as merge_pull_request, never get_pull_request_merge_status.
-MCP_MERGE_TOOL = re.compile(r"(?:merge|enqueue)\w*(?:pr|pullrequest)s?|(?:pr|pullrequest)merge")
+MCP_MERGE_TOOL = re.compile(
+    r"(?:github|squash)?(?:merge|enqueue)(?:github)?(?:pr|pullrequest)s?|(?:pr|pullrequest)merge"
+)
 # gh does not merge with these flags, each in its bare form only.
 MERGES_NOTHING = (("--disable-auto",), ("--help", "-h"))
 GRAPHQL_MERGES = frozenset({"mergePullRequest", "enqueuePullRequest"})
