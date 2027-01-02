@@ -62,7 +62,8 @@ def turn(sha: str = HEAD, *lines: str) -> dict[str, object]:
 
 
 def review(sha: str = HEAD, *lines: str) -> dict[str, object]:
-    first = f"**Reviewer:** **Review of {sha}: {len(lines)} findings, 0 open.** tool"
+    opened = sum(". Open" in line for line in lines)
+    first = f"**Reviewer:** **Review of {sha}: {len(lines)} findings, {opened} open.** tool"
     return comment("\n".join((first, *lines)))
 
 
@@ -287,14 +288,101 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
             id="settled-with-no-evidence",
         ),
         pytest.param(
-            setting(COMMENTS, [turn(), review(HEAD, "1. issue (blocking): lost. Open")]),
-            "cannot read the finding",
-            id="finding-in-another-shape",
+            setting(
+                COMMENTS,
+                [
+                    turn(),
+                    review(
+                        HEAD,
+                        "- issue (blocking): token. Open. Rejected by the developer, "
+                        "I stand by it",
+                    ),
+                ],
+            ),
+            "blocking finding still open: token",
+            id="open-wins-over-rejected",
+        ),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [
+                    turn(),
+                    review(
+                        HEAD, "- issue (blocking): token. Open. Fixed in abc1234 for stdout only"
+                    ),
+                ],
+            ),
+            "blocking finding still open: token",
+            id="open-wins-over-fixed",
+        ),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [
+                    turn(),
+                    review(
+                        HEAD, "- issue (blocking): token. Open, see the log. #41 is a duplicate"
+                    ),
+                ],
+            ),
+            "blocking finding still open: token",
+            id="open-wins-over-number",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, "- Issue (Blocking): lost. Open")]),
+            "cannot read the line: - Issue (Blocking): lost. Open",
+            id="capitals",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, "- issue (security, blocking): lost. Open")]),
+            "cannot read the line: - issue (security, blocking): lost. Open",
+            id="two-decorations",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, "- issue [blocking]: lost. Open")]),
+            "cannot read the line: - issue [blocking]: lost. Open",
+            id="square-brackets",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, "- **issue:** lost. Open")]),
+            "cannot read the line: - **issue:** lost. Open",
+            id="bold-label",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, "* issue (blocking): lost. Open")]),
+            "cannot read the line: * issue (blocking): lost. Open",
+            id="star-bullet",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, "- issue (blocking): lost. Fixed in part")]),
+            "cannot read the line: - issue (blocking): lost. Fixed in part",
+            id="no-commit",
         ),
         pytest.param(
             setting(COMMENTS, [turn(), review(HEAD, "- issue (blocking): lost")]),
-            "blocking finding still open: lost",
-            id="finding-with-no-outcome",
+            "cannot read the line: - issue (blocking): lost",
+            id="no-outcome",
+        ),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [turn(), review(HEAD, "- issue (blocking): lost. Fixed in abc1234. Rejected, no")],
+            ),
+            "cannot read the line: - issue (blocking): lost. Fixed in abc1234. Rejected, no",
+            id="two-outcomes",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), comment(f"{review()['body']}".replace("0 f", "1 f"))]),
+            "counts differ from its lines",
+            id="header-counts-a-missing-line",
+        ),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [turn(), review(), comment("**Reviewer:** **Review of abc1234: 0 findings.**")],
+            ),
+            "cannot read the line: **Reviewer:** **Review of abc1234",
+            id="second-review-with-a-short-commit",
         ),
         pytest.param(
             setting(COMMENTS, Pages([[turn()], [review(HEAD, OPEN_FINDING)]])),
