@@ -25,9 +25,9 @@ Agents used the owner's `gh` login, an OAuth token with admin rights. With it, a
 - Inside that scope nothing falls back to another login. A failed mint stops git and `gh`.
 - `harness/doctor --repo` fails when the branch needs no pull request or status check, a ruleset has bypass actors or a check has no pinned source.
 - `conventions`, PR flow step 7, waits for the owner's approval in chat or at the `gh pr merge` permission prompt, unless a standing permission covers the merge. It counts from `AGENTS.md` or `CLAUDE.md` on the default branch, or the owner's global agent instructions.
-- The merge is `gh pr merge --rebase --match-head-commit <sha>`.
+- In the owner's repos, agents merge with [`checks/merge-pr`](../machine-safeguards.md#merging-with-merge-pr). It runs `gh pr merge --rebase --match-head-commit <sha>` once the review records are in.
 - A ruleset that requires one approval makes GitHub hold each merge for the owner. Merging without that approval needs a ruleset that requires none. A count of `0` removes GitHub's hold on every PR, covered by a permission or not. This repo's ruleset requires none, so GitHub holds no merge for the owner.
-- `no-main-push` blocks `gh pr merge --admin` and `--auto`.
+- `no-main-push` blocks `gh pr merge --admin` and `--auto`. In the owner's repos it also blocks every direct merge.
 
 The owner creates the App, installs it and sets the ruleset. These are settings steps, not code. [Machine safeguards](../machine-safeguards.md#agent-identity) shows the App config and what `doctor --repo` checks. [Change classes](../change-classes.md) and the [threat model](../threat-model.md) describe the approval and the permission.
 

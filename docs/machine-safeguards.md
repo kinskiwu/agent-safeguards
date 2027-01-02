@@ -152,6 +152,27 @@ git matches the scope's path case-sensitively, so a remote spelled `https://gith
 - the token can list deploy keys, which needs Administration access;
 - GitHub's answer cannot be read, or holds more rules than one page.
 
+### Merging with `merge-pr`
+
+In the owner's repos, `checks/merge-pr` is how an agent merges. Run it from a kit clone or release:
+
+```bash
+python3 <kit>/checks/merge-pr --check 12   # print what is missing, change nothing
+python3 <kit>/checks/merge-pr 12           # merge when nothing is missing
+```
+
+Name another repo with `-R OWNER/REPO` or the pull request's URL. It merges only when:
+
+- the pull request is open and not a draft;
+- a `**Tech lead:**` comment from the App names the head commit's patch, as `**Merge <commit>.**`;
+- a `**Reviewer:**` comment from the App names it too, unless the files need 0 review rounds;
+- every blocking finding is closed, or settled in the tech lead's comment;
+- no issue titled "Agent merges paused" is open.
+
+The exact revert of a broken merge needs no review and passes the pause. The pause issue must name that one pull request, as `#12` or its URL. The App or the owner must open it.
+
+`merge-pr` and `no-main-push` read the owner from `app-token.json`. Without the file, `merge-pr` merges nothing, and the guard allows plain `gh` merges. `AGENTIC_APP_CONFIG` names another file, for tests.
+
 ## What each guard sees
 
 In Claude Code:
