@@ -4,7 +4,7 @@
   "packageRules": [
     {
       "groupName": "minor and patch",
-      "matchUpdateTypes": ["minor", "patch"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
       "matchDepNames": ["!*/agent-safeguards"],
       "schedule": ["* * 1 * *"]
     },
