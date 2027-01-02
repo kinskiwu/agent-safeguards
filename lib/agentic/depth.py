@@ -68,12 +68,10 @@ def rounds_for(path: str, two_round_paths: Sequence[str]) -> int:
 
 
 def agents_follow(folded: str) -> bool:
-    """Return whether agents follow this lowercase path under docs."""
+    """Return whether agents follow the file at this folded path."""
     *folders, name = PurePosixPath(folded).parts
-    if folders[:1] != ["docs"]:
-        return False
     return (
         any(fnmatchcase(name, pattern) for pattern in AGENT_FILE_NAMES)
-        or folders[1:2] == ["superpowers"]
+        or folders[:2] == ["docs", "superpowers"]
         or any(part.startswith(".") or part == "pull_request_template" for part in folders)
     )
