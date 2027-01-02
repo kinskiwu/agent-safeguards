@@ -54,6 +54,8 @@ A pre-exec hook cannot close these. Each was reproduced against the guards.
 | A cd to a folder the shell builds | `cd "$HOME/.config" && cat gcloud/credentials.db`, `cd "$DIR" && ./push.sh` | The guard does not know the folder, so it reads the names, globs and scripts after it from the folder before the cd. Blocking every relative name after it would stop most scripts. | Secrets outside the repo, branch protection, read-only cloud identity |
 | Shell aliases | `alias tf=terraform; tf apply`, or an alias `tf` from the user's rc | The guard does not expand shell aliases. Git aliases it does expand. | Read-only cloud identity |
 
+`no-main-push` also blocks some merges in other owners' repos, such as `cd sub && gh pr merge 5` or `gh pr merge 5 -R "$REPO"`. It cannot tell whose repo they reach. Name it in the command: `gh pr merge 5 -R OWNER/REPO`.
+
 ## Out of scope
 
 These are not limits of the method. The guards do not cover them today.
