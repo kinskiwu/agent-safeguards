@@ -6,58 +6,27 @@ import os
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TextIO
 
 KIT_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(KIT_DIR / "lib"))
 
-from agentic import defaults, gitrange, report  # noqa: E402
+from agentic import config, defaults, depth, gitrange, report  # noqa: E402
 
 NAME = "review-depth"
-GATE_CODE_FOLDERS = (
-    "guards/",
-    "checks/",
-    "ci/",
-    "hooks/",
-    "harness/",
-    "lib/",
-    ".github/workflows/",
-)
-GATE_CODE_ROUNDS = 2
-DOCS_PATTERNS = ("docs/**/*.md", "README.md", "CHANGELOG.md")
-DOCS_ROUNDS = 0
-OTHER_ROUNDS = 1
 
 
-@dataclass(frozen=True)
-class Depth:
-    rounds: int
-    path: str | None
+def describe(needed: depth.Depth) -> str:
+    if needed.path is None:
+        return f"{needed.rounds} rounds: no changes"
+    noun = "round" if needed.rounds == 1 else "rounds"
+    return f"{needed.rounds} {noun}, set by {one_line(needed.path)}"
 
 
-def required_depth(paths: Sequence[str]) -> Depth:
-    depths = [Depth(rounds_for(path), path) for path in paths]
-    return max(depths, key=lambda depth: depth.rounds, default=Depth(DOCS_ROUNDS, None))
-
-
-def rounds_for(path: str) -> int:
-    # A case-insensitive checkout runs Guards/ as guards/.
-    if path.lower().startswith(GATE_CODE_FOLDERS):
-        return GATE_CODE_ROUNDS
-    if any(PurePosixPath(path).full_match(pattern) for pattern in DOCS_PATTERNS):
-        return DOCS_ROUNDS
-    return OTHER_ROUNDS
-
-
-def describe(depth: Depth) -> str:
-    if depth.path is None:
-        return f"{depth.rounds} rounds: no changes"
-    noun = "round" if depth.rounds == 1 else "rounds"
-    # checks/run reads only the last line; a path must not add one.
-    one_line_path = repr(depth.path)[1:-1]
-    return f"{depth.rounds} {noun}, set by {one_line_path}"
+def one_line(text: str) -> str:
+    # checks/run reads the last line; a path or key must not add one.
+    return repr(text)[1:-1]
 
 
 def main(
@@ -73,17 +42,20 @@ def main(
     started = clock()
 
     try:
-        if args.base:
-            base = gitrange.merge_base(root, args.base)
-        else:
-            default_branch = defaults.load().commit_range.default_branch
-            base = gitrange.base_commit(root, environ, default_branch)
-        depth = required_depth(gitrange.changed_files(root, base))
+        base_ref = args.base or gitrange.base_ref(
+            root, environ, defaults.load().commit_range.default_branch
+        )
+        changed = gitrange.changed_files(root, gitrange.merge_base(root, base_ref))
+        listed = depth.two_round_paths(root, environ, base_ref)
+        needed = depth.required_depth(changed, listed)
     except gitrange.GitError as error:
         detail = f"cannot read the changed paths: {error}"
         return report.write(out, NAME, "FAIL", clock() - started, detail, report.FAILED)
+    except config.ConfigError as error:
+        detail = f"cannot read the config: {one_line(str(error))}"
+        return report.write(out, NAME, "FAIL", clock() - started, detail, report.FAILED)
 
-    return report.write(out, NAME, "PASS", clock() - started, describe(depth), report.PASSED)
+    return report.write(out, NAME, "PASS", clock() - started, describe(needed), report.PASSED)
 
 
 if __name__ == "__main__":

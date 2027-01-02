@@ -1,5 +1,5 @@
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -11,7 +11,7 @@ from agentic.defaults import Defaults
 CONFIG_FILE = ".agent-safeguards.toml"
 CONFIG_ROOT_VARIABLE = "AGENTIC_CONFIG_ROOT"
 WORK_TYPES = ("dbt", "docs", "fullstack", "iac", "kit", "python")
-TOP_LEVEL_KEYS = frozenset({"work_types", "protected_paths", "timeout_seconds"})
+TOP_LEVEL_KEYS = frozenset({"work_types", "protected_paths", "two_round_paths", "timeout_seconds"})
 TABLES = frozenset({"checks", "commands", "repo"})
 CHECK_LISTS = frozenset({"fast", "full"})
 CLASH_PREFIX = "commands."
@@ -29,6 +29,7 @@ class Config:
     full: tuple[str, ...]
     commands: Mapping[str, str]
     protected_paths: tuple[str, ...]
+    two_round_paths: tuple[str, ...]
     timeout_seconds: int
 
 
@@ -41,7 +42,14 @@ def load_for_check(root: Path, environ: Mapping[str, str]) -> Config:
 
 
 def load(root: Path, defaults: Defaults) -> Config:
-    data = read_toml(root / CONFIG_FILE)
+    return from_data(read_toml(root / CONFIG_FILE), defaults)
+
+
+def parse(content: bytes, defaults: Defaults) -> Config:
+    return from_data(parse_toml(content), defaults)
+
+
+def from_data(data: dict[str, Any], defaults: Defaults) -> Config:
     reject_unknown_keys(data)
     checks = table(data, "checks")
 
@@ -51,16 +59,26 @@ def load(root: Path, defaults: Defaults) -> Config:
         full=check_list(checks, "full"),
         commands=commands(data),
         protected_paths=string_list(data, "protected_paths"),
+        two_round_paths=two_round_paths(data),
         timeout_seconds=positive_integer(data, "timeout_seconds", defaults.checks.timeout_seconds),
     )
 
 
 def read_toml(path: Path) -> dict[str, Any]:
     try:
-        with path.open("rb") as file:
-            return tomllib.load(file)
+        content = path.read_bytes()
     except FileNotFoundError:
         raise ConfigError(f"no {CONFIG_FILE} in {path.parent}") from None
+    except OSError as error:
+        raise ConfigError(f"{CONFIG_FILE}: unreadable: {error.strerror}") from None
+    return parse_toml(content)
+
+
+def parse_toml(content: bytes) -> dict[str, Any]:
+    try:
+        return tomllib.loads(content.decode())
+    except UnicodeDecodeError:
+        raise ConfigError(f"{CONFIG_FILE}: invalid TOML: not UTF-8") from None
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{CONFIG_FILE}: invalid TOML: {error}") from None
 
@@ -88,6 +106,13 @@ def reject_unknown_keys(data: dict[str, Any]) -> None:
     if misplaced_in_repo:
         key = misplaced_in_repo[0]
         raise ConfigError(misplaced_key_message(f"repo.{key}", key))
+
+
+def is_listed(path: str, entries: Iterable[str]) -> bool:
+    """Whether a root-relative path is an entry or under one."""
+    # The "/" keeps justfile from matching justfile.local.
+    folders = (entry.rstrip("/") for entry in entries)
+    return any(path == folder or path.startswith(f"{folder}/") for folder in folders)
 
 
 def misplaced_key_message(path: str, key: str) -> str:
@@ -140,6 +165,18 @@ def string_list(data: dict[str, Any], key: str) -> tuple[str, ...]:
     if not is_string_list(value):
         raise ConfigError(f"{CONFIG_FILE}: {key} must be a list of non-empty strings")
     return tuple(value)
+
+
+def two_round_paths(data: dict[str, Any]) -> tuple[str, ...]:
+    entries = string_list(data, "two_round_paths")
+    for entry in entries:
+        # A glob or a relative prefix would silently raise nothing.
+        if "*" in entry or entry.startswith(("/", "./")):
+            raise ConfigError(
+                f"{CONFIG_FILE}: two_round_paths entry {entry} matches nothing: "
+                "use a file or folder path from the repo root, with no *"
+            )
+    return entries
 
 
 def positive_integer(data: dict[str, Any], key: str, default: int) -> int:
