@@ -33,7 +33,7 @@ A repo lists its own risky files and folders, such as Terraform, in `.agent-safe
 two_round_paths = ["infra/", "justfile"]
 ```
 
-- An entry is a path from the repo root. A folder entry covers everything under it. Globs such as `*.tf` are rejected.
+- An entry is a path from the repo root. A folder entry covers everything under it. Globs such as `*.tf` and `.` or `..` parts are rejected.
 - Matching ignores case.
 - The list only raises the depth.
 - The base branch's list counts as well as the branch's own, so a PR cannot drop a path to lower its depth.

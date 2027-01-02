@@ -10,9 +10,10 @@ full = ["lint", "instructions-lint", "gate-change", "pr-evidence"]
 """
 COMMANDS_TABLE = '[commands]\nlint = "just lint"\n'
 REPO_TABLE = "[repo]\nlight_class_cap = 10\n"
+TWO_ROUND = '["app/[id]/"]'
 VALID = f"""work_types = ["python"]
 protected_paths = ["justfile"]
-two_round_paths = ["infra/"]
+two_round_paths = {TWO_ROUND}
 
 {CHECKS_TABLE}
 {COMMANDS_TABLE}
@@ -52,7 +53,7 @@ def test_valid_config_loads_with_defaults_filled(tmp_path: Path) -> None:
         full=("lint", "instructions-lint", "gate-change", "pr-evidence"),
         commands={"lint": "just lint"},
         protected_paths=("justfile",),
-        two_round_paths=("infra/",),
+        two_round_paths=("app/[id]/",),
         timeout_seconds=defaults.load().checks.timeout_seconds,
     )
     with pytest.raises(TypeError):
@@ -149,21 +150,27 @@ def test_valid_config_loads_with_defaults_filled(tmp_path: Path) -> None:
             id="empty-protected-path",
         ),
         pytest.param(
-            edit(VALID, '["infra/"]', '"infra/"'),
+            edit(VALID, TWO_ROUND, '"infra/"'),
             PREFIX + "two_round_paths must be a list of non-empty strings",
             id="two-round-paths-not-a-list",
         ),
-        pytest.param(
-            edit(VALID, '["infra/"]', '["**/*.tf"]'),
-            PREFIX + "two_round_paths entry **/*.tf matches nothing: "
-            "use a file or folder path from the repo root, with no *",
-            id="two-round-glob",
-        ),
-        pytest.param(
-            edit(VALID, '["infra/"]', '["./infra"]'),
-            PREFIX + "two_round_paths entry ./infra matches nothing: "
-            "use a file or folder path from the repo root, with no *",
-            id="two-round-path-not-from-the-root",
+        *(
+            pytest.param(
+                edit(VALID, TWO_ROUND, f'["{entry}"]'),
+                PREFIX + f"two_round_paths entry {entry} matches nothing: use a file or folder "
+                "path from the repo root, with no *, ?, empty, . or .. part",
+                id=f"two-round-entry-{entry}",
+            )
+            for entry in (
+                "**/*.tf",
+                "infra/?.tf",
+                "./infra",
+                "/infra",
+                "infra/./",
+                "infra/../infra",
+                "infra//modules",
+                ".",
+            )
         ),
         pytest.param(
             with_top_level("timeout_seconds = 0"),
