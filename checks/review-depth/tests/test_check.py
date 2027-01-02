@@ -5,7 +5,7 @@ from agentic import depth
 from support import KIT_ROOT, GitRepoFactory, run_script
 
 CHECK = KIT_ROOT / "checks/review-depth/check"
-LISTED = ("infra/", "docs/runbooks", "justfile", "\u017fecrets/")
+LISTED = ("infra/", "docs/runbooks", "justfile", "\u017fecrets/", "cafe\u0301/")
 CONFIG = """work_types = ["iac"]
 {}
 [checks]
@@ -141,6 +141,7 @@ def test_the_strictest_changed_path_sets_the_rounds(
         pytest.param("docs/runbooks/restore.md", 2, id="listed-docs"),
         pytest.param("justfile", 2, id="listed-file"),
         pytest.param("secrets/key.tf", 2, id="entry-folded-like-the-path"),
+        pytest.param("caf\u00e9/x.tf", 2, id="entry-accent-spelled-apart"),
         pytest.param("justfile.local", 1, id="prefix-lookalike"),
         pytest.param("guards/impl/decide.py", 2, id="unlisted-gate-code-stays"),
         pytest.param("docs/guide.md", 0, id="unlisted-docs-stay"),
