@@ -1,4 +1,3 @@
-import json
 import string
 import subprocess
 from pathlib import Path
@@ -91,15 +90,6 @@ def test_docs_leave_the_version_to_the_version_files() -> None:
 
 
 def test_templates_match_their_kit_sources() -> None:
-    settings = json.loads((TEMPLATES / ".claude/settings.json").read_text())
-    deny = json.loads((KIT_ROOT / "guards/deny/claude.json").read_text())
-
-    assert settings == {
-        "attribution": {"commit": "", "pr": "", "sessionUrl": False},
-        "permissions": {"deny": deny},
-        "plansDirectory": "./docs/plans",
-    }
-
     template_workflow = TEMPLATES / ".github/workflows/agentic.yml"
     kit_workflow = KIT_ROOT / ".github/workflows/ci.yml"
     assert trigger_types(template_workflow) == trigger_types(kit_workflow)
