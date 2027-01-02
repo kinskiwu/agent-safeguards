@@ -56,7 +56,7 @@ The two can drift, so a session warns at its start when the CI pin and the machi
 | `.pre-commit-hooks.yaml` | The pre-commit hooks: the fast list and the `CLAUDE.md` sync |
 | `harness/` | Installers, `update`, `doctor` and `session-start` for both harnesses, the `CLAUDE.md` and hook sync scripts, plus `app-token` and `mine-sessions` |
 | `.claude-plugin/` | The Claude Code plugin and marketplace manifests |
-| `renovate/default.json` | The Renovate preset that bumps all three pins in one pull request |
+| `renovate/default.json` | The Renovate preset that bumps all three pins in one pull request and groups other minor and patch updates monthly |
 | `templates/repo/` | The files a repository copies: pins, deny rules, pull request template, `AGENTS.kit.md` and `docs/plans/` |
 | `lib/agentic/` | Shared standard-library code, and the defaults in `defaults.toml` |
 | `evals/` | Each skill's eval suite and result, and the runner that produces them |
