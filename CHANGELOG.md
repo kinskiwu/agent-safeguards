@@ -8,18 +8,34 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 
 ### Added
 
+- `checks/merge-pr <PR>` rebase-merges a PR once the agents' App posted its records and no blocking finding stands. `--check` prints what is missing and changes nothing. It needs `app-token.json` and git 2.39 or newer.
+- While an "Agent merges paused" issue is open, `merge-pr` merges only the broken merge's exact revert. The App or owner opens the issue, naming that one PR. The revert needs no reviewer comment, and must need fewer than two review rounds.
+- The `agent-safeguards:reviewer` agent reviews one PR, or the same change in several repos. It posts each record and has no Edit or Write tool.
+- `two_round_paths` in `.agent-safeguards.toml` lists files and folders that `review-depth` gives two rounds. An older kit rejects the key, so bump the pin before setting it.
+- `harness/rulesets.py` shows which repos differ from the standard ruleset, and `--apply` sets it. The owner runs it.
 - `conventions` states a branch naming rule: `<type>/<short-slug>`, such as `feat/reviewer-script`. Rename a generated branch before its first push.
-- The PR flow in `conventions` has the tech lead ask for every folder and foreseeable question in one message, before the first task. At the end, each owner step arrives as one script that the owner runs. It prints one result to paste, with no secrets in it.
+- In `conventions`, the tech lead asks for all folders and foreseeable questions in one message, before work starts. At the end, each owner step arrives as one script that the owner runs. It prints one result to paste, with no secrets in it.
 
 ### Changed
 
-- The `no-main-push` messages for a PR approval and `--auto` point at the owner's approval or a standing permission, not at passing checks. The same commands block and allow.
-- The Renovate preset waits 14 days after a release before it proposes it, in every repo that extends it.
+- `no-main-push` blocks direct merges in the owner's repos, by `gh pr merge` or API, and points at `merge-pr`. The owner is whom `app-token.json` names, and without that file these merges pass. Agents still need the owner's approval or a standing permission their rules name.
+- `no-main-push` also blocks MCP tools that merge a PR or arm auto-merge, in every repo. It blocks more MCP approvals, such as a review decision of `approve`.
+- `no-main-push` blocks an agent running `harness/rulesets.py --apply`.
+- The reviewer posts one comment and updates it, and the tech lead posts one short comment. `merge-pr` reads both, so they follow the Records format in `conventions`. A `Settled` line with evidence, in the tech lead's comment, clears a disputed blocking finding.
+- One reviewer may cover the same change in several repos. It opens every new or changed picture, and private data in one blocks the PR.
+- The PR flow adds merge turns, takeovers and one session for Renovate's PRs. In the owner's repos, approval comes in chat, not at a permission prompt.
+- `review-depth` gives two rounds to root `.agent-safeguards.toml`, `.claude/settings.json` and `action.yml`. It fails on an invalid config.
+- `review-depth` gives at least one round to plans under `docs/plans/`, agent files under `docs/` and `SECURITY.md`. The root `LICENSE` needs none.
+- The Renovate preset waits 14 days after a release, in every repo that extends it. Fixes raised from a vulnerability alert skip the wait and the monthly schedule.
+- The Renovate preset groups minor, patch and digest updates monthly. GitHub raises no alert for an action pinned by commit, so its security fix waits for the monthly group.
+- To request such a fix sooner, a repo needs Renovate's Dependency Dashboard. The preset does not turn it on, so add `:dependencyDashboard` to `extends`.
+- `harness/doctor --repo` passes a required check that any one ruleset pins, even if another leaves it unpinned.
 
 ### Fixed
 
-- `checks/run` shows a passing check's `warning:` lines under its PASS line, so a stale eval result shows in `just check` and CI.
+- `checks/run` shows a passing check's `warning:` lines under its PASS line. A stale eval result now shows in `just check` and CI.
 - `no-secret-read` allows Python's `set(...)` call in a plain, quoted heredoc that `python` runs.
+- Checks list every changed file even where git sets `diff.relative`.
 
 ### Removed
 
