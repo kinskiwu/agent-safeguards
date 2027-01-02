@@ -104,8 +104,11 @@ The preset makes Renovate wait 14 days after any release. A fix that Renovate ra
 skips the wait and the monthly schedule. On GitHub, alerts need the dependency graph and Dependabot alerts enabled.
 GitHub
 [raises no alert](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts)
-for an action pinned by commit, such as one with a `# v7` comment.
-So its security fix waits for the monthly group, unless you request it sooner on the Dependency Dashboard.
+for any action pinned by commit.
+So a fix for a `# v7` pin lands in the monthly group, as a digest update.
+You can request it sooner on the Dependency Dashboard.
+A repo that extends only the kit's preset must first
+[add `:dependencyDashboard`](https://docs.renovatebot.com/key-concepts/dashboard/) to its `extends`.
 The kit
 has published no security advisory, so its own guard fixes wait too. Renovate
 [holds a release with no timestamp](https://docs.renovatebot.com/key-concepts/minimum-release-age/)
