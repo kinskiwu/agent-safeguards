@@ -9,6 +9,17 @@ Releases before 0.14.0 predate this repository's history, so only the `v0.14.0` 
 ### Added
 
 - `conventions` states a branch naming rule: `<type>/<short-slug>`, such as `feat/reviewer-script`. Rename a generated branch before its first push.
+- The PR flow in `conventions` has the tech lead ask for every folder and foreseeable question in one message, before the first task. At the end, each owner step arrives as one script that the owner runs. It prints one result to paste, with no secrets in it.
+
+### Changed
+
+- The `no-main-push` messages for a PR approval and `--auto` point at the owner's approval or a standing permission, not at passing checks. The same commands block and allow.
+- The Renovate preset waits 14 days after a release before it proposes it, in every repo that extends it.
+
+### Fixed
+
+- `checks/run` shows a passing check's `warning:` lines under its PASS line, so a stale eval result shows in `just check` and CI.
+- `no-secret-read` allows Python's `set(...)` call in a plain, quoted heredoc that `python` runs.
 
 ### Removed
 
