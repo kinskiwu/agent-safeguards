@@ -8,7 +8,7 @@ from support import KIT_ROOT
 
 # Consuming repos and machines run these with no packages installed.
 CONSUMER_RUN_DIRS = ("checks", "guards", "harness", "lib/agentic", "ci")
-FIRST_PARTY = frozenset({"agentic"})
+FIRST_PARTY = frozenset({"agentic", "repo_rules"})
 PYTHON_SHEBANG_WORDS = (b"python", b"uv run")
 
 
