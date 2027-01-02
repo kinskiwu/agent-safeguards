@@ -282,7 +282,7 @@ TWO_APPS = {
             [ruleset(pull_request={"required_approving_review_count": 2}, bypass=(ACTOR,))],
             True,
             {},
-            ["o/b: not changed: ruleset 1 has bypass actors and needs 2 approvals;"],
+            ["o/b: not changed: ruleset 1 has bypass actors and needs 2 approvals (--approvals 2 requires them);"],
             ["repos/o/a/rulesets"],
             id="bypass-of-required-approvals",
         ),
@@ -304,6 +304,14 @@ TWO_APPS = {
             ],
             ["repos/o/a/rulesets"],
             id="bypass-of-a-named-reviewer",
+        ),
+        pytest.param(
+            [ruleset(pull_request={"require_last_push_approval": True}, bypass=(ACTOR,))],
+            True,
+            {},
+            ["o/b: not changed: ruleset 1 has bypass actors and needs last push approval;"],
+            ["repos/o/a/rulesets"],
+            id="bypass-of-last-push-approval",
         ),
         pytest.param(
             [ruleset()],
