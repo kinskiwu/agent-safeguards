@@ -23,6 +23,7 @@ RULE_FILES = (".agent-safeguards.toml", ".claude/settings.json", "action.yml")
 PLANS_FOLDER = "docs/plans/"
 DOCS_PATTERNS = ("docs/**/*.md", "README.md", "CHANGELOG.md", "LICENSE")
 AGENT_FILE_NAMES = ("agents*.md", "claude*.md", "skill.md", "pull[_-]request[_-]template*.md")
+SECURITY_POLICY = "security.md"
 DOCS_ROUNDS = 0
 OTHER_ROUNDS = 1
 
@@ -61,6 +62,8 @@ def rounds_for(path: str, two_round_paths: Sequence[str]) -> int:
         return TWO_ROUNDS
     # Agents follow plans, so a plan is not a doc that only people read.
     if folded.startswith(PLANS_FOLDER) or agents_follow(folded):
+        return OTHER_ROUNDS
+    if PurePosixPath(folded).name == SECURITY_POLICY:
         return OTHER_ROUNDS
     if any(PurePosixPath(path).full_match(pattern) for pattern in DOCS_PATTERNS):
         return DOCS_ROUNDS
