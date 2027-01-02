@@ -175,3 +175,24 @@ def test_fails_on_a_config_it_cannot_use(
     assert result.returncode == 1
     assert result.stdout.startswith("review-depth FAIL ")
     assert "cannot read the config: .agent-safeguards.toml: " in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("on_disk", "status", "printed"),
+    [
+        pytest.param(LISTS_INFRA, 0, "PASS Ns 2 rounds, set by infra/main.tf", id="listed-path"),
+        pytest.param("work_types = [", 1, "FAIL Ns cannot read the config", id="broken-toml"),
+    ],
+)
+def test_a_subfolder_run_reads_the_root_config(
+    git_repo: GitRepoFactory, on_disk: str, status: int, printed: str
+) -> None:
+    repo = git_repo({"docs/guide.md": "x\n"})
+    repo.git("switch", "--quiet", "--create", "feature")
+    repo.commit({".agent-safeguards.toml": LISTS_INFRA, "infra/main.tf": "x\n"}, "Change")
+    (repo.path / ".agent-safeguards.toml").write_text(on_disk)
+
+    result = run_script(CHECK, cwd=repo.path / "docs", env=repo.env)
+
+    assert result.returncode == status
+    assert re.sub(r"\d+\.\d\ds", "Ns", result.stdout).startswith(f"review-depth {printed}")
