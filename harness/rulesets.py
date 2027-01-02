@@ -164,9 +164,11 @@ def review_demands(ruleset: dict[str, Any], standard: Standard) -> list[str]:
             continue
         parameters = rule["parameters"]
         if (count := parameters["required_approving_review_count"]) > standard.approvals:
-            demands.append(f"{count} approvals")
+            demands.append(f"{count} approvals (--approvals {count} requires them)")
         if parameters.get("require_code_owner_review"):
             demands.append("code owner review")
+        if parameters.get("require_last_push_approval"):
+            demands.append("last push approval")
         if parameters.get("required_reviewers"):
             demands.append("required reviewers")
     return demands

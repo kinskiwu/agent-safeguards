@@ -211,6 +211,8 @@ With `--apply`, the command:
 
 [Rulesets add up](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), and the strictest rule wins, so stricter rules stay. The command names them. With `--check`, it also names the other required checks.
 
+A check counts as recent if it ran on one of the ten pull requests updated last, however old the run.
+
 Before it changes a repo, it names the app each check will be pinned to. Keep the printed bypass actors to restore them by hand.
 
 It leaves a repo unchanged, and says why, when:
