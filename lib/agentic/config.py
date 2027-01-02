@@ -170,11 +170,12 @@ def string_list(data: dict[str, Any], key: str) -> tuple[str, ...]:
 def two_round_paths(data: dict[str, Any]) -> tuple[str, ...]:
     entries = string_list(data, "two_round_paths")
     for entry in entries:
-        # A glob or a relative prefix would silently raise nothing.
-        if "*" in entry or entry.startswith(("/", "./")):
+        # A glob or an unnormalised path would silently raise nothing.
+        parts = set(entry.rstrip("/").split("/"))
+        if "*" in entry or "?" in entry or parts & {"", ".", ".."}:
             raise ConfigError(
-                f"{CONFIG_FILE}: two_round_paths entry {entry} matches nothing: "
-                "use a file or folder path from the repo root, with no *"
+                f"{CONFIG_FILE}: two_round_paths entry {entry} matches nothing: use a file "
+                "or folder path from the repo root, with no *, ?, empty, . or .. part"
             )
     return entries
 
