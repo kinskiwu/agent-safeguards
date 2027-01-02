@@ -89,10 +89,16 @@ pre-commit install
 ```
 
 The hooks run the fast checks and regenerate `CLAUDE.md` on each commit. Renovate proposes one
-pull request per kit release and updates all three pins. The preset makes Renovate wait
-14 days after any release, but not for a security fix. `pr-evidence` lets that
+pull request per kit release and updates all three pins. `pr-evidence` lets that
 pull request pass without naming an issue. Renovate does not update the deny rules copied into
 `.claude/settings.json`.
+
+The preset makes Renovate wait 14 days after any release. A fix that Renovate raises from a
+[vulnerability alert](https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts)
+skips the wait. On GitHub, alerts need the dependency graph and Dependabot alerts enabled. The kit
+has published no security advisory, so its own guard fixes wait too. Renovate
+[holds a release with no timestamp](https://docs.renovatebot.com/key-concepts/minimum-release-age/)
+until you request it on the Dependency Dashboard.
 
 ### Remove an old plugin pin
 
