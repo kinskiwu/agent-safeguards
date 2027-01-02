@@ -56,7 +56,7 @@ Developers and reviewers are subagents, not new sessions. A subagent has its own
 
 Three rules keep the roles apart:
 
-- **Fixed brief:** the reviewer gets only the pull request link and the issue. It posts its first findings before it hears the developer's reasons.
+- **Fixed brief:** the reviewer gets only the pull request links and the issue. It posts its first findings before it hears the developer's reasons.
 - **No edit tools:** the kit's Claude Code reviewer agent has only shell, read, search, skill and web tools. The shell can still change files, so this stops slips, not intent. In Codex it stays an instruction.
 - **One role per agent:** an agent that built a change never reviews it. A reviewer is never a fork of another role.
 
@@ -97,7 +97,7 @@ A pull request gets at most two comments: one from the reviewer and one from the
 
 Two gaps get fixed:
 
-- **The two-round folders are this kit's own.** Terraform in another repo gets one round today. A repo will list its own paths, which can only raise the depth. The base branch's list counts. A repo lists Terraform for identity, access, network, secrets, state or lifecycle, and any doc whose commands the owner runs or that `AGENTS.md` tells agents to follow. Folders beat files, so a new file is covered.
+- **The two-round folders are this kit's own.** Terraform in another repo gets one round today. A repo will list its own paths, which can only raise the depth. The base branch's list counts. A repo lists Terraform for identity, access, network, secrets, state or lifecycle, and any doc whose commands the owner runs or that `AGENTS.md` tells agents to follow. Prefer folders, so a new file is covered.
 - **Plans score 0 today, though agents follow them.**
 
 In a one-round review, the same reviewer checks the fixes. In a two-round review, a second fresh reviewer reads them, then checks the fixes to its own findings. That is not a third round. A commit that does more than fix a finding needs a fresh reviewer.
