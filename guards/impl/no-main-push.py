@@ -1,5 +1,6 @@
-"""Block default-branch pushes, branch merges and protection changes."""
+"""Block default-branch pushes, direct merges and protection changes."""
 
+import os
 import re
 import shlex
 import subprocess
@@ -13,7 +14,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
-from agentic import defaults, graphqlscan, guard, shellscan
+from agentic import agent_app, defaults, graphqlscan, guard, shellscan
 from agentic.hookinput import HookInput, Kind
 
 HEADS_PREFIX = "refs/heads/"
@@ -97,16 +98,35 @@ MCP_REVIEW_MARKER = "review"
 APPROVE_EVENT = "APPROVE"
 APPROVE_OPTIONS = frozenset({"--approve", "-a"})
 MERGE_ONCE_ALLOWED = (
-    "gh pr merge --rebase after the owner approves the PR,"
-    " or under a standing permission the owner wrote"
+    "the kit's checks/merge-pr <PR> (gh pr merge --rebase in another owner's repo),"
+    " after the owner approves the PR or under a standing permission the owner wrote"
 )
 APPROVAL_REASON = (
     "blocked a PR approval: an agent reviews with a comment, never an approval,"
-    f" and merges with plain {MERGE_ONCE_ALLOWED}"
+    f" and merges with {MERGE_ONCE_ALLOWED}"
 )
 AUTO_MERGE_REASON = (
-    "blocked arming auto-merge: an agent does not use --auto;"
-    f" it merges with plain {MERGE_ONCE_ALLOWED}"
+    f"blocked arming auto-merge: an agent does not use --auto; it merges with {MERGE_ONCE_ALLOWED}"
+)
+MERGE_REASON = (
+    "blocked a direct merge in the owner's repos: run the kit's checks/merge-pr <PR>,"
+    " which needs the review records; for another owner's repo, name it with -R OWNER/REPO"
+)
+MCP_MERGE_TOOLS = frozenset({"mergepullrequest", "mergepr"})
+GRAPHQL_MERGES = frozenset({"mergePullRequest", "enqueuePullRequest"})
+MERGE_PATH = re.compile(r"(?:repos/[^/]+/[^/]+|repositories/[^/]+)/pulls/[^/]+/merge")
+# gh fills these from the current repo.
+OWNER_PLACEHOLDERS = frozenset({"{owner}", ":owner"})
+MERGE_SHORT_WITH_VALUE = frozenset("RbFtA")
+MERGE_LONG_WITH_VALUE = frozenset(
+    {"--repo", "--body", "--body-file", "--subject", "--author-email", "--match-head-commit"}
+)
+GH_REPO_VARIABLE = "GH_REPO"
+FOLDER_CHANGES = frozenset({"cd", "pushd", "popd"})
+RULESETS_SCRIPT = "rulesets.py"
+RULESETS_MODULE = "harness.rulesets"
+RULESETS_REASON = (
+    "blocked rulesets.py --apply, which changes repository settings: the owner runs it"
 )
 GRAPHQL_CREATE_REF = "createRef"
 TAG_WRITE_REASON = "blocked a tag or release write: the owner tags and releases"
@@ -250,6 +270,14 @@ class LineState(NamedTuple):
     created_tag: bool  # a command creates a tag the repo does not hold yet
 
 
+class GhLine(NamedTuple):
+    """What the whole line may change for a gh call."""
+
+    hosts: list[str | None]  # assigned GH_HOST values, None where unread
+    repos: list[str | None]  # assigned GH_REPO values, None where unread
+    moved: bool  # a command may change folder
+
+
 class Unread:
     """A request value the guard cannot read, such as a file."""
 
@@ -262,8 +290,16 @@ def decide(hook: HookInput, repo: Path) -> str | None:
         return mcp_reason(hook.tool_name, hook.tool_input, repo)
 
     commands = [found for found in shellscan.simple_commands(hook.command) if found.argv]
-    # A GH_HOST set in one command may reach gh in another.
-    assigned = [value for found in commands for value in gh_host_values(found.argv)]
+    # A GH_HOST or GH_REPO set in one command may reach gh in another.
+    gh_line = GhLine(
+        hosts=[value for found in commands for value in gh_host_values(found.argv)],
+        repos=[
+            value
+            for found in commands
+            for value in assigned_values(found.argv, GH_REPO_VARIABLE, "")
+        ],
+        moved=any(changes_folder(found.argv) for found in commands),
+    )
     in_order = runs_in_order(hook.command)
     # A checkout that may not run before a push leaves either branch.
     branches: list[str | None] = [None]
@@ -286,7 +322,11 @@ def decide(hook: HookInput, repo: Path) -> str | None:
         hidden = any(config_set[:index]) or any(config_set[index + 1 :])
         lines = (LineState(branch, hidden, created_tag) for branch in dict.fromkeys(branches))
         reasons = (push_reason(found, repo, line) for line in lines)
-        reason = gh_reason(found.argv, assigned, repo) or next(filter(None, reasons), None)
+        reason = (
+            rulesets_reason(found.argv)
+            or gh_reason(found.argv, gh_line, repo)
+            or next(filter(None, reasons), None)
+        )
         if reason is not None:
             return reason
         if in_order:
@@ -418,8 +458,11 @@ def unreadable_key(key: str) -> bool:
 def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> str | None:
     if any(marker in tool_name for marker in MCP_BLOCKED_MARKERS):
         return f"blocked {tool_name}: the owner sets branch protection"
-    if MCP_REVIEW_MARKER in tool_name and is_approve(str(tool_input.get("event", ""))):
+    if MCP_REVIEW_MARKER in tool_name.lower() and approves_input(tool_input):
         return APPROVAL_REASON
+    merge_reason = mcp_merge_reason(tool_name, tool_input)
+    if merge_reason:
+        return merge_reason
     if tool_name.rpartition("__")[2] not in MCP_BRANCH_TOOLS:
         return None
 
@@ -434,7 +477,105 @@ def mcp_reason(tool_name: str, tool_input: Mapping[str, object], repo: Path) -> 
     return None
 
 
-def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path) -> str | None:
+def approves_input(tool_input: Mapping[str, object]) -> bool:
+    # GitHub's tools send event=APPROVE, Linear's decision=approved.
+    decision = str(tool_input.get("decision", "")).lower()
+    return is_approve(str(tool_input.get("event", ""))) or decision.startswith("approve")
+
+
+def mcp_merge_reason(tool_name: str, tool_input: Mapping[str, object]) -> str | None:
+    # An MCP tool may name no repo, so every owner's repo is blocked.
+    tool = tool_name.rpartition("__")[2].lower().replace("_", "")
+    if "automerge" in tool:
+        disarms = "disable" in tool or tool_input.get("enabled") is False
+        return None if disarms else AUTO_MERGE_REASON
+    if tool in MCP_MERGE_TOOLS:
+        return f"blocked {tool_name}: merge from the shell with {MERGE_ONCE_ALLOWED}"
+    return None
+
+
+def rulesets_reason(argv: tuple[str, ...]) -> str | None:
+    for at, word in enumerate(argv):
+        if Path(word).name.lower() != RULESETS_SCRIPT and word != RULESETS_MODULE:
+            continue
+        # argparse takes any prefix of --apply; a built word may be one.
+        if any(long_option(arg, ("--apply",)) or shell_builds(arg) for arg in argv[at + 1 :]):
+            return RULESETS_REASON
+    return None
+
+
+def changes_folder(argv: tuple[str, ...]) -> bool:
+    names = {shellscan.command_name(word) for word in argv}
+    env_moves = "env" in names and any(word.startswith(("-C", "--chdir")) for word in argv)
+    return bool(FOLDER_CHANGES & names) or env_moves
+
+
+def merge_targets(args: Iterable[str]) -> list[str | None]:
+    """Return the repos a `gh pr merge` names: its flags and URL."""
+    targets: list[str | None] = []
+    remaining = iter(args)
+    for arg in remaining:
+        if arg.startswith("--"):
+            name, equals, value = arg.partition("=")
+            if name in MERGE_LONG_WITH_VALUE:
+                value = value if equals else next(remaining, "")
+                targets += [value] if name == "--repo" else []
+        elif arg.startswith("-"):
+            for index, letter in enumerate(arg[1:], start=2):
+                if letter in MERGE_SHORT_WITH_VALUE:
+                    value = arg[index:].removeprefix("=") or next(remaining, "")
+                    targets += [value] if letter == "R" else []
+                    break
+        elif "://" in arg:
+            targets.append(arg)
+    return targets
+
+
+def reaches_owner(targets: list[str | None], line: GhLine, repo: Path) -> bool:
+    """Return whether gh may act on a repo of the owner's.
+
+    With no named target, gh picks the current repo or GH_REPO.
+    """
+    app = agent_app.load(os.environ)
+    if app is None:
+        return False
+
+    if not targets:
+        named = os.environ.get(GH_REPO_VARIABLE)
+        targets = [*line.repos, *([named] if named else []), *remote_urls(repo)]
+        if line.moved or not targets:
+            return True
+    owners = {repo_owner(target) for target in targets}
+    # An owner the guard cannot read may be the owner.
+    return None in owners or app.owner.lower() in owners
+
+
+def repo_owner(location: str | None) -> str | None:
+    """Return the owner in a URL or [HOST/]OWNER/REPO, else None."""
+    if location is None or shell_builds(location):
+        return None
+
+    is_url = "://" in location
+    path = urlsplit(location).path if is_url else location.rpartition(":")[2]
+    parts = path.strip("/").removesuffix(".git").split("/")
+    if len(parts) < 2:
+        return None
+    return parts[0 if is_url else -2].lower()
+
+
+def remote_urls(repo: Path) -> list[str]:
+    listed = git_output(repo, "remote", "-v").splitlines()
+    return [line.split()[1] for line in listed if len(line.split()) > 1]
+
+
+def merge_path_targets(path: str) -> list[str | None]:
+    parts = path.split("/")
+    if parts[0] != "repos":
+        return [None]
+    return [] if parts[1] in OWNER_PLACEHOLDERS else [f"{parts[1]}/{parts[2]}"]
+
+
+def gh_reason(argv: tuple[str, ...], line: GhLine, repo: Path) -> str | None:
     names = [shellscan.command_name(word) for word in argv]
     if "gh" not in names:
         return None
@@ -447,6 +588,10 @@ def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path)
             return "blocked gh pr merge --admin, which skips branch protection"
         case ["pr", "merge"] if any("--auto" in option_names(arg) for arg in args):
             return AUTO_MERGE_REASON
+        case ["pr", "merge"] if "--disable-auto" not in args and reaches_owner(
+            merge_targets(args), line, repo
+        ):
+            return MERGE_REASON
         case ["pr", "review"] if any(APPROVE_OPTIONS & set(option_names(arg)) for arg in args):
             return APPROVAL_REASON
         case ["release", subcommand] if subcommand not in RELEASE_READS:
@@ -465,21 +610,29 @@ def gh_reason(argv: tuple[str, ...], assigned: Iterable[str | None], repo: Path)
             return SETTINGS_WRITE_REASON
         case ["api", *_]:
             call = parse_api(args[args.index("api") + 1 :])
-            return api_reason(call, request_hosts(call, argv[:at], assigned), repo)
+            return api_reason(call, request_hosts(call, argv[:at], line.hosts), line, repo)
     return None
 
 
 def gh_host_values(words: Iterable[str]) -> list[str | None]:
-    """Return each GH_HOST value `words` assign, None where unread."""
+    # gh reads an empty GH_HOST as unset.
+    return assigned_values(words, GH_HOST_VARIABLE, DEFAULT_GH_HOST)
+
+
+def assigned_values(words: Iterable[str], variable: str, empty: str) -> list[str | None]:
+    """Return each value `words` assign to `variable`, None if unread.
+
+    `empty` stands in for an empty value; "" leaves it out.
+    """
     values: list[str | None] = []
     for word in words:
         name, equals, value = word.partition("=")
-        if name == f"{GH_HOST_VARIABLE}+":
+        if name == f"{variable}+":
             values.append(None)
-        elif name == GH_HOST_VARIABLE and equals:
-            # gh reads an empty GH_HOST as unset.
-            unread = any(marker in value for marker in ("$", "`"))
-            values.append(None if unread else value or DEFAULT_GH_HOST)
+        elif name == variable and equals:
+            unread = any(marker in value for marker in SHELL_BUILT_MARKERS)
+            if unread or value or empty:
+                values.append(None if unread else value or empty)
     return values
 
 
@@ -497,7 +650,9 @@ def request_hosts(
     return frozenset({DEFAULT_GH_HOST, *assigned})
 
 
-def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str | None:
+def api_reason(
+    call: ApiCall, hosts: frozenset[str | None], line: GhLine, repo: Path
+) -> str | None:
     endpoint = api_path(call.endpoint)
     # A built field name may be event, default_branch or a variable.
     if (call.method != "GET" or is_graphql(endpoint)) and not all(
@@ -505,7 +660,7 @@ def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str |
     ):
         return "blocked an API write whose field name the shell builds: write the name out"
     if is_graphql(endpoint):
-        return graphql_reason(call, reaches_origin_host(endpoint, hosts, repo), repo)
+        return graphql_reason(call, reaches_origin_host(endpoint, hosts, repo), line, repo)
     if call.method == "GET":
         return None
 
@@ -514,6 +669,8 @@ def api_reason(call: ApiCall, hosts: frozenset[str | None], repo: Path) -> str |
         return "blocked an API write to a URL with no GitHub REST prefix: pass the path alone"
     if path.endswith("/merges"):
         return "blocked a branch merge through the REST API: merge a PR instead"
+    if MERGE_PATH.fullmatch(path) and reaches_owner(merge_path_targets(path), line, repo):
+        return MERGE_REASON
     if REVIEWS_PATH.search(path) and (call.reads_input or any(map(approves_field, call.fields))):
         return APPROVAL_REASON
     if any(marker in path for marker in REST_BLOCKED):
@@ -684,7 +841,7 @@ def writes_default_branch(path: str, call: ApiCall, repo: Path, origin_host: boo
     return branches[-1].removeprefix(HEADS_PREFIX).lower() in protected
 
 
-def graphql_reason(call: ApiCall, origin_host: bool, repo: Path) -> str | None:
+def graphql_reason(call: ApiCall, origin_host: bool, line: GhLine, repo: Path) -> str | None:
     queries = [field for field in call.fields if field.key == "query"]
     if call.reads_input or any(field.typed and field.value.startswith("@") for field in queries):
         return "blocked a GraphQL call whose query is in a file the guard cannot read"
@@ -700,6 +857,9 @@ def graphql_reason(call: ApiCall, origin_host: bool, repo: Path) -> str | None:
 
     variables = graphql_variables(call.endpoint, body)
     for field in fields:
+        # A mutation names the PR by id, so the current repo decides.
+        if field.name in GRAPHQL_MERGES and reaches_owner([], line, repo):
+            return MERGE_REASON
         reason = mutation_reason(field, variables, origin_host, repo)
         if reason is not None:
             return reason
