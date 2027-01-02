@@ -96,13 +96,17 @@ REVIEWS_PATH = re.compile(r"/pulls/[^/]+/reviews")
 MCP_REVIEW_MARKER = "review"
 APPROVE_EVENT = "APPROVE"
 APPROVE_OPTIONS = frozenset({"--approve", "-a"})
+MERGE_ONCE_ALLOWED = (
+    "gh pr merge --rebase after the owner approves the PR,"
+    " or under a standing permission the owner wrote"
+)
 APPROVAL_REASON = (
     "blocked a PR approval: an agent reviews with a comment, never an approval,"
-    " and merges with plain gh pr merge --rebase once the checks pass"
+    f" and merges with plain {MERGE_ONCE_ALLOWED}"
 )
 AUTO_MERGE_REASON = (
     "blocked arming auto-merge: an agent does not use --auto;"
-    " it merges with plain gh pr merge --rebase once the checks pass"
+    f" it merges with plain {MERGE_ONCE_ALLOWED}"
 )
 GRAPHQL_CREATE_REF = "createRef"
 TAG_WRITE_REASON = "blocked a tag or release write: the owner tags and releases"
