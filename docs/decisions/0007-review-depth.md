@@ -31,7 +31,7 @@ That left the depth to the agent's judgment. A docs PR with one code file in a s
 Under `docs/`, agents follow these files, in any letter case:
 
 - `AGENTS*.md`, `CLAUDE*.md` and `SKILL.md`;
-- `pull_request_template.md` and anything in a `pull_request_template/` folder;
+- `pull_request_template*.md`, with hyphens or underscores, and anything in a `pull_request_template/` folder;
 - anything under `docs/superpowers/` or a folder whose name starts with a dot.
 
 A renamed file counts under both names.
