@@ -93,9 +93,13 @@ pull request per kit release and updates all three pins. `pr-evidence` lets that
 pull request pass without naming an issue. Renovate does not update the deny rules copied into
 `.claude/settings.json`.
 
+The preset groups minor and patch updates into one pull request,
+[opened on the first day of each month](https://docs.renovatebot.com/key-concepts/scheduling/)
+(UTC). Major updates and kit releases come on their own, as soon as they are ready.
+
 The preset makes Renovate wait 14 days after any release. A fix that Renovate raises from a
 [vulnerability alert](https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts)
-skips the wait. On GitHub, alerts need the dependency graph and Dependabot alerts enabled. The kit
+skips the wait and the monthly schedule. On GitHub, alerts need the dependency graph and Dependabot alerts enabled. The kit
 has published no security advisory, so its own guard fixes wait too. Renovate
 [holds a release with no timestamp](https://docs.renovatebot.com/key-concepts/minimum-release-age/)
 until you request it on the Dependency Dashboard.
