@@ -98,7 +98,7 @@ Two gaps get fixed:
 - **The two-round folders are this kit's own.** Terraform in another repo gets one round today. A repo will list its own paths, which can only raise the depth. The base branch's list counts.
 - **Plans score 0 today, though agents follow them.**
 
-In a one-round review, the same reviewer checks the fixes. In a two-round review, a second fresh reviewer reads them. A commit that does more than fix a finding needs a fresh reviewer.
+In a one-round review, the same reviewer checks the fixes. In a two-round review, a second fresh reviewer reads them, then checks the fixes to its own findings. That is not a third round. A commit that does more than fix a finding needs a fresh reviewer.
 
 ## Disputes
 
@@ -117,10 +117,10 @@ One new kit script, `checks/merge-pr`, is the only way an agent merges in the ow
 |---|---|
 | The pull request is ready, up to date and green | GitHub's ruleset |
 | A tech lead turn names the head commit | `merge-pr` |
-| The reviewer comment names it too, unless the files need 0 rounds | `merge-pr` |
+| The reviewer comment names it too, unless the files need 0 rounds or it is the exact revert | `merge-pr` |
 | Every blocking finding is closed, or settled in the turn | `merge-pr` |
 | Both comments come from the agents' GitHub App | `merge-pr` |
-| No pause issue is open | `merge-pr` |
+| No pause issue is open, unless it is the exact revert | `merge-pr` |
 | The merged commit is the one checked | `merge-pr`, with `--match-head-commit` |
 | Direct merges and approvals are blocked, MCP tools included | `no-main-push` |
 | Each reviewer was fresh, and the developer merges only on its turn | Instructions only |
@@ -162,12 +162,12 @@ C is the next step if A fails. A repo that requires the owner's approval keeps i
 
 | Decision | Recommendation | Evidence or reason |
 |---|---|---|
-| Revert a merge that broke `main` | **Move to the tech lead** | The files equal the last green `main` exactly. The revert applies no infrastructure and restores no weaker guard or wider access |
+| Revert a merge that broke `main` | **Move to the tech lead** | The files equal `main` just before the broken merge. The revert applies no infrastructure and changes no file that needs two rounds |
 | Change a script the owner runs | Keep | It runs with the owner's rights, and its dry run comes from the same change |
 | Merge infrastructure whose plan is empty | Keep | The pull request's own code produces the plan |
 | Apply, release, tag, settings, spending, secrets, data deletion, more agent access, weaker guards, unsettled security findings | Keep | Hard to undo, or they change who holds power |
 
-`merge-pr` lets that one revert through while the repo is paused. Only the owner lifts the pause.
+The pause issue has a fixed title and names the broken pull request. `merge-pr` reads it, compares the files and lets that one revert through without a review. Every other revert goes to the owner, and only the owner lifts the pause.
 
 ## When the owner is pinged
 
@@ -180,10 +180,10 @@ This part delivers issue 251 of this repo.
 ## Many pull requests and repos at once
 
 - **Claim:** the session that opens an issue owns it. To take over another session's issue or pull request, comment `**Tech lead:** taking this over` with the session's name. The oldest claim wins.
-- **Renovate:** its pull requests belong only to the scheduled Renovate session. It acts as tech lead, starts a fresh reviewer and merges.
+- **Renovate:** its pull requests belong only to the scheduled Renovate session. It acts as tech lead, starts a fresh reviewer, answers the findings and merges. It cannot settle a dispute over its own answer, so that goes to the owner.
 - **Worktrees:** each agent runs `git fetch`, then `git worktree add` in the target repo. Developers start from `origin/main`, reviewers from the pull request's head.
 - **Order:** one merge turn per repo at a time. `main` needs an up-to-date branch, and GitHub's [merge queue announcement](https://github.blog/changelog/2023-07-12-pull-request-merge-queue-is-now-generally-available/) lists no personal repos.
-- **Turn:** the developer updates the branch and waits for CI. If the patch changes, it returns to the reviewer and the next pull request gets the turn.
+- **Turn:** the developer updates the branch and waits for CI. Renovate updates its own branches. If the patch changes, it returns to the reviewer and the next pull request gets the turn.
 - **Stalled agent:** the tech lead checks its agents each time it gives a turn. It resumes a silent one, or starts a new developer on the same branch. If no developer is left, the tech lead merges.
 - **Lost tech lead:** the owner names a new session. `merge-pr --check` and the comments show where each pull request stands.
 - **Cleanup:** after the merge, the tech lead removes the worktree and branch, unless the worktree holds unpushed work.
@@ -250,18 +250,18 @@ Agents merged 117 of the recent pull requests sampled in six repos, up to 30 fro
 
 - **Docs only.** `README.md` changes and `review-depth` prints 0 rounds. The turn carries that line, `merge-pr` confirms it from the changed files, and the developer merges.
 - **Code with one disputed finding.** The developer fixes one blocking finding and rejects another, and the reviewer stands by it. The tech lead runs the failing input, records the output and merges. Had the reviewer accepted the reason, the developer would have merged.
-- **Renovate changes a workflow file.** The files need two rounds, but a clean first review ends it, because there are no fixes to read. The scheduled session posts the turn and merges. Renovate [stops updating a branch someone else pushed to](https://docs.renovatebot.com/updating-rebasing/), so a needed code change goes in a separate pull request.
+- **Renovate changes a workflow file.** The files need two rounds, but a clean first review ends it, because there are no fixes to read. The scheduled session posts the turn and merges. Renovate [stops updating a branch someone else pushed to](https://docs.renovatebot.com/updating-rebasing/), so a needed code change goes in a separate pull request. Once that merges and Renovate updates its branch, the reviewer reads the result and closes the finding.
 
 An agent's own workflow change has one extra step. The agents' App cannot push workflow files, so the owner pushes each update with one command. That pull request goes first in the queue, to avoid repeat updates.
 
 ## Rollout
 
-Each step lands separately, and the flow works after every step.
+Each step lands separately, and the flow works after every step. Steps 3 and 4 take effect together, because the new guard blocks the old way to merge.
 
 1. **Flow text:** rewrite the PR flow in `conventions` with the records, claims, worktrees and owner messages. The tech lead still merges. This closes issue 251.
 2. **Depth:** add `two_round_paths`, and score plans at 1.
 3. **Merge script:** add `merge-pr`, the guard rule and the reviewer agent. Tests cover a pass, each refusal, an unreadable answer and the guard cases.
-4. **Owner's rule:** the owner approves the new global agent instructions and this repo's release permission. They name the developer, `merge-pr` and the exact revert. The old merge rule holds until then.
+4. **Owner's rule:** the owner approves the new global agent instructions and this repo's release permission. They name the developer, `merge-pr` and the exact revert. Only then does the kit release with step 3 reach the machine. The old merge rule holds until then.
 5. **Pilot:** first remove the old flow rules from `trailblzrs`. Then run ten pull requests there, with one dispute and one Renovate change. First test that auto mode lets a resumed developer merge. If it refuses, the tech lead runs `merge-pr` until the owner decides.
 6. **The rest:** the owner runs the script for every repo, because three have no required check today. Then each repo gets one pull request that removes its old rules.
 
