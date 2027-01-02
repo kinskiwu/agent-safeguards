@@ -47,7 +47,7 @@ No agent holds two roles, except a session with no tech lead and a scheduled Ren
 
 - **Tech lead:** the session the owner gave work to, on the session's model. It opens issues, starts agents (one developer per feature), tests acceptance criteria, settles disputes, marks PRs ready, merges and talks to the owner. It writes and reviews no code.
 - **Developer:** on a lighter model. It builds behaviour changes test-first (`tdd`), runs tests, opens the draft, passes CI and answers findings. It posts no comment and never reviews or merges its own code.
-- **Reviewer:** on the tech lead's model, never a fork (in Codex, no inherited turns), given only the PR link and the issue. It posts its first findings before it hears the developer's reasons. It confirms new tests fail without the change, editing only a never-pushed throwaway copy.
+- **Reviewer:** in Claude Code, the `agent-safeguards:reviewer` agent. On the tech lead's model, never a fork (in Codex, no inherited turns), given only the PR link and the issue. It posts its first findings before it hears the developer's reasons. It confirms new tests fail without the change, editing only a never-pushed throwaway copy.
 
 With no tech lead, a session that wrote the code takes the tech lead's steps, with a fresh reviewer. Once the review is done, it asks the owner in chat to approve that PR, with the evidence for anything it rejected. Only then does it post its comment and merge. A standing permission never covers its code.
 
