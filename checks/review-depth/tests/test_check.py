@@ -97,6 +97,8 @@ def test_the_strictest_changed_path_sets_the_rounds(
     ("path", "rounds"),
     [
         pytest.param("infra/main.tf", 2, id="under-a-listed-folder"),
+        pytest.param("Infra/main.tf", 2, id="listed-any-case"),
+        pytest.param("JUSTFILE", 2, id="listed-file-any-case"),
         pytest.param("docs/runbooks/restore.md", 2, id="listed-docs"),
         pytest.param("justfile", 2, id="listed-file"),
         pytest.param("justfile.local", 1, id="prefix-lookalike"),
