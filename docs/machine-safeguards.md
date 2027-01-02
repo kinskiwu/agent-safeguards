@@ -220,6 +220,7 @@ It leaves a repo unchanged, and says why, when:
 - a ruleset or repo setting forbids rebase merges;
 - a ruleset or classic branch protection requires signed commits, because GitHub does not sign rebased commits;
 - a ruleset with bypass actors holds a rule outside the standard, such as `update`;
+- a ruleset with bypass actors needs a code owner, a named reviewer or more approvals than `--approvals`;
 - `agent-safeguards standard` exists but is not in force on the default branch.
 
 It stops a repo when it cannot read the classic protection. Before it empties a bypass list, it checks every required check, pinned or not.
