@@ -263,6 +263,17 @@ HIDDEN = {key: value for key, value in ruleset().items() if key != "bypass_actor
 LOOSE = [ruleset(strict=False)]
 SERVER_ERROR = "gh: Server Error (HTTP 500)"
 CLASSIC = "repos/o/b/branches/main/protection"
+NO_REBASE = {
+    "default_branch": "main",
+    "permissions": {"admin": True},
+    "allow_rebase_merge": False,
+}
+TWO_APPS = {
+    "check_runs": [
+        {"name": "check", "app": {"id": ACTIONS, "slug": "github-actions"}},
+        {"name": "check", "app": {"id": 7, "slug": "other"}},
+    ]
+}
 
 
 @pytest.mark.parametrize(
@@ -331,6 +342,43 @@ CLASSIC = "repos/o/b/branches/main/protection"
             ["o/b: stopped: gh: Not Found (HTTP 404)"],
             ["repos/o/a/rulesets"],
             id="unreadable-classic-protection",
+        ),
+        pytest.param(
+            LOOSE,
+            True,
+            {"repos/o/b": NO_REBASE},
+            ["o/b: not changed: a ruleset or repo setting forbids rebase merges"],
+            ["repos/o/a/rulesets"],
+            id="repo-forbids-rebase",
+        ),
+        pytest.param(
+            [ruleset(checks=())],
+            True,
+            {"repos/o/b/commits/abc/check-runs?per_page=100": TWO_APPS},
+            ["o/b: not changed: check runs from several apps; pin it by hand"],
+            ["repos/o/a/rulesets"],
+            id="check-from-several-apps",
+        ),
+        # GitHub accepts the write, and the branch still differs.
+        pytest.param(
+            LOOSE,
+            True,
+            {"repos/o/b/rulesets": {}},
+            [
+                "o/b: main does not need an up-to-date branch (still, after the change)",
+                "rulesets: checked 2: 0 match, 1 changed (o/a), 0 differ,"
+                " 1 partly changed (o/b), 0 failed (applied)",
+            ],
+            ["repos/o/a/rulesets"],
+            id="still-differs-after-the-change",
+        ),
+        pytest.param(
+            LOOSE,
+            True,
+            {"repos/o/b/rulesets": SERVER_ERROR},
+            [f"o/b: partly changed: {SERVER_ERROR}"],
+            ["repos/o/a/rulesets"],
+            id="first-write-server-error",
         ),
         pytest.param(
             [ruleset(RULESETS.NAME) | {"enforcement": "disabled"}],
