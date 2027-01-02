@@ -95,13 +95,18 @@ pull request pass without naming an issue. Renovate does not update the deny rul
 
 The preset groups minor, patch and digest updates into one pull request,
 [opened on the first day of each month](https://docs.renovatebot.com/key-concepts/scheduling/)
-(UTC). A digest update moves a pinned commit, such as an action pinned with a `# v7` comment.
+(UTC). A digest update moves a pinned commit or image digest, such as an action's `# v7` pin.
 An open group can still take a new update after the 1st.
 Major updates and kit releases come on their own, as soon as they are ready.
 
 The preset makes Renovate wait 14 days after any release. A fix that Renovate raises from a
 [vulnerability alert](https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts)
-skips the wait and the monthly schedule. On GitHub, alerts need the dependency graph and Dependabot alerts enabled. The kit
+skips the wait and the monthly schedule. On GitHub, alerts need the dependency graph and Dependabot alerts enabled.
+GitHub
+[raises no alert](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts)
+for an action pinned by commit, such as one with a `# v7` comment.
+So its security fix waits for the monthly group, unless you request it sooner on the Dependency Dashboard.
+The kit
 has published no security advisory, so its own guard fixes wait too. Renovate
 [holds a release with no timestamp](https://docs.renovatebot.com/key-concepts/minimum-release-age/)
 until you request it on the Dependency Dashboard.
