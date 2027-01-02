@@ -1,5 +1,6 @@
 {
   "extends": ["helpers:pinGitHubActionDigests", ":enablePreCommit"],
+  "minimumReleaseAge": "14 days",
   "packageRules": [
     {
       "groupName": "agent-safeguards",

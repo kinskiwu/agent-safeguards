@@ -89,7 +89,8 @@ pre-commit install
 ```
 
 The hooks run the fast checks and regenerate `CLAUDE.md` on each commit. Renovate proposes one
-pull request per kit release and updates all three pins. `pr-evidence` lets that
+pull request per kit release and updates all three pins. The preset makes Renovate wait
+14 days after any release, but not for a security fix. `pr-evidence` lets that
 pull request pass without naming an issue. Renovate does not update the deny rules copied into
 `.claude/settings.json`.
 
