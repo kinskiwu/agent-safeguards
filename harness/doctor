@@ -15,10 +15,12 @@ from typing import Any
 from urllib.parse import urlsplit
 
 KIT_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(KIT_DIR / "lib"))
+sys.path[:0] = [str(KIT_DIR / "lib"), str(KIT_DIR / "harness")]
 
+import repo_rules  # noqa: E402
 from agentic import skills, versions, wiring  # noqa: E402
 from agentic.wiring import Harness  # noqa: E402
+from repo_rules import RULES_PAGE, Api, ApiError  # noqa: E402
 
 PLUGIN = "agent-safeguards@agent-safeguards"
 TESTS = ("guards/tests", "harness/tests/test_parity.py")
@@ -191,28 +193,7 @@ APP_HELPER = "app-token git-credential"
 ADMIN_PROBE = "keys"
 DENIED = (403, 404)
 RATE_LIMITED = "rate limit"
-# More rules than one page holds would hide some from the checks.
-RULES_PAGE = 100
 PROBE_KEY = "doctorprobe"
-
-
-class ApiError(Exception):
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        status = message.rpartition("(HTTP ")[2].partition(")")[0]
-        self.status = int(status) if status.isdigit() else None
-
-
-type Json = dict[str, Any] | list[Any]
-type Api = Callable[[str], Json]
-
-
-def gh_api(path: str) -> Json:
-    gh = ["gh", "api", path]
-    result = subprocess.run(gh, capture_output=True, text=True, check=False)
-    if result.returncode != 0:
-        raise ApiError(f"gh api {path}: {result.stderr.strip()}")
-    return json.loads(result.stdout)
 
 
 def git_lines(*arguments: str) -> list[str]:
@@ -278,17 +259,18 @@ def remote_problems(push_url: str, helpers: Sequence[str]) -> Iterator[str]:
 
 
 def ruleset_problems(api: Api, repo: str) -> Iterator[str]:
-    branch = api(f"repos/{repo}")["default_branch"]
-    rules = api(f"repos/{repo}/rules/branches/{branch}?per_page={RULES_PAGE}")
-    if not rules:
-        yield f"{repo}: no ruleset protects {branch}; add one in the repo settings"
+    try:
+        branch, rules = repo_rules.default_branch_rules(api, repo)
+    except repo_rules.TooManyRulesError as error:
+        yield f"{repo}: {error.branch} has {RULES_PAGE} or more rules, more than doctor reads"
         return
-    if len(rules) >= RULES_PAGE:
-        yield f"{repo}: {branch} has {RULES_PAGE} or more rules, more than doctor reads"
+    rulesets = repo_rules.rulesets_behind(api, repo, rules)
+    yield from repo_rules.rule_problems(repo, branch, rules, rulesets)
+    if not rules:
         return
 
-    for ruleset_id in sorted({rule["ruleset_id"] for rule in rules}):
-        ruleset = api(f"repos/{repo}/rulesets/{ruleset_id}")
+    # Agent tokens only: the owner's may bypass and administer.
+    for ruleset_id, ruleset in rulesets.items():
         match ruleset.get("current_user_can_bypass"):
             case "never":
                 pass
@@ -296,24 +278,6 @@ def ruleset_problems(api: Api, repo: str) -> Iterator[str]:
                 yield f"{repo}: GitHub did not say if the token can bypass ruleset {ruleset_id}"
             case _:
                 yield f"{repo}: the agent's token can bypass ruleset {ruleset_id}"
-        if ruleset.get("bypass_actors"):
-            yield f"{repo}: ruleset {ruleset_id} has bypass actors; remove them"
-
-    if not any(rule["type"] == "pull_request" for rule in rules):
-        yield f"{repo}: {branch} needs no pull request; require one in the ruleset"
-
-    checks = [
-        check
-        for rule in rules
-        if rule["type"] == "required_status_checks"
-        for check in rule["parameters"]["required_status_checks"]
-    ]
-    if not checks:
-        yield f"{repo}: {branch} requires no status check; require one in the ruleset"
-
-    unpinned = [check["context"] for check in checks if not check.get("integration_id")]
-    if unpinned:
-        yield f"{repo}: required checks with no pinned source: {', '.join(unpinned)}"
 
     try:
         api(f"repos/{repo}/{ADMIN_PROBE}")
@@ -379,7 +343,7 @@ def main() -> int:
     )
     arguments = parser.parse_args()
     if arguments.repo:
-        return report_repo(list(repo_problems(gh_api)))
+        return report_repo(list(repo_problems(repo_rules.gh_api)))
 
     harnesses = [arguments.harness] if arguments.harness else list(Harness)
     if Harness.CLAUDE in harnesses and not arguments.config_dir:

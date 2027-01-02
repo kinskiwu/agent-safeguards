@@ -152,6 +152,50 @@ git matches the scope's path case-sensitively, so a remote spelled `https://gith
 - the token can list deploy keys, which needs Administration access;
 - GitHub's answer cannot be read, or holds more rules than one page.
 
+## Standard ruleset
+
+`harness/rulesets.py` compares repos with one standard ruleset. Only the owner runs it with `--apply`.
+
+The standard for each default branch:
+
+- no deletion and no force push;
+- a pull request, merged by rebase only;
+- an up-to-date branch before a merge;
+- required status checks, each pinned to the app that runs it;
+- no bypass actors.
+
+Name the repos as arguments, and sign in as yourself:
+
+```bash
+python3 harness/rulesets.py OWNER/REPO OWNER/OTHER --check check --gh /opt/homebrew/bin/gh
+```
+
+| Flag | What it does |
+|---|---|
+| `--apply` | Sets the standard. Without it, the command changes nothing. |
+| `--check NAME` | Requires this status check in every named repo. Repeat it for more checks. |
+| `--approvals N` | Requires at least `N` approvals. The default is `0`. |
+| `--gh PATH` | Runs this `gh`. Use the real one where the agents' shim comes first on `PATH`. |
+
+GitHub hides bypass actors from a login that cannot edit the ruleset. Such a run reports the repo as failed.
+
+With `--apply`, the command:
+
+1. checks that the login administers every repo, and changes nothing if not;
+2. adds or updates one ruleset, `agent-safeguards standard`;
+3. empties the bypass list of other rulesets on the default branch;
+4. reads each changed repo again and reports what still differs.
+
+[Rulesets add up](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), and the strictest rule wins, so stricter rules stay. The command names them.
+
+It leaves a repo unchanged, and says why, when:
+
+- no check is required and you named none with `--check`;
+- a required check has no recent run to pin it to, or several apps run it;
+- a ruleset or repo setting forbids rebase merges.
+
+The last line is a short result to paste. The exit code is `0` only when every repo matches or changed to the standard.
+
 ## What each guard sees
 
 In Claude Code:
