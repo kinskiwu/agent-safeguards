@@ -43,13 +43,13 @@ Act on a sound request without arguing it.
 
 ## PR flow
 
-No agent holds two roles. Developers and reviewers are subagents, never new sessions. Each works in a worktree it cuts with `git worktree add` after `git fetch`: a developer from `origin/main`, a reviewer from the PR's head.
+No agent holds two roles, except a session with no tech lead and a scheduled Renovate session. Developers and reviewers are subagents, unless the owner asks for sessions. Each works in a worktree it cuts with `git worktree add` after `git fetch`: a developer from `origin/main`, a reviewer from the PR's head.
 
 - **Tech lead:** the session the owner gave work to, on the session's model. It opens issues, starts agents (one developer per feature), tests acceptance criteria, settles disputes, marks PRs ready, merges and talks to the owner. It writes and reviews no code.
 - **Developer:** on a lighter model. It builds behaviour changes test-first (`tdd`), runs tests, opens the draft, passes CI and answers findings. It posts no comment and never reviews or merges its own code.
 - **Reviewer:** on the tech lead's model, never a fork (in Codex, no inherited turns), given only the PR link and the issue. It posts its first findings before it hears the developer's reasons. It confirms new tests fail without the change, editing only a never-pushed throwaway copy.
 
-With no tech lead, a session that wrote the code takes the tech lead's steps, with a fresh reviewer. It posts its comment and merges only after the owner approves that PR in chat: a standing permission never covers its code.
+With no tech lead, a session that wrote the code takes the tech lead's steps, with a fresh reviewer. At step 6, it waits for the owner's approval of that PR: a standing permission never covers its code.
 
 Before the first task, the tech lead asks in one message for every folder the work needs and every question it can foresee. At the end, it sends one message with each owner step as one script, which the owner runs and never an agent. The script checks sign-ins and permissions before it changes anything, then runs the whole step. It prints one result for the owner to paste, with no secrets in it.
 
@@ -57,7 +57,7 @@ Before the first task, the tech lead asks in one message for every folder the wo
 2. Developer: `gh pr create --draft --body-file <file>`, no labels. Fix until CI passes.
 3. Tech lead: `python3 <kit>/checks/review-depth/check` prints minimum rounds. Raise for risk, never lower; security controls get two. With none, go to step 5.
 4. Tech lead: start the reviewer. The developer fixes in-scope findings, files valid out-of-scope ones or rejects with a reason, then passes CI. It sends its answers to the tech lead, who passes them on, and the reviewer checks them and updates its comment. In two rounds, if anything was fixed, a second fresh reviewer reads only the fix commits, then checks the fixes to its own findings; that is no third round. A commit that does more than fix a finding needs a fresh reviewer.
-5. Tech lead: test acceptance criteria, post your comment, then `gh pr ready`.
+5. Tech lead: give the PR its merge turn. Once its branch is up to date, test acceptance criteria, post your comment, then `gh pr ready`.
 6. Tech lead: merge only after the owner approves this PR, or under a standing permission. Approval comes in chat or at the `gh pr merge` permission prompt. If your harness does not prompt for `gh pr merge`, wait for approval in chat. One approval covers one PR; a later push needs a new one.
 7. Tech lead: `gh pr merge <PR> --rebase --match-head-commit <sha>` with the tested head, never `--admin` or `--auto`. Run the repo's checks on the default branch; if they fail, stop merging and tell the owner. Then remove the PR's worktrees and branch, unless they hold unpushed work.
 
@@ -77,6 +77,7 @@ A PR gets at most two comments, one from the reviewer and one from the tech lead
 - token is logged: Settled. <command> printed <output>
 ```
 
+- The reviewer's first line names the last commit it checked. A rebase that leaves the patch unchanged keeps the review.
 - One line per finding, kept after it closes: `Fixed in <commit>`, `#<issue>`, `Rejected, <why>` or `Open`. A clean review is the first line alone.
 - A second reviewer updates the same comment and adds its tool and model.
 - The reviewer also reports to the tech lead, who posts only when that report matches the comment.
@@ -88,8 +89,8 @@ Only a blocking finding the reviewer stands by is a dispute. The tech lead runs 
 
 ### Many PRs and repos
 
-- The session that opens an issue owns it. To take over another's issue or PR, comment `**Tech lead:** taking this over` with your session's name; the oldest claim wins.
-- A repo's scheduled Renovate session, if any, alone handles Renovate's PRs. As tech lead it starts a fresh reviewer, answers the findings and merges; a dispute over its own answer goes to the owner.
+- The session that opens an issue owns it. Take over another's issue or PR only when the owner says so, with a `**Tech lead:** taking this over` comment naming your session; of two takeovers, the older comment wins.
+- A repo's scheduled Renovate session, if any, alone handles Renovate's PRs. As tech lead it starts a fresh reviewer, answers the findings and merges; a dispute over its own answer goes to the owner. A needed code change goes in its own PR, because Renovate stops updating a branch someone else pushed to.
 - Parallel features share no file. Give one merge turn per repo at a time: the developer updates the branch (Renovate updates its own) and passes CI. If the patch changes (`git patch-id --verbatim`), it goes back to the reviewer and the next PR takes the turn.
 - At each turn, check your agents: resume a silent one, or start a new developer on its branch.
 

@@ -1,6 +1,6 @@
 # One pull request workflow for every repo
 
-Status: approved by the owner. Nothing here is built yet.
+Status: approved by the owner.
 
 **Goal:** a tech lead runs every pull request. A developer builds it, a fresh reviewer checks it, and the developer merges when nothing is disputed. The owner hears only about work that needs the owner.
 
