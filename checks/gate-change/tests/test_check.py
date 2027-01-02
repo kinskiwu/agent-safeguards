@@ -211,3 +211,26 @@ def test_gate_files_with_code_fail(
     found = list(check.findings(repo.path, environ))
 
     assert found == [f"{path}: {check.MIXED}" for path in expected]
+
+
+TEMPLATE_DENY = "templates/repo/.claude/settings.json"
+
+
+@pytest.mark.parametrize(
+    ("other", "failures"),
+    [
+        pytest.param("guards/deny/claude.json", [], id="with-the-kit-deny-list"),
+        pytest.param("src/app.py", [TEMPLATE_DENY], id="with-code"),
+    ],
+)
+def test_the_kit_config_protects_the_template_deny_list(
+    git_repo: GitRepoFactory, other: str, failures: list[str]
+) -> None:
+    kit_config = (KIT_ROOT / ".agent-safeguards.toml").read_text()
+    repo = git_repo({".agent-safeguards.toml": kit_config, TEMPLATE_DENY: "a\n", other: "a\n"})
+    repo.git("switch", "--quiet", "--create", "feature")
+    repo.commit({TEMPLATE_DENY: "b\n", other: "b\n"}, "Change")
+
+    found = load_script(CHECK).findings(repo.path, {})
+
+    assert [finding.partition(":")[0] for finding in found] == failures
