@@ -481,9 +481,12 @@ MERGE_TOOLS = (
     ("mcp__x__merge_github_pr", {}),
     ("mcp__x__pr-merge", {}),
     ("mcp__x__enqueue_pull_request", {}),
+    ("mcp__x__github_merge_pull_request", {}),
+    ("mcp__x__squash_merge_pull_request", {}),
 )
 OTHER_MCP_TOOLS = (
     ("mcp__github__get_pull_request_merge_status", {}),
+    ("mcp__x__merge_conflicts_for_pr", {}),
     ("mcp__github__list_merged_pull_requests", {}),
     ("mcp__linear__MergeProjectLabels", {}),
     ("mcp__linear__SubmitPullRequestReview", {"decision": "commented", "body": "x"}),
