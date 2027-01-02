@@ -3,6 +3,7 @@
 
 import argparse
 import functools
+import json
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -58,6 +59,7 @@ class Outcome(StrEnum):
     MATCH = "match"
     CHANGED = "changed"
     DIFFER = "differ"
+    PARTLY = "partly changed"
     FAILED = "failed"
 
 
@@ -128,6 +130,12 @@ def stricter(found: Found, standard: Standard) -> list[str]:
         for flag, label in REVIEW_FLAGS.items()
         if any(parameters.get(flag) for parameters in pull_requests(found))
     ]
+    if any(parameters.get("required_reviewers") for parameters in pull_requests(found)):
+        extras.append("required reviewers")
+    # Without --check no check is named, so none counts as extra.
+    beyond = [name for name in dict.fromkeys(contexts(found)) if name not in standard.checks]
+    if standard.checks and beyond:
+        extras.append(f"also requires: {', '.join(beyond)}")
     extras += sorted({rule["type"] for rule in found.rules} - STANDARD_RULES)
     return extras
 
@@ -139,29 +147,40 @@ def unpinned(found: Found, standard: Standard) -> list[str]:
     return [name for name in needed if name not in pinned]
 
 
-def check_sources(api: Api, repo: str, branch: str) -> dict[str, set[int]]:
-    """Map each recently run check to the apps that ran it."""
+def check_sources(api: Api, repo: str) -> dict[str, dict[int, str]]:
+    """Map each check run on a pull request to the apps that ran it."""
     query = f"state=all&sort=updated&direction=desc&per_page={RECENT_PULLS}"
-    heads = [pull["head"]["sha"] for pull in api(f"repos/{repo}/pulls?{query}")]
-    sources: dict[str, set[int]] = {}
-    for ref in (branch, *heads):
+    sources: dict[str, dict[int, str]] = {}
+    # A check that runs on main alone would block every merge.
+    for pull in api(f"repos/{repo}/pulls?{query}"):
+        ref = pull["head"]["sha"]
         for run in api(f"repos/{repo}/commits/{ref}/check-runs?per_page=100")["check_runs"]:
-            sources.setdefault(run["name"], set()).add(run["app"]["id"])
+            sources.setdefault(run["name"], {})[run["app"]["id"]] = run["app"]["slug"]
     return sources
 
 
-def blockers(found: Found, standard: Standard, sources: dict[str, set[int]]) -> list[str]:
+def blockers(found: Found, standard: Standard, sources: dict[str, dict[int, str]]) -> list[str]:
     """Say why setting it would take a guess or stop every merge."""
     reasons = []
     if found.settings.get("allow_rebase_merge") is False or "rebase" not in merge_methods(found):
         reasons.append("a ruleset or repo setting forbids rebase merges")
+    # GitHub rebases without signing, so the two cannot both hold.
+    if any(rule["type"] == "required_signatures" for rule in found.rules):
+        reasons.append("signed commits are required, which rebase merges cannot meet")
+    for ruleset_id, ruleset in found.rulesets.items():
+        beyond = sorted({rule["type"] for rule in ruleset["rules"]} - STANDARD_RULES)
+        if ruleset["bypass_actors"] and beyond:
+            reasons.append(
+                f"ruleset {ruleset_id} has bypass actors and holds {', '.join(beyond)};"
+                " emptying the list could stop every merge"
+            )
     if not contexts(found) and not standard.checks:
         running = ", ".join(sorted(sources)) or "none"
-        reasons.append(f"name a required check with --check; the repo runs: {running}")
+        reasons.append(f"name a required check with --check; recent pull requests ran: {running}")
     for name in unpinned(found, standard):
         match len(sources.get(name, ())):
             case 0:
-                reasons.append(f"no recent run of {name} to pin it to")
+                reasons.append(f"no recent pull request ran {name}, so it cannot be pinned")
             case 1:
                 pass
             case _:
@@ -212,7 +231,7 @@ def standard_ruleset(
 
 
 def planned_writes(
-    api: Api, repo: str, found: Found, standard: Standard, sources: dict[str, set[int]]
+    api: Api, repo: str, found: Found, standard: Standard, sources: dict[str, dict[int, str]]
 ) -> list[Write]:
     writes = [
         Write(
@@ -233,9 +252,13 @@ def planned_writes(
     path = f"repos/{repo}/rulesets"
     method = "POST"
     current = {"conditions": {"ref_name": {"include": []}}, "rules": []}
-    if existing:
-        path, method = f"{path}/{existing}", "PUT"
-        current = api(path)
+    if existing is not None:
+        # Rules not in force were never checked and could stop merges.
+        if existing not in found.rulesets:
+            raise ApiError(
+                f"ruleset '{NAME}' is not in force on {found.branch}; enable or delete it"
+            )
+        path, method, current = f"{path}/{existing}", "PUT", found.rulesets[existing]
 
     checks = {
         (check["context"], check["integration_id"])
@@ -244,6 +267,29 @@ def planned_writes(
     }
     checks |= {(name, app) for name in unpinned(found, standard) for app in sources[name]}
     return [*writes, Write(method, path, standard_ruleset(current, checks, standard.approvals))]
+
+
+def apply_writes(api: Api, repo: str, writes: Sequence[Write], standard: Standard) -> Outcome:
+    sent = 0
+    try:
+        for write in writes:
+            api(write.path, write.method, write.body)
+            sent += 1
+        left = differences(repo, read(api, repo), standard)
+    except READ_ERRORS as error:
+        # Only a refused first write is sure to have changed nothing.
+        status = getattr(error, "status", None)
+        if not sent and status is not None and status < 500:
+            raise
+        print(f"{repo}: partly changed: {error}")
+        return Outcome.PARTLY
+
+    for reason in left:
+        print(f"{reason} (still, after the change)")
+    if left:
+        return Outcome.PARTLY
+    print(f"{repo}: changed to the standard")
+    return Outcome.CHANGED
 
 
 def handle(api: Api, repo: str, standard: Standard, apply: bool) -> Outcome:
@@ -263,23 +309,27 @@ def handle(api: Api, repo: str, standard: Standard, apply: bool) -> Outcome:
         print(f"{repo}: matches")
         return Outcome.MATCH
 
+    # Printed before any write, so the owner can put them back.
+    for ruleset_id, ruleset in found.rulesets.items():
+        if actors := ruleset["bypass_actors"]:
+            where = f"ruleset {ruleset_id} ({ruleset['name']})"
+            print(f"{repo}: bypass actors to remove from {where}: {json.dumps(actors)}")
+
     needs_sources = not contexts(found) or unpinned(found, standard)
-    sources = check_sources(api, repo, found.branch) if needs_sources else {}
+    sources = check_sources(api, repo) if needs_sources else {}
     if blocked := blockers(found, standard, sources):
         for reason in blocked:
             print(f"{repo}: not changed: {reason}")
         return Outcome.DIFFER
+
+    for name in unpinned(found, standard):
+        for app_id, app in sources[name].items():
+            print(f"{repo}: pin {name} to {app} (app {app_id})")
     if not apply:
         return Outcome.DIFFER
 
-    for write in planned_writes(api, repo, found, standard, sources):
-        api(write.path, write.method, write.body)
-    if left := differences(repo, read(api, repo), standard):
-        for reason in left:
-            print(f"{reason} (still, after the change)")
-        return Outcome.DIFFER
-    print(f"{repo}: changed to the standard")
-    return Outcome.CHANGED
+    writes = planned_writes(api, repo, found, standard, sources)
+    return apply_writes(api, repo, writes, standard)
 
 
 def access_refusals(api: Api, repos: Sequence[str]) -> list[str]:

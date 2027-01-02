@@ -11,6 +11,8 @@ from support import KIT_ROOT, load_script, run_script
 SCRIPT = KIT_ROOT / "harness/rulesets.py"
 RULESETS = load_script(SCRIPT)
 ACTIONS = 15368
+CHECK = {"context": "check", "integration_id": ACTIONS}
+ACTOR = {"actor_id": 5}
 PULL_REQUEST = {
     "required_approving_review_count": 0,
     "dismiss_stale_reviews_on_push": False,
@@ -25,7 +27,7 @@ def ruleset(
     name: str = "protect main",
     *,
     pull_request: dict[str, Any] | None = None,
-    checks: tuple[dict[str, Any], ...] = ({"context": "check", "integration_id": ACTIONS},),
+    checks: tuple[dict[str, Any], ...] = (CHECK,),
     strict: bool = True,
     extra: tuple[str, ...] = (),
     bypass: tuple[dict[str, Any], ...] = (),
@@ -65,8 +67,11 @@ class FakeGitHub:
         self.admin = dict.fromkeys(repos, True)
 
     def __call__(self, path: str, method: str = "GET", body: object = None) -> object:
-        if path in self.answers:
-            answer = self.answers[path]
+        key = path if method == "GET" else f"{path} {method}"
+        if method == "POST":
+            key = path
+        if key in self.answers:
+            answer = self.answers[key]
             if isinstance(answer, str):
                 raise RULESETS.ApiError(answer)
             return answer
@@ -97,8 +102,10 @@ class FakeGitHub:
                 return copy.deepcopy(rulesets[int(key)])
             case ["pulls"]:
                 return [{"head": {"sha": "abc"}}]
-            case ["commits", _, "check-runs"]:
-                return {"check_runs": [{"name": "check", "app": {"id": ACTIONS}}]}
+            case ["commits", ref, "check-runs"]:
+                name = "deploy" if ref == "main" else "check"
+                app = {"id": ACTIONS, "slug": "github-actions"}
+                return {"check_runs": [{"name": name, "app": app}]}
         raise AssertionError(path)
 
 
@@ -109,11 +116,22 @@ def test_apply_sets_what_differs_keeps_what_is_stricter_and_then_changes_nothing
         strict=False,
         checks=({"context": "check"},),
         pull_request={"required_approving_review_count": 1, "allowed_merge_methods": ["rebase"]},
-        bypass=({"actor_id": 5},),
+        bypass=(ACTOR,),
     )
-    stricter = ruleset(pull_request={"require_code_owner_review": True})
-    github = FakeGitHub({"o/empty": [], "o/loose": [loose], "o/strict": [stricter]})
-    repos = ["o/empty", "o/loose", "o/strict"]
+    stricter = ruleset(
+        pull_request={"require_code_owner_review": True, "required_reviewers": [{"id": 7}]},
+        checks=(CHECK, {"context": "lint", "integration_id": ACTIONS}),
+    )
+    own = ruleset(
+        RULESETS.NAME,
+        strict=False,
+        pull_request={"required_approving_review_count": 2},
+        extra=("required_linear_history",),
+    )
+    github = FakeGitHub(
+        {"o/empty": [], "o/loose": [loose], "o/strict": [stricter], "o/own": [own]}
+    )
+    repos = ["o/empty", "o/loose", "o/strict", "o/own"]
 
     assert RULESETS.main([*repos, "--check", "check", "--apply"], github) == 0
 
@@ -121,8 +139,18 @@ def test_apply_sets_what_differs_keeps_what_is_stricter_and_then_changes_nothing
     assert "o/empty: no ruleset protects main" in output
     assert "o/loose: required checks with no pinned source: check" in output
     assert "o/loose: main does not need an up-to-date branch" in output
-    assert "o/strict: left alone, stricter than the standard: code owner review" in output
+    assert (
+        "o/strict: left alone, stricter than the standard:"
+        " code owner review, required reviewers, also requires: lint"
+    ) in output
+    removed = 'o/loose: bypass actors to remove from ruleset 1 (protect main): [{"actor_id": 5}]'
+    assert removed in output
+    assert "o/loose: pin check to github-actions (app 15368)" in output
     assert not any("o/strict" in path for _, path in github.writes)
+    (mine,) = github.repos["o/own"].values()
+    assert {"type": "required_linear_history"} in mine["rules"]
+    assert mine["rules"][2]["parameters"]["required_approving_review_count"] == 2
+    assert mine["rules"][3]["parameters"]["strict_required_status_checks_policy"] is True
     kept = github.repos["o/loose"][1]
     assert kept["bypass_actors"] == []
     assert kept["rules"] == loose["rules"]
@@ -157,15 +185,45 @@ def test_apply_sets_what_differs_keeps_what_is_stricter_and_then_changes_nothing
             [ruleset(checks=())],
             [],
             1,
-            "o/r: not changed: name a required check with --check; the repo runs: check",
+            "o/r: not changed: name a required check with --check;"
+            " recent pull requests ran: check",
             id="no-check-named-blocks",
         ),
         pytest.param(
             [ruleset()],
             ["--check", "lint"],
             1,
-            "o/r: not changed: no recent run of lint to pin it to",
+            "o/r: not changed: no recent pull request ran lint, so it cannot be pinned",
             id="check-the-repo-does-not-run",
+        ),
+        pytest.param(
+            [ruleset(checks=())],
+            ["--check", "deploy"],
+            1,
+            "o/r: not changed: no recent pull request ran deploy, so it cannot be pinned",
+            id="check-that-runs-only-on-main",
+        ),
+        pytest.param(
+            [ruleset(checks=())],
+            ["--check", "check"],
+            1,
+            "o/r: pin check to github-actions (app 15368)",
+            id="dry-run-shows-the-pin",
+        ),
+        pytest.param(
+            [ruleset(extra=("update",), bypass=(ACTOR,))],
+            [],
+            1,
+            "o/r: not changed: ruleset 1 has bypass actors and holds update;"
+            " emptying the list could stop every merge",
+            id="bypass-of-a-restrict-updates-rule",
+        ),
+        pytest.param(
+            [ruleset(strict=False, extra=("required_signatures",))],
+            [],
+            1,
+            "o/r: not changed: signed commits are required, which rebase merges cannot meet",
+            id="signed-commits",
         ),
         pytest.param(
             [ruleset(pull_request={"allowed_merge_methods": ["squash"]})],
@@ -199,61 +257,100 @@ def test_dry_run_says_why_a_repo_differs_and_changes_nothing(
 
 
 HIDDEN = {key: value for key, value in ruleset().items() if key != "bypass_actors"}
+LOOSE = [ruleset(strict=False)]
+SERVER_ERROR = "gh: Server Error (HTTP 500)"
 
 
 @pytest.mark.parametrize(
-    ("admin", "path", "answer", "line", "written"),
+    ("rulesets", "admin", "answers", "lines", "written"),
     [
         pytest.param(
+            LOOSE,
             False,
-            None,
-            None,
-            "o/b: this login has no Administration access",
+            {},
+            ["o/b: this login has no Administration access"],
             [],
             id="no-permission",
         ),
         pytest.param(
+            LOOSE,
             True,
-            "repos/o/b",
-            "gh: Bad credentials (HTTP 401)",
-            "o/b: cannot check access (gh: Bad credentials (HTTP 401))",
+            {"repos/o/b": "gh: Bad credentials (HTTP 401)"},
+            ["o/b: cannot check access (gh: Bad credentials (HTTP 401))"],
             [],
             id="not-signed-in",
         ),
         pytest.param(
+            LOOSE,
             True,
-            "repos/o/b/rules/branches/main?per_page=100",
-            "gh: Server Error (HTTP 500)",
-            "o/b: stopped: gh: Server Error (HTTP 500)",
+            {"repos/o/b/rules/branches/main?per_page=100": SERVER_ERROR},
+            [f"o/b: stopped: {SERVER_ERROR}"],
             ["repos/o/a/rulesets"],
             id="unreadable-answer",
         ),
         pytest.param(
+            LOOSE,
             True,
-            "repos/o/b/rulesets/1",
-            HIDDEN,
-            "o/b: stopped: GitHub did not show the bypass actors of ruleset 1",
+            {"repos/o/b/rulesets/1": HIDDEN},
+            ["o/b: stopped: GitHub did not show the bypass actors of ruleset 1"],
             ["repos/o/a/rulesets"],
             id="hidden-bypass-actors",
+        ),
+        pytest.param(
+            [ruleset(extra=("update",), bypass=(ACTOR,))],
+            True,
+            {},
+            ["o/b: not changed: ruleset 1 has bypass actors and holds update"],
+            ["repos/o/a/rulesets"],
+            id="blocked-before-any-change",
+        ),
+        pytest.param(
+            [ruleset(RULESETS.NAME) | {"enforcement": "disabled"}],
+            True,
+            {},
+            ["o/b: stopped: ruleset 'agent-safeguards standard' is not in force on main"],
+            ["repos/o/a/rulesets"],
+            id="own-ruleset-switched-off",
+        ),
+        pytest.param(
+            [ruleset(strict=False, bypass=(ACTOR,))],
+            True,
+            {"repos/o/b/rulesets": SERVER_ERROR},
+            [
+                f"o/b: partly changed: {SERVER_ERROR}",
+                "rulesets: checked 2: 0 match, 1 changed (o/a), 0 differ,"
+                " 1 partly changed (o/b), 0 failed (applied)",
+            ],
+            ["repos/o/a/rulesets", "repos/o/b/rulesets/1"],
+            id="second-write-fails",
+        ),
+        pytest.param(
+            [ruleset(strict=False, bypass=(ACTOR,))],
+            True,
+            {"repos/o/b/rulesets/1 PUT": "gh: Validation Failed (HTTP 422)"},
+            ["o/b: stopped: gh: Validation Failed (HTTP 422)"],
+            ["repos/o/a/rulesets"],
+            id="first-write-refused",
         ),
     ],
 )
 def test_apply_fails_closed(
+    rulesets: list[dict[str, Any]],
     admin: bool,
-    path: str | None,
-    answer: object,
-    line: str,
+    answers: dict[str, object],
+    lines: list[str],
     written: list[str],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    github = FakeGitHub({"o/a": [], "o/b": [ruleset(strict=False)]})
+    github = FakeGitHub({"o/a": [], "o/b": rulesets})
     github.admin["o/b"] = admin
-    if path:
-        github.answers[path] = answer
+    github.answers = answers
 
     assert RULESETS.main(["o/a", "o/b", "--check", "check", "--apply"], github) == 1
 
-    assert any(found.startswith(line) for found in capsys.readouterr().out.splitlines())
+    output = capsys.readouterr().out.splitlines()
+    for line in lines:
+        assert any(found.startswith(line) for found in output), output
     assert [found for _, found in github.writes] == written
 
 
@@ -279,6 +376,6 @@ def test_the_script_reads_through_the_gh_it_is_given(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "o/r: no ruleset protects main" in result.stdout
     assert result.stdout.splitlines()[-1] == (
-        "rulesets: checked 1: 0 match, 0 changed, 1 differ (o/r), 0 failed"
-        " (dry run, nothing changed)"
+        "rulesets: checked 1: 0 match, 0 changed, 1 differ (o/r),"
+        " 0 partly changed, 0 failed (dry run, nothing changed)"
     )
