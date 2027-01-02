@@ -136,7 +136,7 @@ What changed decides what runs before the release pull request:
 
 Run `python3 checks/skills-lint/check --release`. It names each missing or stale result. It does not detect a model or effort change. Commit new results in their own pull request. The README quotes the `conventions` pass rates, so update them with a new result.
 
-A new failure is a with-skill failure that the last committed result does not list. For each one:
+Recheck every with-skill failure, unless the owner accepted it in an earlier result pull request. For each one:
 
 1. Read the grader's reason.
 2. Run `--case` for its case twice.
