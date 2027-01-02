@@ -25,6 +25,9 @@ FILES = "repos/o/r/pulls/7/files?per_page=100"
 COMMENTS = "repos/o/r/issues/7/comments?per_page=100"
 PAUSES = "repos/o/r/issues?state=open&per_page=100"
 OPEN_FINDING = "- issue (blocking): token is logged. Open"
+OPEN_SOCKETS = "- issue (blocking): retry fails. Open sockets leak on timeout. Open"
+RETRY = "- issue (blocking): retry fails. Open"
+SETTLED_RETRY = "- retry fails: Settled. `pytest` printed 1 passed"
 FAKE_GH = """#!{python}
 import json, sys
 from pathlib import Path
@@ -237,6 +240,20 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
             None,
             id="closed-findings",
         ),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [
+                    turn(),
+                    comment(
+                        f"**Reviewer:** **Review of {HEAD}: 1 finding, 0 open.**\n"
+                        "- issue (blocking): retry fails. Open sockets leak. Fixed in abc1234"
+                    ),
+                ],
+            ),
+            None,
+            id="open-mid-sentence",
+        ),
         pytest.param(setting(COMMENTS, [review()]), "no tech lead turn", id="no-turn"),
         pytest.param(setting(COMMENTS, [turn()]), "no reviewer comment", id="no-review"),
         pytest.param(listed_docs, "no reviewer comment", id="base-lists-the-docs"),
@@ -275,6 +292,24 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
             setting(COMMENTS, [turn(), review(HEAD, OPEN_FINDING)]),
             "blocking finding still open: token is logged",
             id="open-finding",
+        ),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [turn(HEAD, SETTLED_RETRY), review(HEAD, OPEN_SOCKETS, RETRY)],
+            ),
+            "blocking finding still open: retry fails. Open sockets leak on timeout",
+            id="settled-line-clears-only-its-whole-defect",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(HEAD, SETTLED_RETRY), review(HEAD, OPEN_FINDING)]),
+            "the Settled line names 0 open findings, not one",
+            id="settled-line-for-no-finding",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(HEAD, SETTLED_RETRY), review(HEAD, RETRY, RETRY)]),
+            "the Settled line names 2 open findings, not one",
+            id="settled-line-for-two-findings",
         ),
         pytest.param(
             setting(
