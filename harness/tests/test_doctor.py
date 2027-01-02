@@ -393,9 +393,27 @@ def protected_repo(home: Path, origin: str = HTTPS_ORIGIN) -> tuple[Path, dict[s
     return repo, env
 
 
-@pytest.mark.parametrize("origin", [HTTPS_ORIGIN, f"https://me@github.com/{REPO}.git"])
-def test_protected_repo_passes(tmp_path: Path, origin: str) -> None:
+# Rules add up: the pinned one still holds the check to its app.
+ALSO_UNPINNED = {
+    "type": "required_status_checks",
+    "parameters": {"required_status_checks": [{"context": "check"}]},
+    "ruleset_id": 1,
+}
+
+
+@pytest.mark.parametrize(
+    ("origin", "rules"),
+    [
+        pytest.param(HTTPS_ORIGIN, PROTECTED_RULES, id="https"),
+        pytest.param(f"https://me@github.com/{REPO}.git", PROTECTED_RULES, id="user-in-url"),
+        pytest.param(HTTPS_ORIGIN, [*PROTECTED_RULES, ALSO_UNPINNED], id="pinned-by-one-rule"),
+    ],
+)
+def test_protected_repo_passes(
+    tmp_path: Path, origin: str, rules: list[dict[str, object]]
+) -> None:
     repo, env = protected_repo(tmp_path, origin)
+    serve(tmp_path, RULES, rules)
 
     result = run_script(DOCTOR, "--repo", cwd=repo, env=env)
 
