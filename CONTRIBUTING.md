@@ -37,7 +37,7 @@ Each skill the kit wrote has a suite in `evals/<skill>/evals.json` and a committ
 
 A missing result, or one whose hash no longer matches the skill folder and suite, only warns. `skills-lint --release` fails it. CI only compares hashes, so it needs no secret.
 
-A skill pull request needs no eval run. Before a release, run the evals on your own machine for each skill `skills-lint --release` names:
+A skill pull request needs no eval run. Before a release, run the evals on your own machine, as [Release](#release) states:
 
 ```bash
 uv run --locked python evals/run.py <skill> [<skill> ...]
@@ -49,12 +49,23 @@ What a run does:
 
 - It turns the suite into a promptfoo config. The promptfoo version, the SDKs and the models are pinned in `evals/run.py`.
 - It runs four arms: Claude Code and Codex, each with and without the skill. Each case runs once per arm.
-- It reuses the last result's without-skill arms while the suite and the runner are unchanged.
+- It runs every case with the skill.
+- It reuses a case's without-skill results while nothing they depend on changes. That is the case, its files, the runner, the tool versions, the models and the effort.
 - It runs one agent call at a time per promptfoo process, up to four at once, and at most one of them a Codex call.
 - The result lists each arm's failed expectations as case and position: `4.5` is the fifth expectation of case 4.
+- It prints each failed with-skill expectation: its arm, case and position, its text and the grader's reason.
+- It starts no new call after the first provider error. Calls already running may finish.
 - A run that stops early or has a provider error writes no result.
 
-What limits its cost, in API-equivalent dollars:
+To recheck one case, name it:
+
+```bash
+uv run --locked python evals/run.py <skill> --case <id>
+```
+
+It runs the case once with the skill on both harnesses, prints its failures and writes no result. The same limits apply.
+
+What limits its cost, in estimated dollars at list price:
 
 | Limit | Amount |
 |---|---|
@@ -63,7 +74,7 @@ What limits its cost, in API-equivalent dollars:
 | Each grader call, as an SDK budget | $0.25 for `conventions`, $0.10 for every other skill |
 | Each skill's run | $50 for `conventions`, $5 for every other skill |
 
-- A `conventions` run has 56 calls, or 28 when it reuses the without-skill arms.
+- A `conventions` run has 56 calls, or 28 plus 2 for each changed case.
 - Before a call starts, the runner reserves its agent budget or Codex reservation plus twice each grader call's budget. The grader budget is doubled because grader input is priced at Sonnet 5.5's 1-hour cache-write rate.
 - A grader call's cost depends mainly on the workspace `evals/show-workspace.js` passes it: up to 20,000 characters of each file, adding files until past 60,000 in all.
 - The runner starts no call whose reservation would take the run past the cap. It stops after any call that costs more than its reservation or reports no cost.
@@ -115,7 +126,26 @@ The `retro` skill runs `mine-sessions` and reads its summary instead of raw sess
 
 ## Release
 
-Before the release pull request, run `python3 checks/skills-lint/check --release`. For each missing or stale result it names, run the evals and commit the new results in their own pull request. The README quotes the `conventions` pass rates, so update them with a new result.
+What changed decides what runs before the release pull request:
+
+| Changed | Run |
+|---|---|
+| A skill or its suite | All its cases with the skill, and without-skill calls only for changed cases |
+| A pinned model or the effort in `evals/run.py` | All three skills |
+| No skill, suite or pin | Nothing |
+
+Run `python3 checks/skills-lint/check --release`. It names each missing or stale result. It does not detect a model or effort change. Commit new results in their own pull request. The README quotes the `conventions` pass rates, so update them with a new result.
+
+A new failure is a with-skill failure that the last committed result does not list. For each one:
+
+1. Read the grader's reason.
+2. Run `--case` for its case twice.
+3. If it fails both times on that harness, it blocks the release. Fix the skill or a wrong grader, or get the owner to accept it.
+4. Otherwise, record it as flaky in the result pull request.
+
+Positions in `failed` shift when a case's expectations change. Compare a changed case by expectation text. Two rechecks catch a rule that always fails. They mostly miss one that fails sometimes.
+
+`evals/review-block` is not a release gate. Run it when the review rules, the reviewer agent or its model changes.
 
 A release is one gate-only pull request and then the owner's tag. `CHANGELOG.md`, `VERSION`, `pyproject.toml`, `uv.lock` and `.claude-plugin/plugin.json` are protected paths, and the release pull request changes only them:
 

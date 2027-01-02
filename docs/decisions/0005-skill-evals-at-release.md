@@ -4,31 +4,47 @@ Status: Accepted.
 
 ## Context
 
-`skills-lint` used to fail any PR whose skill or suite no longer matched its committed eval result. Every skill edit then needed a fresh eval run on the author's machine. A `conventions` run cost several dollars, and half of it re-ran the without-skill arms, which the skill text never reaches.
+`skills-lint` used to fail any PR whose skill or suite no longer matched its committed eval result. Every skill edit then needed a fresh eval run on the author's machine.
+
+Half of a run's calls are without-skill calls, which the skill text never reaches. One key for the whole suite reran all of them when any case changed.
+
+The release gate compares totals only, so one broken rule can pass unseen.
 
 ## Options
 
-- **Fresh eval per skill PR, as before.** Each result matches its skill, at a cost on every edit.
-- **Fresh eval per skill PR, with cached without-skill arms.** About half the cost, still paid on every edit.
-- **Fresh eval only at release.** Skill PRs cost nothing, and a result can lag the skill until the release.
+- **Fresh eval per skill PR.** Each result matches its skill, at a cost on every edit.
+- **Fresh eval only at release, with one baseline key per suite.** Any case edit pays for every without-skill call again.
+- **Fresh eval only at release, with one baseline key per case.** Only a changed case pays for its without-skill calls.
+- **Run only the cases an edit affects.** Rejected: the whole skill file loads in every case, so any edit can affect any case.
 
 ## Decision
 
-**Cache the without-skill arms, and require a fresh eval only at release.**
+**Run evals at release, cache without-skill results per case, and recheck each new failure.**
 
 - `checks/skills-lint/check` only warns on a missing or stale result. With `--release` it fails.
-- `evals/run.py` reuses the last result's without-skill arms while `baseline_key` matches. The key covers the suite hash, the runner files, the promptfoo and SDK versions, the models and the effort.
-- [CONTRIBUTING.md](../../CONTRIBUTING.md#skill-evals) runs `skills-lint --release` and the evals before each release PR.
+- `evals/run.py` runs every case with the skill.
+- It reuses a case's without-skill results while that case's key matches. The key covers the case, its files, the runner, the versions, the models and the effort.
+- It prints each failed with-skill expectation with the grader's reason. `--case` rechecks one case.
+- A model or effort change reruns all three skills. `skills-lint --release` does not detect it.
+- A new failure blocks a release if it fails both of two rechecks, until fixed or accepted by the owner.
+- `evals/review-block` is not a release gate.
+- [CONTRIBUTING.md](../../CONTRIBUTING.md#release) gives the steps.
 - `SKILL_BUDGET_USD` in `evals/run.py` caps a run at $50 for `conventions` and $5 for every other skill.
+
+Anthropic's guide for enterprise skills says [the full suite must pass](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/enterprise) before a new version is promoted. Its evals article advises [several trials and reading transcripts](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents) on failure. One run plus rechecks is a cost compromise against several trials.
 
 ## Consequences
 
 - **Gained.** A skill PR needs no eval run and no model spend.
-- **Gained.** A release run costs about half as much while the suite and runner stay unchanged.
+- **Gained.** A release run pays for without-skill calls only for changed cases.
+- **Gained.** Each broken rule gets a reason, a recheck and a decision.
+- **Cost.** A without-skill result for an unchanged case can come from an earlier run.
+- **Cost.** A new failure that passes either recheck does not block, so a rule that fails sometimes can ship.
 - **Cost.** A skill can regress between releases, and the release run is the first to show it.
 - **Cost.** A grader and the skill it grades must not change in one PR, so new eval cases land first.
 
 ## What would change the decision
 
 - Releases grow far apart, so a regression hides for too long.
-- Eval runs become cheap enough to run on every skill PR.
+- Eval runs become cheap enough to run on every skill PR, or several times per release.
+- A rule that fails sometimes reaches users after passing its rechecks.
