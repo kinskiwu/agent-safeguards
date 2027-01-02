@@ -114,8 +114,8 @@ MERGE_REASON = (
 )
 # Names such as merge_pull_request, never get_pull_request_merge_status.
 MCP_MERGE_TOOL = re.compile(r"(?:merge|enqueue)\w*(?:pr|pullrequest)s?|(?:pr|pullrequest)merge")
-# gh does not merge with these.
-MERGES_NOTHING = frozenset({"--disable-auto", "--help", "-h"})
+# gh does not merge with these flags, each in its bare form only.
+MERGES_NOTHING = (("--disable-auto",), ("--help", "-h"))
 GRAPHQL_MERGES = frozenset({"mergePullRequest", "enqueuePullRequest"})
 MERGE_PATH = re.compile(r"(?:repos/[^/]+/[^/]+|repositories/[^/]+)/pulls/[^/]+/merge")
 # gh fills these from the current repo.
@@ -626,15 +626,26 @@ def parse_merge(args: Iterable[str]) -> MergeCall:
                     value = arg[index:].removeprefix("=") or next(remaining, "")
                     call.targets.extend([value] if letter == "R" else [])
                     break
+                if arg[index:].startswith("="):
+                    call.switches.add(f"-{letter}{arg[index:]}")
+                    break
                 call.switches.add(f"-{letter}")
         elif "://" in arg:
             call.targets.append(arg)
     return call
 
 
+def merges_nothing(switches: set[str]) -> bool:
+    for forms in MERGES_NOTHING:
+        valued = tuple(f"{flag}=" for flag in forms)
+        if not switches.isdisjoint(forms) and not any(s.startswith(valued) for s in switches):
+            return True
+    return False
+
+
 def merges_for_owner(args: Iterable[str], line: GhLine, repo: Path) -> bool:
     call = parse_merge(args)
-    return not call.switches & MERGES_NOTHING and reaches_owner(call.targets, line, repo)
+    return not merges_nothing(call.switches) and reaches_owner(call.targets, line, repo)
 
 
 def reaches_owner(targets: list[str | None], line: GhLine, repo: Path) -> bool:
