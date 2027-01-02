@@ -140,6 +140,10 @@ def stricter(found: Found, standard: Standard) -> list[str]:
     return extras
 
 
+def empties_bypass(found: Found) -> bool:
+    return any(ruleset["bypass_actors"] for ruleset in found.rulesets.values())
+
+
 def unpinned(found: Found, standard: Standard) -> list[str]:
     checks = repo_rules.required_checks(found.rules)
     pinned = {check["context"] for check in checks if check.get("integration_id")}
@@ -174,6 +178,15 @@ def blockers(found: Found, standard: Standard, sources: dict[str, dict[int, str]
                 f"ruleset {ruleset_id} has bypass actors and holds {', '.join(beyond)};"
                 " emptying the list could stop every merge"
             )
+    # With no bypass, a required check nothing runs stops every merge.
+    if empties_bypass(found):
+        reasons += [
+            f"no recent pull request ran {check['context']} from app {app};"
+            " emptying the bypass list could stop every merge"
+            for check in repo_rules.required_checks(found.rules)
+            if (app := check.get("integration_id"))
+            and app not in sources.get(check["context"], {})
+        ]
     if not contexts(found) and not standard.checks:
         running = ", ".join(sorted(sources)) or "none"
         reasons.append(f"name a required check with --check; recent pull requests ran: {running}")
@@ -315,7 +328,7 @@ def handle(api: Api, repo: str, standard: Standard, apply: bool) -> Outcome:
             where = f"ruleset {ruleset_id} ({ruleset['name']})"
             print(f"{repo}: bypass actors to remove from {where}: {json.dumps(actors)}")
 
-    needs_sources = not contexts(found) or unpinned(found, standard)
+    needs_sources = not contexts(found) or unpinned(found, standard) or empties_bypass(found)
     sources = check_sources(api, repo) if needs_sources else {}
     if blocked := blockers(found, standard, sources):
         for reason in blocked:
