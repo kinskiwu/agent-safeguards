@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Merge a pull request once its review records are in."""
+
+# ruff: noqa: S603, S607 - each call runs git or gh from a fixed argv list
+
+import argparse
+import base64
+import json
+import os
+import re
+import string
+import subprocess
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, TextIO
+
+KIT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(KIT_DIR / "lib"))
+
+from agentic import agent_app, config, defaults, depth  # noqa: E402
+
+NAME = "merge-pr"
+PAUSE_TITLE = "agent merges paused"
+TURN_LEAD = "**Tech lead:**"
+TURN_NAMES = "**Merge "
+REVIEW_LEAD = "**Reviewer:**"
+REVIEW_NAMES = "**Review of "
+SETTLED = "Settled."
+OPEN_MARK = ". Open"
+# How a finding line ends, as conventions' PR flow writes it.
+OUTCOMES = (". Fixed in ", ". #", ". Rejected", OPEN_MARK)
+SHA_LENGTH = 40
+DIFF_MEDIA_TYPE = "Accept: application/vnd.github.diff"
+PR_URL = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)/?")
+PR_REFERENCE = re.compile(r"(?:#|/pull/)(\d+)\b")
+
+type Gh = Callable[[Sequence[str]], bytes]
+
+
+class MergeError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class GitHub:
+    gh: Gh
+    repo: str
+
+    def get(self, path: str) -> dict[str, Any]:
+        return json.loads(self.gh(["api", f"repos/{self.repo}/{path}"]))
+
+    def every(self, path: str) -> list[Any]:
+        pages = json.loads(self.gh(["api", "--paginate", "--slurp", f"repos/{self.repo}/{path}"]))
+        return [item for page in pages for item in page]
+
+    def diff(self, base: str, head: str) -> bytes:
+        path = f"repos/{self.repo}/compare/{base}...{head}"
+        return self.gh(["api", path, "-H", DIFF_MEDIA_TYPE])
+
+
+@dataclass(frozen=True)
+class PullRequest:
+    number: int
+    state: str
+    draft: bool
+    head: str
+    base_ref: str
+    base_tip: str
+    base_tree: str
+    changed_files: int
+
+
+@dataclass(frozen=True)
+class Finding:
+    defect: str
+    closed: bool
+
+
+def run_gh(args: Sequence[str]) -> bytes:
+    try:
+        result = subprocess.run(["gh", *args], capture_output=True, check=False)
+    except OSError as error:
+        raise MergeError(f"cannot run gh: {error}") from None
+    if result.returncode != 0:
+        raise MergeError(f"gh {' '.join(args)}: {result.stderr.decode(errors='replace').strip()}")
+    return result.stdout
+
+
+def pull_request(github: GitHub, number: int) -> PullRequest:
+    data = github.get(f"pulls/{number}")
+    base_ref = data["base"]["ref"]
+    tip = github.get(f"commits/{base_ref}")
+    return PullRequest(
+        number=number,
+        state=data["state"],
+        draft=data["draft"],
+        head=data["head"]["sha"],
+        base_ref=base_ref,
+        base_tip=tip["sha"],
+        base_tree=tip["commit"]["tree"]["sha"],
+        changed_files=data["changed_files"],
+    )
+
+
+def changed_paths(github: GitHub, pr: PullRequest) -> list[str]:
+    files = github.every(f"pulls/{pr.number}/files?per_page=100")
+    # GitHub lists no more than 3,000 files.
+    if len(files) != pr.changed_files:
+        raise MergeError(f"GitHub listed {len(files)} of {pr.changed_files} changed files")
+
+    # A file moved off a listed path still counts.
+    return [
+        file[key] for file in files for key in ("filename", "previous_filename") if key in file
+    ]
+
+
+def two_round_paths(github: GitHub, pr: PullRequest) -> tuple[str, ...]:
+    tree = github.get(f"git/trees/{pr.base_tree}")
+    if tree["truncated"]:
+        raise MergeError("GitHub cut the base branch's file list short")
+
+    for entry in tree["tree"]:
+        if entry["path"] == config.CONFIG_FILE:
+            content = base64.b64decode(github.get(f"git/blobs/{entry['sha']}")["content"])
+            return config.parse(content, defaults.load()).two_round_paths
+    return ()
+
+
+def app_comments(github: GitHub, app: agent_app.AgentApp, number: int) -> list[str]:
+    comments = github.every(f"issues/{number}/comments?per_page=100")
+    return [comment["body"] for comment in comments if is_from(comment, app)]
+
+
+def is_from(written: Mapping[str, Any], app: agent_app.AgentApp) -> bool:
+    return (written.get("performed_via_github_app") or {}).get("client_id") == app.client_id
+
+
+def record(bodies: Sequence[str], lead: str, names: str) -> list[tuple[str, str]]:
+    """Return each record's named commit and body."""
+    found = []
+    for body in bodies:
+        if not body.startswith(lead):
+            continue
+        after = body.removeprefix(lead).lstrip()
+        if not after.startswith(names):
+            continue
+        sha = after.removeprefix(names)[:SHA_LENGTH]
+        if len(sha) == SHA_LENGTH and set(sha) <= set(string.hexdigits):
+            found.append((sha, body))
+    return found
+
+
+def patch_id(diff: bytes) -> str:
+    result = subprocess.run(
+        ["git", "patch-id", "--verbatim"], input=diff, capture_output=True, check=False
+    )
+    if result.returncode != 0:
+        raise MergeError("git patch-id --verbatim failed; it needs git 2.39 or newer")
+    return result.stdout.decode().partition(" ")[0]
+
+
+def same_patch(github: GitHub, pr: PullRequest, named: str) -> bool:
+    if named == pr.head:
+        return True
+
+    head = patch_id(github.diff(pr.base_tip, pr.head))
+    return bool(head) and head == patch_id(github.diff(pr.base_tip, named))
+
+
+def blocking_findings(body: str) -> list[Finding]:
+    findings = []
+    for line in body.splitlines()[1:]:
+        marked = line.replace("non-blocking", "")
+        if "(blocking" not in marked and not line.startswith("- issue:"):
+            continue
+
+        _, colon, rest = line.removeprefix("- ").partition(":")
+        if not line.startswith("- ") or not colon:
+            raise MergeError(f"cannot read the finding: {line}")
+
+        at, mark = max((rest.rfind(mark), mark) for mark in OUTCOMES)
+        if at < 0:
+            findings.append(Finding(rest.strip(), closed=False))
+            continue
+        said = rest[at + len(mark) :].strip(" ,.")
+        findings.append(Finding(rest[:at].strip(), closed=mark != OPEN_MARK and bool(said)))
+    return findings
+
+
+def is_settled(finding: Finding, turn: str) -> bool:
+    lead = f"- {finding.defect}: {SETTLED}".casefold()
+    return any(
+        line.casefold().startswith(lead) and line[len(lead) :].strip()
+        for line in turn.splitlines()
+    )
+
+
+def is_exact_revert(
+    github: GitHub, app: agent_app.AgentApp, pr: PullRequest, pause: Mapping[str, Any]
+) -> bool:
+    """Return whether the PR undoes the broken merge exactly."""
+    trusted = is_from(pause, app) or pause.get("author_association") == "OWNER"
+    named = set(PR_REFERENCE.findall(pause.get("body") or ""))
+    if not trusted or len(named) != 1:
+        return False
+
+    broken = github.get(f"pulls/{named.pop()}")
+    merged_last = broken["merged"] and broken["merge_commit_sha"] == pr.base_tip
+    if not merged_last or broken["base"]["ref"] != pr.base_ref:
+        return False
+
+    # A rebase merge adds one commit to the base per commit of the PR.
+    before = pr.base_tip
+    for _ in range(broken["commits"]):
+        parents = github.get(f"commits/{before}")["parents"]
+        if len(parents) != 1:
+            return False
+        before = parents[0]["sha"]
+
+    tree = github.get(f"commits/{pr.head}")["commit"]["tree"]["sha"]
+    return tree == github.get(f"commits/{before}")["commit"]["tree"]["sha"]
+
+
+def missing(github: GitHub, app: agent_app.AgentApp, pr: PullRequest) -> list[str]:
+    """Return each merge condition the pull request does not meet."""
+    found = []
+    if pr.state != "open":
+        found.append("the pull request is not open")
+    if pr.draft:
+        found.append("the pull request is a draft")
+
+    rounds = depth.required_depth(changed_paths(github, pr), two_round_paths(github, pr)).rounds
+    pauses = [
+        issue
+        for issue in github.every("issues?state=open&per_page=100")
+        if issue["title"].strip().casefold() == PAUSE_TITLE and "pull_request" not in issue
+    ]
+    revert = (
+        len(pauses) == 1
+        and rounds < depth.TWO_ROUNDS
+        and is_exact_revert(github, app, pr, pauses[0])
+    )
+    if pauses and not revert:
+        found.append('an "Agent merges paused" issue is open: only its exact revert may merge')
+
+    bodies = app_comments(github, app, pr.number)
+    turns = record(bodies, TURN_LEAD, TURN_NAMES)
+    reviews = record(bodies, REVIEW_LEAD, REVIEW_NAMES)
+    required = {
+        "tech lead turn": (turns, True),
+        "reviewer comment": (reviews, rounds and not revert),
+    }
+    for name, (records, needed) in required.items():
+        if len(records) > 1:
+            found.append(f"more than one {name} from the agents' App: keep one")
+        elif not records and needed:
+            found.append(f"no {name} from the agents' App names the head commit")
+        elif records and not same_patch(github, pr, records[0][0]):
+            found.append(f"the {name} names {records[0][0]}, not the patch of head {pr.head}")
+
+    turn = "\n".join(body for _, body in turns)
+    found.extend(
+        f"blocking finding still open: {finding.defect}"
+        for _, body in reviews
+        for finding in blocking_findings(body)
+        if not finding.closed and not is_settled(finding, turn)
+    )
+    return found
+
+
+def target(gh: Gh, named: str, repo: str | None) -> tuple[str, int]:
+    url = PR_URL.fullmatch(named)
+    if url:
+        return url[1], int(url[2])
+    if not named.isdecimal():
+        raise MergeError(f"{named} is neither a pull request number nor its github.com URL")
+    if repo is None:
+        repo = json.loads(gh(["repo", "view", "--json", "nameWithOwner"]))["nameWithOwner"]
+    return repo, int(named)
+
+
+def main(argv: Sequence[str], environ: Mapping[str, str], out: TextIO, gh: Gh) -> int:
+    parser = argparse.ArgumentParser(prog=NAME, allow_abbrev=False)
+    parser.add_argument("pr", help="the pull request's number or URL")
+    parser.add_argument("-R", "--repo", help="OWNER/REPO, for a number outside this repo")
+    parser.add_argument(
+        "--check", action="store_true", help="print what is missing, change nothing"
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        app = agent_app.load(environ)
+        if app is None:
+            raise MergeError(f"no {agent_app.config_path(environ)}, so no record can be trusted")
+
+        repo, number = target(gh, args.pr, args.repo)
+        github = GitHub(gh, repo)
+        pr = pull_request(github, number)
+        found = missing(github, app, pr)
+        if found:
+            out.writelines(f"{NAME}: missing: {one_line(condition)}\n" for condition in found)
+            return 1
+        if args.check:
+            out.write(f"{NAME}: {repo}#{number} at {pr.head} is ready\n")
+            return 0
+
+        gh(["pr", "merge", str(number), "-R", repo, "--rebase", "--match-head-commit", pr.head])
+    except (MergeError, agent_app.AgentAppError, config.ConfigError) as error:
+        out.write(f"{NAME}: stopped: {one_line(str(error))}\n")
+        return 1
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
+        out.write(f"{NAME}: stopped: cannot read GitHub's answer: {error!r}\n")
+        return 1
+
+    out.write(f"{NAME}: merged {repo}#{number} at {pr.head}\n")
+    return 0
+
+
+def one_line(text: str) -> str:
+    # Comment text must not add a line that reads like this script's.
+    return " ".join(text.splitlines())
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], os.environ, sys.stdout, run_gh))
