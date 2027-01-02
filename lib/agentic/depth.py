@@ -35,7 +35,8 @@ def two_round_paths(root: Path, environ: Mapping[str, str], base_ref: str) -> tu
     on_base = gitrange.file_at(root, base_ref, config.CONFIG_FILE)
     listed = () if on_base is None else config.parse(on_base, kit_defaults).two_round_paths
 
-    checkout = config.config_root(root, environ)
+    # A run from a subfolder reads the repo's config, not the folder's.
+    checkout = config.config_root(gitrange.top_level(root), environ)
     # lexists: a broken link is an unreadable config, not an absent one.
     if os.path.lexists(checkout / config.CONFIG_FILE):
         listed += config.load(checkout, kit_defaults).two_round_paths

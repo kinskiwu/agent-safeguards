@@ -66,6 +66,10 @@ def merge_base(root: Path, ref: str) -> str:
     return git(root, "merge-base", "HEAD", ref).strip()
 
 
+def top_level(root: Path) -> Path:
+    return Path(git(root, "rev-parse", "--show-toplevel").removesuffix("\n"))
+
+
 def exists(root: Path, ref: str) -> bool:
     found = subprocess.run(
         ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", ref], capture_output=True
