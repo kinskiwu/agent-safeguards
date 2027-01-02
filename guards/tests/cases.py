@@ -473,8 +473,15 @@ MERGE_TOOLS = (
     ("mcp__linear__EnablePullRequestAutoMerge", {"pullRequest": {"id": "x"}}),
     ("mcp__linear__SubmitPullRequestReview", {"decision": "approved"}),
     ("mcp__ccd_pr__set_auto_merge", {"enabled": True, "url": "u"}),
+    ("mcp__x__mergePullRequests", {}),
+    ("mcp__x__merge_github_pr", {}),
+    ("mcp__x__pr-merge", {}),
+    ("mcp__x__enqueue_pull_request", {}),
 )
 OTHER_MCP_TOOLS = (
+    ("mcp__github__get_pull_request_merge_status", {}),
+    ("mcp__github__list_merged_pull_requests", {}),
+    ("mcp__linear__MergeProjectLabels", {}),
     ("mcp__linear__SubmitPullRequestReview", {"decision": "commented", "body": "x"}),
     ("mcp__linear__MergeIssueLabels", {}),
     ("mcp__ccd_pr__set_auto_merge", {"enabled": False, "url": "u"}),
