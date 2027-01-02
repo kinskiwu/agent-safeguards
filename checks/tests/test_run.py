@@ -54,6 +54,17 @@ def test_passing_checks_print_each_line_and_the_summary(git_repo: GitRepoFactory
     )
 
 
+def test_a_passing_check_shows_its_warnings_and_no_other_output(git_repo: GitRepoFactory) -> None:
+    repo = repo_with(
+        git_repo, config_text('"noisy"', 'noisy = "echo hi; echo warning: stale; echo bye"')
+    )
+
+    assert run_in_process(repo, "fast") == (
+        0,
+        "noisy PASS 0.25s\n  | warning: stale\ncheck fast: 1/1 passed\n",
+    )
+
+
 @pytest.mark.parametrize(
     ("fast", "commands", "extra", "setup", "expected"),
     [
