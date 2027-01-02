@@ -132,7 +132,8 @@ What changed decides what runs before the release pull request:
 |---|---|
 | A skill or its suite | All its cases with the skill, and without-skill calls only for changed cases |
 | A pinned model or the effort in `evals/run.py` | All three skills |
-| No skill, suite or pin | Nothing |
+| A promptfoo or SDK version, or other runner code | Nothing by itself. The next run repeats every without-skill call |
+| None of the above | Nothing |
 
 Run `python3 checks/skills-lint/check --release`. It names each missing or stale result. It does not detect a model or effort change. Commit new results in their own pull request. The README quotes the `conventions` pass rates, so update them with a new result.
 
