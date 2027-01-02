@@ -5,7 +5,7 @@ from agentic import depth
 from support import KIT_ROOT, GitRepoFactory, run_script
 
 CHECK = KIT_ROOT / "checks/review-depth/check"
-LISTED = ("infra/", "docs/runbooks", "justfile")
+LISTED = ("infra/", "docs/runbooks", "justfile", "\u017fecrets/")
 CONFIG = """work_types = ["iac"]
 {}
 [checks]
@@ -105,6 +105,8 @@ def test_prints_the_rounds_and_the_path_that_set_them(
         pytest.param(["tools/LICENSE"], 1, "tools/LICENSE", id="nested-licence"),
         pytest.param(["docs/LICENSE"], 1, "docs/LICENSE", id="docs-licence"),
         pytest.param(["sub/action.yml"], 1, "sub/action.yml", id="nested-action"),
+        pytest.param(["docs/AGENT\u017f.md"], 1, "docs/AGENT\u017f.md", id="long-s-agent-file"),
+        pytest.param(["check\u017f/x.py"], 2, "check\u017f/x.py", id="long-s-gate-folder"),
         pytest.param(
             ["docs/agents-guide/a.md", "docs/skills.md", "docs/a/superpowers/b.md"],
             0,
@@ -134,6 +136,7 @@ def test_the_strictest_changed_path_sets_the_rounds(
         pytest.param("JUSTFILE", 2, id="listed-file-any-case"),
         pytest.param("docs/runbooks/restore.md", 2, id="listed-docs"),
         pytest.param("justfile", 2, id="listed-file"),
+        pytest.param("secrets/key.tf", 2, id="entry-folded-like-the-path"),
         pytest.param("justfile.local", 1, id="prefix-lookalike"),
         pytest.param("guards/impl/decide.py", 2, id="unlisted-gate-code-stays"),
         pytest.param("docs/guide.md", 0, id="unlisted-docs-stay"),
