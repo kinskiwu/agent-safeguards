@@ -18,12 +18,10 @@ Status: approved by the owner.
 
 ## Order
 
-1. **Merge pull request 271**, which adds the reviewer agent with its short tool list. The owner first approves the paid [quality run](#risks-that-remain).
-2. **Add the three new depth rules** to `depth.py` in one kit pull request, with tests. `merge-pr` already uses that file.
-3. **Add the monthly group** to [`renovate/default.json`](../../renovate/default.json) in its own kit pull request. [`test_preset.py`](../../tests/test_preset.py) allows only one named group today, so change it too.
-4. **Update the flow text** in [another kit pull request](#changes-to-pr-workflowmd).
-5. **Release the kit.** First fix any config that holds a key the kit rejects, or `merge-pr` stops there.
-6. **Give each repo its path list**, after bumping its kit pin. A repo with no config also needs `work_types` and `checks`. A repo outside the shared Renovate preset extends it in this step.
+1. **Add the monthly group** to [`renovate/default.json`](../../renovate/default.json) in its own kit pull request. [`test_preset.py`](../../tests/test_preset.py) allows only one named group today, so change it too.
+2. **Run the paid [quality run](#risks-that-remain).** The owner approves it first.
+3. **Release the kit.** First fix any config that holds a key the kit rejects, or `merge-pr` stops there.
+4. **Give each repo its path list**, after bumping its kit pin. A repo with no config also needs `work_types` and `checks`. A repo outside the shared Renovate preset extends it in this step.
 
 ## Rounds by kind of change
 
@@ -49,6 +47,7 @@ The strictest file wins, so a dependency update that edits a workflow needs 2. A
 
 - It is `README.md`, `CHANGELOG.md` or `docs/**/*.md`. **New:** or the root `LICENSE`.
 - It is not under `docs/plans/` or in `two_round_paths`.
+- **New:** it is not a `SECURITY.md`, in any folder.
 - **New:** it is not a file agents follow, in any letter case:
   - `AGENTS*.md`, `CLAUDE*.md` or `SKILL.md`
   - a pull request template
