@@ -24,7 +24,7 @@ Agents used the owner's `gh` login, an OAuth token with admin rights. With it, a
 - `harness/app-token` mints the App's installation token. `setup` wires git and `gh` to it for the owner's repos only.
 - Inside that scope nothing falls back to another login. A failed mint stops git and `gh`.
 - `harness/doctor --repo` fails when the branch needs no pull request or status check, a ruleset has bypass actors or a check has no pinned source.
-- The `conventions` PR flow waits for the owner's approval in chat or at the `gh pr merge` permission prompt, unless a standing permission covers the merge. It counts from `AGENTS.md` or `CLAUDE.md` on the default branch, or the owner's global agent instructions.
+- The `conventions` PR flow waits for the owner's approval in chat, unless a standing permission covers the merge. It counts from `AGENTS.md` or `CLAUDE.md` on the default branch, or the owner's global agent instructions.
 - In the owner's repos, agents merge with [`checks/merge-pr`](../machine-safeguards.md#merging-with-merge-pr). It runs `gh pr merge --rebase --match-head-commit <sha>` once the review records are in.
 - A ruleset that requires one approval makes GitHub hold each merge for the owner. Merging without that approval needs a ruleset that requires none. A count of `0` removes GitHub's hold on every PR, covered by a permission or not. This repo's ruleset requires none, so GitHub holds no merge for the owner.
 - `no-main-push` blocks `gh pr merge --admin` and `--auto`. In the owner's repos it also blocks every direct merge.
