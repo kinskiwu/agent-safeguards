@@ -19,6 +19,7 @@ DIFF = b"\n".join(
     (b"diff --git a/f b/f", b"--- a/f", b"+++ b/f", b"@@ -1 +1 @@", b"-a", b"+b", b"")
 )
 APP = {"client_id": "Iv-test"}
+ROOT = "e" * 40
 PULL = "repos/o/r/pulls/7"
 FILES = "repos/o/r/pulls/7/files?per_page=100"
 COMMENTS = "repos/o/r/issues/7/comments?per_page=100"
@@ -42,6 +43,14 @@ else:
 
 type Answers = dict[str, Any]
 type Change = Callable[[Answers], None]
+
+
+class Pages(list):
+    """A paginated answer of more than one page."""
+
+
+def introduced_by(sha: str) -> str:
+    return f"repos/o/r/commits/{sha}/pulls?per_page=100"
 
 
 def comment(body: str, app: dict[str, str] | None = APP) -> dict[str, object]:
@@ -100,6 +109,24 @@ def revert(answers: Answers) -> None:
     answers[f"repos/o/r/commits/{BASE}"] = commit("t-base", PARENT)
     answers[f"repos/o/r/commits/{PARENT}"] = commit("t-before")
     answers[f"repos/o/r/commits/{HEAD}"] = commit("t-before", BASE)
+    answers[introduced_by(BASE)] = [{"number": 5}]
+
+
+def broken(**fields: object) -> Change:
+    return lambda answers: answers["repos/o/r/pulls/5"].update(fields)
+
+
+def two_commits(tree: str, earlier: int) -> Change:
+    """Give the broken PR two commits, the first from PR `earlier`."""
+
+    def change(answers: Answers) -> None:
+        answers["repos/o/r/pulls/5"]["commits"] = 2
+        answers[f"repos/o/r/commits/{PARENT}"] = commit("t-before", ROOT)
+        answers[f"repos/o/r/commits/{ROOT}"] = commit("t-root")
+        answers[f"repos/o/r/commits/{HEAD}"] = commit(tree, BASE)
+        answers[introduced_by(PARENT)] = [{"number": earlier}]
+
+    return change
 
 
 def docs_only(answers: Answers) -> None:
@@ -136,7 +163,8 @@ def fake_gh(answers: Answers, merged: list[Sequence[str]]) -> Callable[[Sequence
                 merged.append(args)
                 return b""
             case ["api", "--paginate", "--slurp", path] if path in answers:
-                return json.dumps([answers[path]]).encode()
+                found = answers[path]
+                return json.dumps(found if isinstance(found, Pages) else [found]).encode()
             case ["api", path, "-H", _] if path in answers:
                 return answers[path].encode()
             case ["api", path] if path in answers:
@@ -267,6 +295,29 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
             setting(COMMENTS, [turn(), review(HEAD, "- issue (blocking): lost")]),
             "blocking finding still open: lost",
             id="finding-with-no-outcome",
+        ),
+        pytest.param(
+            setting(COMMENTS, Pages([[turn()], [review(HEAD, OPEN_FINDING)]])),
+            "blocking finding still open",
+            id="review-on-a-later-page",
+        ),
+        pytest.param(
+            also(
+                setting(FILES, [{"filename": "docs/a.md", "previous_filename": "guards/x.py"}]),
+                setting(COMMENTS, [turn()]),
+            ),
+            "no reviewer comment",
+            id="file-moved-out-of-a-guarded-folder",
+        ),
+        pytest.param(also(revert, two_commits("t-root", 5)), None, id="revert-of-two-commits"),
+        pytest.param(also(revert, broken(merged=False)), "paused", id="revert-of-an-unmerged-pr"),
+        pytest.param(
+            also(revert, broken(base={"ref": "next"})), "paused", id="revert-on-another-branch"
+        ),
+        pytest.param(
+            also(revert, setting(f"repos/o/r/commits/{BASE}", commit("t-base", PARENT, OLD))),
+            "paused",
+            id="revert-of-a-merge-commit",
         ),
         pytest.param(setting(PAUSES, [pause("main is broken")]), "paused", id="paused"),
         pytest.param(also(revert, setting(PAUSES, [pause(), pause()])), "paused", id="two-pauses"),
