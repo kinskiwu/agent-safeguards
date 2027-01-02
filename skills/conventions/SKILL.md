@@ -49,7 +49,7 @@ Act on a sound request without arguing it.
 
 With no tech lead, a session that wrote the code does every step, with a fresh reviewer. At step 7, it waits for the owner's approval of that PR: a standing permission never covers its code. PR comments start with the role.
 
-Before the first task, the tech lead asks every owner question it can foresee, in one message. Each owner step is one script: it checks sign-ins and permissions before it changes anything, runs every step and prints one result to paste.
+Before the first task, the tech lead asks in one message for every folder the work needs and every question it can foresee. At the end, it sends one message with each owner step as one script, which the owner runs and never an agent. The script checks sign-ins and permissions before it changes anything, then runs the whole step. It prints one result for the owner to paste, with no secrets in it.
 
 1. Developer: `python3 <kit>/checks/pr-evidence/check --body-file <file>`, also before every `gh pr edit --body-file`. `<kit>`: two folders above this skill's resolved folder (kit: `.`).
 2. Developer: `gh pr create --draft --body-file <file>`, no labels. Fix until CI passes.
