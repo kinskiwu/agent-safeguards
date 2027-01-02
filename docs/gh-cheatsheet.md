@@ -35,22 +35,15 @@ List the rules that protect `main`. An empty list means no ruleset protects it:
 gh api repos/$R/rules/branches/main
 ```
 
-Create this ruleset where agents act as the GitHub App, so the owner can approve their PRs. It blocks deletion and force pushes, and needs one approval and the `check` job. It lists no bypass actors, and `integration_id` 15368 pins the check to GitHub Actions. Where a standing permission lets agents merge without the owner's approval, set `required_approving_review_count` to `0`. That removes GitHub's hold on every PR, covered by the permission or not:
+[`harness/rulesets.py`](machine-safeguards.md#standard-ruleset) sets the standard ruleset. Run it from a kit clone, with your own `gh` login. `--gh` names the real `gh`, so the shim does not use the App:
 
 ```bash
-gh api -X POST repos/$R/rulesets --input - <<'EOF'
-{"name":"protect main","target":"branch","enforcement":"active","bypass_actors":[],
- "conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},
- "rules":[{"type":"deletion"},{"type":"non_fast_forward"},
-  {"type":"pull_request","parameters":{"required_approving_review_count":1,
-   "dismiss_stale_reviews_on_push":false,"require_code_owner_review":false,
-   "require_last_push_approval":false,"required_review_thread_resolution":false}},
-  {"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,
-   "required_status_checks":[{"context":"check","integration_id":15368}]}}]}
-EOF
+python3 harness/rulesets.py $R --check check --gh /opt/homebrew/bin/gh
 ```
 
-To change it, send the whole body again with `gh api -X PUT repos/$R/rulesets/<id>`. `python3 harness/doctor --repo` checks the pull request rule, the required checks and their sources, and the bypass actors with the agent's token. [Machine safeguards](machine-safeguards.md#agent-identity) lists what it fails.
+The command lists what differs and changes nothing. Add `--apply` to set the standard. Add `--approvals 1` where you approve the agents' PRs. Where a standing permission lets agents merge, leave it out.
+
+`python3 harness/doctor --repo` checks the pull request rule, the required checks and their sources, and the bypass actors with the agent's token. [Machine safeguards](machine-safeguards.md#agent-identity) lists what it fails.
 
 ## Issues
 
