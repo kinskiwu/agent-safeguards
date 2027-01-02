@@ -4,7 +4,9 @@ Status: proposed. Nothing here is built.
 
 **Goal:** a tech lead runs every pull request. A developer builds it, a fresh reviewer checks it, and the developer merges when nothing is disputed. The owner hears only about work that needs the owner.
 
-The plan adds one script, one guard rule and one config key. The rest rewrites the PR flow in the [`conventions`](../../skills/conventions/SKILL.md) skill.
+**This plan replaces the existing pull request instructions.** [One home for each rule](#one-home-for-each-rule) lists what changes or goes.
+
+It adds one merge script, one guard rule, one reviewer agent, one config key and one owner script. The rest rewrites the PR flow in the [`conventions`](../../skills/conventions/SKILL.md) skill.
 
 ## Decisions for the owner
 
@@ -51,6 +53,12 @@ flowchart TD
 | Reviewer | Reviews the change and the answers, and posts its own record | Edit the branch, merge, or see the developer's conversation | A fresh subagent in its own worktree | The tech lead's model | A comment naming the commit |
 
 Developers and reviewers are subagents, not new sessions. A subagent has its own context, and the tech lead can start one at any time. In the Claude desktop app, a turn started by another session's report may not start a session. The app's instructions to agents say so; the public docs do not.
+
+Three rules keep the roles apart:
+
+- **Fixed brief:** the reviewer gets only the pull request link and the issue. It posts its first findings before it hears the developer's reasons.
+- **No edit tools:** the kit ships a Claude Code reviewer agent without Edit or Write. The shell can still change files, so this stops slips, not intent. In Codex it stays an instruction.
+- **One role per agent:** an agent that built a change never reviews it. A reviewer is never a fork of another role.
 
 ## The records
 
@@ -180,9 +188,34 @@ This part delivers issue 251 of this repo.
 - **Lost tech lead:** the owner names a new session. `merge-pr --check` and the comments show where each pull request stands.
 - **Cleanup:** after the merge, the tech lead removes the worktree and branch, unless the worktree holds unpushed work.
 
+## One home for each rule
+
+Copied rules have already drifted between repos, so each rule gets one home:
+
+| Existing instruction | What happens to it |
+|---|---|
+| PR flow in `conventions` | Rewritten. It is the only home of the steps |
+| The owner's global agent instructions | Keep who may merge, drop the steps, and add the line below |
+| Kit docs and decisions that describe the flow | Updated in the pull request that changes it |
+| Each repo's `AGENTS.md` | Loses its own flow steps and its copy of the guard list. Keeps a pointer to `conventions`, the code review rules and what is specific to the repo |
+| The scheduled Renovate prompt | Points to `conventions` |
+| Finished plans | Deleted, because agents read them |
+| Plugin skills with their own flow | Left alone. The line below overrides them |
+
+The line for the global instructions:
+
+```text
+For pull requests, follow the conventions skill. If another doc or skill disagrees, ignore it, unless the repo's AGENTS.md is stricter.
+```
+
+No repo rule may be looser. A repo whose merge applies infrastructure keeps the owner's merge, because this plan leaves that decision with the owner.
+
 ## One change, every repo
 
-- **Shared:** the skill, the script and the guard come from the kit on the machine. `harness/update <tag>` changes them for every repo at once.
+- **Shared:** the skill, the scripts, the guard and the reviewer agent come from the kit on the machine. `harness/update <tag>` changes them for every repo at once.
+- **CI checks:** each repo pins a kit version. Renovate opens one pull request per repo to move it.
+- **All repos at once:** one owner script runs `doctor --repo` on each repo named and lists the ones that differ. With `--apply`, it sets the standard ruleset and leaves stricter ones alone.
+- **Limit:** a cloud session or another computer has no guard or `merge-pr` unless the kit is installed there. Only GitHub's rules hold in those places.
 - **Stricter repo:** it adds a required approval in its ruleset, `two_round_paths` in its config, or a rule in its `AGENTS.md`. The strictest rule wins.
 - **Order matters once:** an older kit rejects an unknown config key. A repo bumps its kit pin before it sets `two_round_paths`.
 
@@ -227,16 +260,17 @@ Each step lands separately, and the flow works after every step.
 
 1. **Flow text:** rewrite the PR flow in `conventions` with the records, claims, worktrees and owner messages. The tech lead still merges. This closes issue 251.
 2. **Depth:** add `two_round_paths`, and score plans at 1.
-3. **Merge script:** add `merge-pr` and the guard rule. Tests cover a pass, each refusal, an unreadable answer and the guard cases.
-4. **Owner's rule:** the owner edits the global agent instructions and this repo's release permission. Both name the developer, `merge-pr` and the exact revert.
-5. **Pilot:** ten pull requests in `trailblzrs`, with one dispute and one Renovate change. First test that auto mode lets a resumed developer merge. If it refuses, the tech lead runs `merge-pr` until the owner decides.
-6. **The rest:** the other repos follow with the same kit release. A repo with no required check adds one first.
+3. **Merge script:** add `merge-pr`, the guard rule and the reviewer agent. Tests cover a pass, each refusal, an unreadable answer and the guard cases.
+4. **Owner's rule:** the owner approves the new global agent instructions and this repo's release permission. They name the developer, `merge-pr` and the exact revert. The old merge rule holds until then.
+5. **Pilot:** first remove the old flow rules from `trailblzrs`. Then run ten pull requests there, with one dispute and one Renovate change. First test that auto mode lets a resumed developer merge. If it refuses, the tech lead runs `merge-pr` until the owner decides.
+6. **The rest:** the owner runs the script for every repo, because three have no required check today. Then each repo gets one pull request that removes its old rules.
 
 **Success in the pilot:**
 
 - 10 of 10 merges have an earlier reviewer record naming the merged patch. The baseline is 45 of 117 naming the commit.
 - Every merge has a tech lead turn, and no two sessions work on the same pull request.
 - The owner gets at most two messages per batch of work, apart from real blockers.
+- No `AGENTS.md` in the pilot repo states a flow step of its own.
 
 **Way back:** run `harness/update` with the previous tag and revert the owner's rule. The tech lead then merges as today.
 
