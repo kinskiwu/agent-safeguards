@@ -43,7 +43,7 @@ def two_round_paths(root: Path, environ: Mapping[str, str], base_ref: str) -> tu
     return listed
 
 
-def required_depth(paths: Sequence[str], two_round_paths: Sequence[str] = ()) -> Depth:
+def required_depth(paths: Sequence[str], two_round_paths: Sequence[str]) -> Depth:
     depths = [Depth(rounds_for(path, two_round_paths), path) for path in paths]
     return max(depths, key=lambda depth: depth.rounds, default=Depth(DOCS_ROUNDS, None))
 
