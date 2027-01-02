@@ -1,6 +1,7 @@
 """The minimum review rounds for a set of changed paths."""
 
 import os
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -55,8 +56,8 @@ def required_depth(paths: Sequence[str], two_round_paths: Sequence[str]) -> Dept
 
 def rounds_for(path: str, two_round_paths: Sequence[str]) -> int:
     # A case-insensitive checkout runs Guards/ as guards/.
-    folded = path.casefold()
-    listed = [entry.casefold() for entry in two_round_paths]
+    folded = fold(path)
+    listed = [fold(entry) for entry in two_round_paths]
     gate = folded.startswith(GATE_CODE_FOLDERS) or folded in RULE_FILES
     if gate or config.is_listed(folded, listed):
         return TWO_ROUNDS
@@ -68,6 +69,11 @@ def rounds_for(path: str, two_round_paths: Sequence[str]) -> int:
     if any(PurePosixPath(path).full_match(pattern) for pattern in DOCS_PATTERNS):
         return DOCS_ROUNDS
     return OTHER_ROUNDS
+
+
+def fold(path: str) -> str:
+    """Fold case and accent spelling, which macOS ignores in names."""
+    return unicodedata.normalize("NFC", path.casefold())
 
 
 def agents_follow(folded: str) -> bool:
