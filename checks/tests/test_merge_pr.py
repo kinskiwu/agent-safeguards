@@ -302,6 +302,21 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
             id="settled-line-clears-only-its-whole-defect",
         ),
         pytest.param(
+            setting(
+                COMMENTS,
+                [
+                    turn(),
+                    review(
+                        HEAD,
+                        "- issue (blocking): wrong message. Rejected PRs show as merged. "
+                        "Fixed in abc1234",
+                    ),
+                ],
+            ),
+            "the finding's text holds a second outcome, so reword it",
+            id="outcome-words-in-the-finding",
+        ),
+        pytest.param(
             setting(COMMENTS, [turn(HEAD, SETTLED_RETRY), review(HEAD, OPEN_FINDING)]),
             "the Settled line names 0 open findings, not one",
             id="settled-line-for-no-finding",
@@ -403,7 +418,7 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
                 COMMENTS,
                 [turn(), review(HEAD, "- issue (blocking): lost. Fixed in abc1234. Rejected, no")],
             ),
-            "cannot read the line: - issue (blocking): lost. Fixed in abc1234. Rejected, no",
+            "holds a second outcome, so reword it: - issue (blocking): lost.",
             id="two-outcomes",
         ),
         pytest.param(

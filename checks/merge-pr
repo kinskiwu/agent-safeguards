@@ -199,7 +199,9 @@ def read_finding(line: str) -> Finding:
         return Finding(rest[: opened.start()].strip(), blocking, is_open=True)
 
     starts = list(OUTCOME_START.finditer(rest))
-    if len(starts) != 1 or not CLOSING_OUTCOME.fullmatch(rest[starts[0].end() :]):
+    if len(starts) > 1:
+        raise MergeError(f"the finding's text holds a second outcome, so reword it: {line}")
+    if not starts or not CLOSING_OUTCOME.fullmatch(rest[starts[0].end() :]):
         raise unreadable(line)
     return Finding(rest[: starts[0].start()].strip(), blocking, is_open=False)
 
