@@ -140,9 +140,10 @@ Run `python3 checks/skills-lint/check --release`. It names each missing or stale
 Recheck every with-skill failure, unless the owner accepted it in an earlier result pull request. For each one:
 
 1. Read the grader's reason.
-2. Run `--case` for its case twice.
-3. If it fails both times on that harness, it blocks the release. Fix the skill or a wrong grader, or get the owner to accept it.
-4. Otherwise, record it as flaky in the result pull request.
+2. Run `--case` for its case. It runs both harnesses, so judge only the harness that failed.
+3. If the same expectation fails again there, run `--case` a second time. A pass on the first recheck ends it.
+4. If it fails both rechecks, it blocks the release. Fix the skill or a wrong grader, or get the owner to accept it.
+5. Otherwise, record it as flaky in the result pull request.
 
 Positions in `failed` shift when a case's expectations change. Compare a changed case by expectation text. Two rechecks catch a rule that always fails. They mostly miss one that fails sometimes.
 

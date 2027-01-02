@@ -28,6 +28,8 @@ The release gate compares totals only, so one broken rule can pass unseen.
 - A model or effort change reruns all three skills. `skills-lint --release` does not detect it.
 - Every with-skill failure is rechecked, unless the owner accepted it in an earlier result PR.
 - A failure blocks a release if it fails both of two rechecks, until fixed or accepted by the owner.
+- The second recheck runs only if the first fails too. A pass records the failure as flaky.
+- `--case` runs both harnesses, so only the harness that failed is judged.
 - `evals/review-block` is not a release gate.
 - [CONTRIBUTING.md](../../CONTRIBUTING.md#release) gives the steps.
 - `SKILL_BUDGET_USD` in `evals/run.py` caps a run at $50 for `conventions` and $5 for every other skill.
