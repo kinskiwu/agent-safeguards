@@ -3,6 +3,12 @@
   "minimumReleaseAge": "14 days",
   "packageRules": [
     {
+      "groupName": "minor and patch",
+      "matchUpdateTypes": ["minor", "patch"],
+      "matchDepNames": ["!*/agent-safeguards"],
+      "schedule": ["* * 1 * *"]
+    },
+    {
       "groupName": "agent-safeguards",
       "matchManagers": ["github-actions", "pre-commit", "renovate-config"],
       "matchDepNames": ["*/agent-safeguards"]
