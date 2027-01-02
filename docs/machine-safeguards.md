@@ -218,9 +218,11 @@ It leaves a repo unchanged, and says why, when:
 - no check is required and you named none with `--check`;
 - no recent pull request ran a required check, or several apps run it;
 - a ruleset or repo setting forbids rebase merges;
-- signed commits are required, because GitHub does not sign rebased commits;
+- a ruleset or classic branch protection requires signed commits, because GitHub does not sign rebased commits;
 - a ruleset with bypass actors holds a rule outside the standard, such as `update`;
 - `agent-safeguards standard` exists but is not in force on the default branch.
+
+It stops a repo when it cannot read the classic protection. Before it empties a bypass list, it checks every required check, pinned or not.
 
 A repo is `partly changed` when a run stops or still differs after a write. Read its lines, then run the command again.
 
