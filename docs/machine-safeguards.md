@@ -169,7 +169,7 @@ Name another repo with `-R OWNER/REPO` or the pull request's URL. It merges only
 - every blocking finding is closed, or settled in the tech lead's comment;
 - no issue titled "Agent merges paused" is open.
 
-A `**Reviewer:**` comment with a line outside the `conventions` record format stops the merge.
+A `**Reviewer:**` comment with a line outside the `conventions` record format stops the merge. So does a `Settled` line that does not start with one open finding's whole defect text.
 
 The exact revert of a broken merge needs no review and passes the pause. The pause issue must name that one pull request, as `#12` or its URL. The App or the owner must open it. The broken pull request must have merged by rebase.
 
