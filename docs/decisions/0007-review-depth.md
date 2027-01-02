@@ -23,9 +23,18 @@ That left the depth to the agent's judgment. A docs PR with one code file in a s
 | Changed path | Minimum rounds |
 |---|---|
 | `guards/`, `checks/`, `ci/`, `hooks/`, `harness/`, `lib/`, `.github/workflows/` | 2 |
+| `.agent-safeguards.toml`, `.claude/settings.json`, `action.yml`, at the repo root | 2 |
 | A path the repo lists in `two_round_paths` | 2 |
-| Any other path, gate-only config and plans under `docs/plans/` included | 1 |
-| `docs/**/*.md` other than plans, `README.md`, `CHANGELOG.md` | 0 |
+| Any other path, such as pictures, plans under `docs/plans/` and files agents follow | 1 |
+| Any other `docs/**/*.md`, `README.md`, `CHANGELOG.md`, the root `LICENSE` | 0 |
+
+Under `docs/`, agents follow these files, in any letter case:
+
+- `AGENTS*.md`, `CLAUDE*.md` and `SKILL.md`;
+- `pull_request_template.md` and anything in a `pull_request_template/` folder;
+- anything under `docs/superpowers/` or a folder whose name starts with a dot.
+
+A renamed file counts under both names.
 
 A repo lists its own risky files and folders, such as Terraform, in `.agent-safeguards.toml`:
 
@@ -47,7 +56,7 @@ Each round covers the same perspectives. The `## Code Review Rules` block in `AG
 ## Consequences
 
 - **Gained.** A code file hidden in a docs PR raises the depth to at least one round.
-- **Gained.** Gate-only config now gets one round.
+- **Gained.** Gate-only config gets at least one round, and the files that set the rules get two.
 - **Kept.** The check passes whatever depth it prints. It fails only when it cannot read the changed paths or the config.
 - **Cost.** The check cannot see risk inside a path, so a risky docs change still relies on the agent raising the depth.
 
