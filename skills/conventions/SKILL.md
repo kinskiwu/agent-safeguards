@@ -85,7 +85,7 @@ A PR gets at most two comments, one from the reviewer and one from the tech lead
 
 ### Disputes
 
-Only a blocking finding the reviewer stands by is a dispute. The tech lead runs code to decide and records the command and output; the finding stays `Open`. The owner decides a security finding that evidence cannot settle, and any change that weakens a guard or widens agent access.
+Only a blocking finding the reviewer stands by is a dispute. The tech lead runs code to decide and records the command and output; the finding stays `Open`. The owner decides a security finding that evidence cannot settle, and any change that weakens a guard or widens agent access. With no tech lead, the session wrote the code, so the owner decides its disputes.
 
 ### Many PRs and repos
 
