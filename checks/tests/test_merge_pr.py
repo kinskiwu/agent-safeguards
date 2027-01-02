@@ -435,6 +435,16 @@ def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
             id="second-review-with-a-short-commit",
         ),
         pytest.param(
+            setting(COMMENTS, [turn(), review(), comment("Reviewer: token is logged. Open")]),
+            "cannot read the line: Reviewer: token",
+            id="lead-not-bold",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(), comment("**Reviewer**: token is logged. Open")]),
+            "cannot read the line: **Reviewer**: token",
+            id="colon-not-bold",
+        ),
+        pytest.param(
             setting(COMMENTS, Pages([[turn()], [review(HEAD, OPEN_FINDING)]])),
             "blocking finding still open",
             id="review-on-a-later-page",

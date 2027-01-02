@@ -26,6 +26,8 @@ PAUSE_TITLE = "agent merges paused"
 TURN_LEAD = "**Tech lead:**"
 TURN_NAMES = "**Merge "
 REVIEW_LEAD = "**Reviewer:**"
+# A near miss of the lead is refused, not skipped.
+REVIEW_STARTS = (REVIEW_LEAD, "Reviewer:", "**Reviewer**:")
 # A record's first line and finding lines, as conventions writes them.
 REVIEW_HEADER = re.compile(
     r"\*\*Reviewer:\*\* \*\*Review of ([0-9a-fA-F]{40}): (\d+) findings?, (\d+) open\.\*\*(?: .*)?"
@@ -299,7 +301,7 @@ def missing(github: GitHub, app: agent_app.AgentApp, pr: PullRequest) -> list[st
     turns = turn_records(bodies)
     # A reviewer comment that does not parse may hide an open finding.
     written = (body.lstrip() for body in bodies)
-    reviews = [read_review(body) for body in written if body.startswith(REVIEW_LEAD)]
+    reviews = [read_review(body) for body in written if body.startswith(REVIEW_STARTS)]
     required = {
         "tech lead turn": ([sha for sha, _ in turns], True),
         "reviewer comment": ([review.named for review in reviews], rounds and not revert),
