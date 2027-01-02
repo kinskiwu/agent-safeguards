@@ -79,9 +79,18 @@ A PR gets at most two comments, one from the reviewer and one from the tech lead
 
 - The reviewer's first line names the last commit it checked. A rebase that leaves the patch unchanged keeps the review.
 - One line per finding, kept after it closes: `Fixed in <commit>`, `#<issue>`, `Rejected, <why>` or `Open`. A clean review is the first line alone.
-- A second reviewer updates the same comment and adds its tool and model.
+- A second reviewer updates the same comment and adds its tool and model to the first line.
 - The reviewer also reports to the tech lead, who posts only when that report matches the comment. Otherwise it asks the reviewer to correct the comment.
 - With no review, the tech lead's comment is `**Tech lead:** **Merge <full commit>.** No agent review: <the check's line>`.
+
+`merge-pr` refuses a record it cannot read:
+
+- Every line after the reviewer's first is `- <label>: <defect>. <outcome>`, with no headings or other prose. The label is a Conventional Comments one, with an optional `(blocking)` or `(non-blocking)`; a bare `issue` blocks.
+- A finding holds one outcome: its defect never has `. Fixed in`, `. Rejected` or `. #` before a number.
+- `Open` ends the line, or `.` or `,` follows it.
+- The first line's counts match the lines.
+- A `Settled` line repeats the whole defect text of one open finding.
+- Write the first lines' commit in full, all 40 characters.
 
 ### Disputes
 
