@@ -88,6 +88,8 @@ class FakeGitHub:
             return {"id": key}
 
         match rest:
+            case ["branches", "main", "protection"]:
+                raise RULESETS.ApiError("gh: Branch not protected (HTTP 404)")
             case []:
                 return {"default_branch": "main", "permissions": {"admin": self.admin[repo]}}
             case ["rules", "branches", "main"]:
@@ -260,6 +262,7 @@ def test_dry_run_says_why_a_repo_differs_and_changes_nothing(
 HIDDEN = {key: value for key, value in ruleset().items() if key != "bypass_actors"}
 LOOSE = [ruleset(strict=False)]
 SERVER_ERROR = "gh: Server Error (HTTP 500)"
+CLASSIC = "repos/o/b/branches/main/protection"
 
 
 @pytest.mark.parametrize(
@@ -312,6 +315,22 @@ SERVER_ERROR = "gh: Server Error (HTTP 500)"
             ["o/b: not changed: no recent pull request ran deploy from app 15368"],
             ["repos/o/a/rulesets"],
             id="pinned-check-that-no-pull-request-runs",
+        ),
+        pytest.param(
+            LOOSE,
+            True,
+            {CLASSIC: {"required_signatures": {"enabled": True}}},
+            ["o/b: not changed: signed commits are required, which rebase merges cannot meet"],
+            ["repos/o/a/rulesets"],
+            id="classic-signed-commits",
+        ),
+        pytest.param(
+            LOOSE,
+            True,
+            {CLASSIC: "gh: Not Found (HTTP 404)"},
+            ["o/b: stopped: gh: Not Found (HTTP 404)"],
+            ["repos/o/a/rulesets"],
+            id="unreadable-classic-protection",
         ),
         pytest.param(
             [ruleset(RULESETS.NAME) | {"enforcement": "disabled"}],
@@ -373,6 +392,7 @@ def test_the_script_reads_through_the_gh_it_is_given(tmp_path: Path) -> None:
         'case "$2" in\n'
         f'    repos/o/r) cat "{tmp_path}/repo.json" ;;\n'
         f'    *check-runs*) cat "{tmp_path}/runs.json" ;;\n'
+        '    */protection) echo "gh: Branch not protected (HTTP 404)" >&2; exit 1 ;;\n'
         '    *) echo "[]" ;;\n'
         "esac\n"
     )

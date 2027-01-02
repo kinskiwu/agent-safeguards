@@ -69,6 +69,18 @@ def read(api: Api, repo: str) -> Found:
     return Found(settings, branch, rules, repo_rules.rulesets_behind(api, repo, rules))
 
 
+def classic_protection_signs(api: Api, repo: str, branch: str) -> bool:
+    """Return whether classic branch protection needs signed commits."""
+    try:
+        protection = api(f"repos/{repo}/branches/{branch}/protection")
+    except ApiError as error:
+        # The docs name no 404 body; this one means unprotected.
+        if error.status == 404 and "Branch not protected" in str(error):
+            return False
+        raise
+    return protection["required_signatures"]["enabled"]
+
+
 def pull_requests(found: Found) -> list[dict[str, Any]]:
     return [rule["parameters"] for rule in found.rules if rule["type"] == "pull_request"]
 
@@ -163,13 +175,15 @@ def check_sources(api: Api, repo: str) -> dict[str, dict[int, str]]:
     return sources
 
 
-def blockers(found: Found, standard: Standard, sources: dict[str, dict[int, str]]) -> list[str]:
+def blockers(
+    found: Found, standard: Standard, sources: dict[str, dict[int, str]], classic_signs: bool
+) -> list[str]:
     """Say why setting it would take a guess or stop every merge."""
     reasons = []
     if found.settings.get("allow_rebase_merge") is False or "rebase" not in merge_methods(found):
         reasons.append("a ruleset or repo setting forbids rebase merges")
     # GitHub rebases without signing, so the two cannot both hold.
-    if any(rule["type"] == "required_signatures" for rule in found.rules):
+    if classic_signs or any(rule["type"] == "required_signatures" for rule in found.rules):
         reasons.append("signed commits are required, which rebase merges cannot meet")
     for ruleset_id, ruleset in found.rulesets.items():
         beyond = sorted({rule["type"] for rule in ruleset["rules"]} - STANDARD_RULES)
@@ -330,7 +344,8 @@ def handle(api: Api, repo: str, standard: Standard, apply: bool) -> Outcome:
 
     needs_sources = not contexts(found) or unpinned(found, standard) or empties_bypass(found)
     sources = check_sources(api, repo) if needs_sources else {}
-    if blocked := blockers(found, standard, sources):
+    classic_signs = classic_protection_signs(api, repo, found.branch)
+    if blocked := blockers(found, standard, sources, classic_signs):
         for reason in blocked:
             print(f"{repo}: not changed: {reason}")
         return Outcome.DIFFER
