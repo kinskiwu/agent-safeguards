@@ -29,7 +29,6 @@ LABELS = [
     "codex-without-skill/7",
 ]
 GRADER_TOKENS = {"prompt": 1000, "completion": 100}
-RUN_ARMS = sorted(arm.name for arm in RUN.ARMS)
 
 
 def test_an_eval_runs_on_four_isolated_arms(tmp_path: Path) -> None:
@@ -104,7 +103,7 @@ def test_a_result_scores_each_arm_and_prices_the_graders() -> None:
     }
 
     summary = RUN.summarize(output)
-    outcome = RUN.result("tidy", "abc", "key", summary, {}, date(2026, 11, 13))
+    outcome = RUN.result("tidy", "abc", {}, summary, date(2026, 11, 13))
 
     # Agents $0.23, plus four graders at 1000 * $4/M + 100 * $10/M.
     assert (summary.cost_usd, summary.unpriced) == (0.25, 1)
@@ -154,13 +153,18 @@ def grader_failed(label: str) -> dict[str, Any]:
 
 type Broken = tuple[str, Callable[[str], dict[str, Any]]]
 
-FOUR_EVALS = {
-    "skill_name": "tidy",
-    "evals": [{**SUITE["evals"][0], "id": number, "files": []} for number in range(4)],
-}
+CASES = [{**SUITE["evals"][0], "id": number, "files": []} for number in range(4)]
+CASES[1] |= {"files": ["files/diff.txt"]}
+
+
+def suite(cases: list[dict[str, Any]]) -> str:
+    return json.dumps({"skill_name": "tidy", "evals": cases})
+
+
 KIT = {
     "skills/tidy/SKILL.md": "---\nname: tidy\n---\n",
-    "evals/tidy/evals.json": json.dumps(FOUR_EVALS),
+    "evals/tidy/evals.json": suite(CASES),
+    "evals/tidy/files/diff.txt": "+ fix\n",
 }
 TODAY = date(2026, 11, 13)
 
@@ -168,16 +172,16 @@ type Price = Callable[[RUN.Unit], float | None]
 
 
 def stub(price: Price, broken: Broken | None = None) -> tuple[Any, list[float]]:
-    # Skill arms pass both expectations, the others one.
+    # Skill arms pass every expectation, the others only the first.
     spent: list[float] = []
 
     def evaluate(unit: RUN.Unit, workspace: object) -> object:
         label = unit.arm.label(unit.case["id"])
         cost = price(unit)
         spent.append(cost or 0.0)
-        if broken is not None and unit.arm.name == broken[0]:
+        if broken is not None and unit.arm.name.startswith(broken[0]):
             return RUN.summarize({"results": {"results": [broken[1](label)]}})
-        passes = [True, unit.arm.with_skill]
+        passes = [True] + [unit.arm.with_skill] * (len(unit.case["expectations"]) - 1)
         rows = [row(label, passes, cost, skill_used=unit.arm.with_skill)]
         return RUN.summarize({"results": {"results": rows}})
 
@@ -204,14 +208,14 @@ def test_a_clean_run_records_its_result(git_repo: GitRepoFactory) -> None:
     [
         pytest.param(
             lambda unit: 0.05,
-            ("claude-without-skill", errored),
+            ("", errored),
             None,
             "provider error",
             id="provider-error",
         ),
         pytest.param(
             lambda unit: 0.05,
-            ("codex-with-skill", grader_failed),
+            ("", grader_failed),
             None,
             "provider error",
             id="grader-error",
@@ -244,50 +248,138 @@ def test_a_run_that_breaks_the_budget_or_errs_records_nothing(
 
     assert not (kit / "evals/tidy/result.json").exists()
     assert sum(spent) <= RUN.BUDGET_USD
+    if broken is not None:
+        assert len(spent) <= RUN.CONCURRENCY
 
 
 CHANGED_SKILL = {"skills/tidy/SKILL.md": "---\nname: tidy\ndescription: Tidy.\n---\n"}
-CHANGED_SUITE = {"evals/tidy/evals.json": json.dumps({**FOUR_EVALS, "skill_name": "tidier"})}
-WITH_SKILL = ["claude-with-skill", "codex-with-skill"]
+THREE = {**CASES[2], "expectations": [*CASES[2]["expectations"], "There is a body"]}
+CHANGED_CASE = {"evals/tidy/evals.json": suite([*CASES[:2], THREE, CASES[3]])}
+CHANGED_FILE = {"evals/tidy/files/diff.txt": "+ feature\n"}
+EVERY_CASE = [0, 1, 2, 3]
+
+
+def old_result(result: dict[str, Any]) -> None:
+    del result["case_keys"]
+
+
+def no_failed_list(result: dict[str, Any]) -> None:
+    del result["arms"]["codex-without-skill"]["failed"]
 
 
 @pytest.mark.parametrize(
-    ("edits", "model", "rerun"),
+    ("edits", "model", "forget", "rerun"),
     [
-        pytest.param(CHANGED_SKILL, RUN.CLAUDE_MODEL, WITH_SKILL, id="skill-edit-reuses"),
-        pytest.param(CHANGED_SUITE, RUN.CLAUDE_MODEL, RUN_ARMS, id="suite-edit-reruns"),
-        pytest.param({}, "claude-other", RUN_ARMS, id="model-change-reruns"),
+        pytest.param(CHANGED_SKILL, RUN.CLAUDE_MODEL, None, [], id="skill-edit-reuses"),
+        pytest.param(CHANGED_CASE, RUN.CLAUDE_MODEL, None, [2], id="case-edit"),
+        pytest.param(CHANGED_FILE, RUN.CLAUDE_MODEL, None, [1], id="case-file-edit"),
+        pytest.param({}, "claude-other", None, EVERY_CASE, id="model-change"),
         pytest.param(
-            {"runner.py": "# edited\n"}, RUN.CLAUDE_MODEL, RUN_ARMS, id="runner-edit-reruns"
+            {"runner.py": "# edited\n"}, RUN.CLAUDE_MODEL, None, EVERY_CASE, id="runner-edit"
         ),
+        pytest.param({}, RUN.CLAUDE_MODEL, old_result, EVERY_CASE, id="old-format-result"),
+        pytest.param({}, RUN.CLAUDE_MODEL, no_failed_list, EVERY_CASE, id="no-failed-list"),
     ],
 )
-def test_a_second_run_reuses_the_baseline_arms_only_while_their_inputs_hold(
+def test_a_second_run_reuses_a_cases_baseline_only_while_its_inputs_hold(
     git_repo: GitRepoFactory,
     monkeypatch: pytest.MonkeyPatch,
     edits: dict[str, str],
     model: str,
-    rerun: list[str],
+    forget: Callable[[dict[str, Any]], None] | None,
+    rerun: list[int],
 ) -> None:
     kit = git_repo({**KIT, "runner.py": "# runner\n"}).path
     monkeypatch.setattr(RUN, "RUNNER_FILES", (kit / "runner.py",))
     evaluate, _ = stub(lambda unit: 0.2)
-    first = RUN.record(kit, "tidy", kit / "first", evaluate, TODAY)
-    for path, text in edits.items():
-        (kit / path).write_text(text)
+    path = kit / "evals/tidy/result.json"
+    RUN.record(kit, "tidy", kit / "first", evaluate, TODAY)
+    for name, text in edits.items():
+        (kit / name).write_text(text)
     monkeypatch.setattr(RUN, "CLAUDE_MODEL", model)
-    ran: list[str] = []
+    if forget is not None:
+        previous = json.loads(path.read_text())
+        forget(previous)
+        path.write_text(json.dumps(previous))
+    ran: list[RUN.Unit] = []
 
     def tracked(unit: RUN.Unit, workspace: object) -> object:
-        ran.append(unit.arm.name)
+        ran.append(unit)
         return evaluate(unit, workspace)
 
     second = RUN.record(kit, "tidy", kit / "second", tracked, TODAY)
 
-    assert sorted(set(ran)) == rerun
-    assert second["arms"] == first["arms"]
-    assert second["delta"] == first["delta"]
-    assert second["cost_usd"] == pytest.approx(first["cost_usd"] * len(rerun) / 4)
+    assert sorted({unit.case["id"] for unit in ran if not unit.arm.with_skill}) == rerun
+    assert len(ran) == 8 + 2 * len(rerun)
+    assert second["cost_usd"] == pytest.approx(0.205 * len(ran))
+    path.unlink()
+    fresh = RUN.record(kit, "tidy", kit / "fresh", evaluate, TODAY)
+    assert (second["arms"], second["delta"]) == (fresh["arms"], fresh["delta"])
+
+
+def run_main(
+    monkeypatch: pytest.MonkeyPatch, kit: Path, argv: list[str], broken: str | None = None
+) -> tuple[int, list[str]]:
+    ran: list[str] = []
+
+    def evaluate(skill: str, unit: RUN.Unit, workspace: object, env: object) -> object:
+        ran.append(unit.arm.name)
+        label = unit.arm.label(unit.case["id"])
+        if unit.arm.name == broken:
+            return RUN.summarize({"results": {"results": [errored(label)]}})
+        failed = row(label, [True, False], 0.05, skill_used=True)
+        failed["gradingResult"]["componentResults"][1]["reason"] = "It ends with a trailer."
+        return RUN.summarize({"results": {"results": [failed]}})
+
+    monkeypatch.setattr(RUN, "KIT_DIR", kit)
+    monkeypatch.setattr(RUN, "install", lambda root, env: None)
+    monkeypatch.setattr(RUN, "promptfoo_eval", evaluate)
+    return RUN.main(argv), sorted(ran)
+
+
+@pytest.mark.parametrize(
+    ("broken", "code"),
+    [pytest.param(None, 0, id="graded"), pytest.param("codex-with-skill", 1, id="errored")],
+)
+def test_one_case_is_rechecked_with_the_skill_and_each_failure_is_named(
+    git_repo: GitRepoFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    broken: str | None,
+    code: int,
+) -> None:
+    kit = git_repo(KIT).path
+
+    returned, ran = run_main(monkeypatch, kit, ["tidy", "--case", "2"], broken)
+
+    assert (returned, ran) == (code, ["claude-with-skill", "codex-with-skill"])
+    out = capsys.readouterr().out
+    assert "claude-with-skill 2.2: There is no attribution line" in out
+    assert "It ends with a trailer." in out
+    assert not (kit / "evals/tidy/result.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("argv", "error"),
+    [
+        pytest.param(["tidy", "--case", "9"], "no case 9", id="unknown-case"),
+        pytest.param(["tidy", "other", "--case", "2"], "one skill", id="two-skills"),
+    ],
+)
+def test_a_recheck_of_no_single_case_runs_nothing(
+    git_repo: GitRepoFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    error: str,
+) -> None:
+    kit = git_repo(KIT).path
+
+    with pytest.raises(SystemExit) as stopped:
+        run_main(monkeypatch, kit, argv)
+
+    assert stopped.value.code == 2
+    assert error in capsys.readouterr().err
 
 
 # Codex has no per-call cap, so one Codex call can pass its $1.15 bound.
@@ -347,4 +439,4 @@ def test_no_skill_prints_usage(tmp_path: Path) -> None:
     result = run_script(RUNNER, cwd=tmp_path, env=dict(os.environ))
 
     assert result.returncode == 2
-    assert "Usage:" in result.stderr
+    assert "usage:" in result.stderr

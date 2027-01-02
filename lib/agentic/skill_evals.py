@@ -13,10 +13,6 @@ def content_hash(root: Path, skill: Path, suite: Path) -> str:
     return files_hash(root, suite / RESULT_FILE, skill, suite)
 
 
-def suite_hash(root: Path, suite: Path) -> str:
-    return files_hash(root, suite / RESULT_FILE, suite)
-
-
 def files_hash(root: Path, result: Path, *folders: Path) -> str:
     # Tracked and new unignored files: what the next commit holds.
     listed = gitrange.git(

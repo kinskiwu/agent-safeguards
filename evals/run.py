@@ -2,12 +2,15 @@
 """Run skill evals on Claude Code and Codex, with and without the skill.
 
 Usage: uv run --locked python evals/run.py SKILL [SKILL ...]
+       uv run --locked python evals/run.py SKILL --case ID
 
 Each skill's evals/<skill>/evals.json runs through promptfoo one call
 at a time on four arms; the run writes evals/<skill>/result.json for
-skills-lint. Needs Node, and existing Claude Code and Codex logins.
+skills-lint. With --case, it runs that one case with the skill only and
+writes no result. Needs Node, and existing Claude Code and Codex logins.
 """
 
+import argparse
 import hashlib
 import json
 import os
@@ -53,7 +56,7 @@ GRADER_USD_PER_TOKEN = {"prompt": 4.0 / 1e6, "completion": 10.0 / 1e6}
 GRADER_CALL_BOUND_FACTOR = 2
 CONCURRENCY = 4
 DIGITS = 3
-BASELINE_KEY = "baseline_key"
+CASE_KEYS = "case_keys"
 
 CLAUDE_TOOLS = ["Write", "Edit", "Bash"]
 SKILL_DIRS = {"claude": ".claude/skills", "codex": ".agents/skills"}
@@ -99,6 +102,7 @@ class Arm:
 
 
 ARMS = tuple(Arm(harness, with_skill) for harness in Harness for with_skill in (True, False))
+BASELINE_ARMS = tuple(arm for arm in ARMS if not arm.with_skill)
 
 
 @dataclass(frozen=True)
@@ -158,6 +162,8 @@ class ArmResult:
     runs: int = 0
     errors: int = 0
     failed: tuple[tuple[int, int], ...] = ()
+    # The grader's reason for each entry in failed; never stored.
+    reasons: tuple[str, ...] = ()
 
     def __add__(self, other: ArmResult) -> ArmResult:
         return ArmResult(
@@ -330,16 +336,18 @@ def summarize(output: dict[str, Any]) -> Summary:
             continue
 
         skill_calls = ((row.get("response") or {}).get("metadata") or {}).get("skillCalls") or []
+        missed = [
+            (number, component)
+            for number, component in enumerate(components, 1)
+            if not component.get("pass")
+        ]
         totals[arm] += ArmResult(
             passed=sum(1 for component in components if component.get("pass")),
             expected=len(row["testCase"]["assert"]),
             used=int(bool(skill_calls)),
             runs=1,
-            failed=tuple(
-                (int(eval_id), number)
-                for number, component in enumerate(components, 1)
-                if not component.get("pass")
-            ),
+            failed=tuple((int(eval_id), number) for number, _ in missed),
+            reasons=tuple(str(component.get("reason")) for _, component in missed),
         )
 
     return Summary(totals, round(cost, 4), unpriced)
@@ -351,38 +359,34 @@ def grader_failed(component: dict[str, Any]) -> bool:
 
 
 def result(
-    skill: str, digest: str, key: str, summary: Summary, cached: dict[str, Any], today: date
+    skill: str, digest: str, keys: dict[str, str], summary: Summary, today: date
 ) -> dict[str, Any]:
-    arms = {name: cached.get(name) or stored(arm) for name, arm in summary.arms.items()}
     return {
         "skill": skill,
         "hash": digest,
-        BASELINE_KEY: key,
+        CASE_KEYS: keys,
         "date": today.isoformat(),
         "promptfoo": PROMPTFOO_VERSION,
         "sdks": list(SDK_PACKAGES),
         "models": {"claude": CLAUDE_MODEL, "codex": CODEX_MODEL, "grader": GRADER_MODEL},
         "effort": EFFORT,
-        "arms": arms,
-        "delta": {harness.value: delta(summary, cached, harness) for harness in Harness},
+        "arms": {name: stored(arm) for name, arm in summary.arms.items()},
+        "delta": {harness.value: delta(summary, harness) for harness in Harness},
         "cost_usd": round(summary.cost_usd, 4),
     }
 
 
-def delta(summary: Summary, cached: dict[str, Any], harness: Harness) -> float:
-    def pass_rate(arm: Arm) -> float:
-        if arm.name in cached:
-            return cached[arm.name]["pass_rate"]
-        return summary.arms[arm.name].pass_rate
-
-    return round(pass_rate(Arm(harness, True)) - pass_rate(Arm(harness, False)), DIGITS)
+def delta(summary: Summary, harness: Harness) -> float:
+    with_skill, without = (summary.arms[Arm(harness, used).name] for used in (True, False))
+    return round(with_skill.pass_rate - without.pass_rate, DIGITS)
 
 
-def baseline_key(kit: Path, evals: Path) -> str:
-    # A without-skill arm sees the suite and runner, never the skill.
+def case_key(evals: Path, case: dict[str, Any]) -> str:
+    # A without-skill call sees its case and runner, never the skill.
+    files = [*RUNNER_FILES, *(evals / name for name in case.get("files", []))]
     inputs = [
-        skill_evals.suite_hash(kit, evals),
-        *(hashlib.sha256(path.read_bytes()).hexdigest() for path in RUNNER_FILES),
+        json.dumps(case, sort_keys=True),
+        *(hashlib.sha256(path.read_bytes()).hexdigest() for path in files),
         PROMPTFOO_VERSION,
         *SDK_PACKAGES,
         CLAUDE_MODEL,
@@ -393,19 +397,33 @@ def baseline_key(kit: Path, evals: Path) -> str:
     return hashlib.sha256("\0".join(inputs).encode()).hexdigest()
 
 
-def cached_baseline(path: Path, key: str) -> dict[str, Any]:
+def reused_baselines(
+    path: Path, cases: list[dict[str, Any]], keys: dict[str, str]
+) -> dict[int, Summary]:
+    """Without-skill scores of cases whose key the last result holds."""
     try:
         previous = json.loads(path.read_text())
-    except FileNotFoundError, json.JSONDecodeError:
-        return {}
-    if not isinstance(previous, dict) or previous.get(BASELINE_KEY) != key:
+        old_keys = dict(previous[CASE_KEYS])
+        failed = {
+            arm.name: [
+                tuple(map(int, label.split("."))) for label in previous["arms"][arm.name]["failed"]
+            ]
+            for arm in BASELINE_ARMS
+        }
+    except OSError, ValueError, KeyError, TypeError:
         return {}
 
-    arms = previous.get("arms")
-    names = [arm.name for arm in ARMS if not arm.with_skill]
-    if not isinstance(arms, dict) or not all(name in arms for name in names):
-        return {}
-    return {name: arms[name] for name in names}
+    reused = {}
+    for case in cases:
+        if old_keys.get(str(case["id"])) != keys[str(case["id"])]:
+            continue
+        count = len(case["expectations"])
+        arms = {}
+        for name, pairs in failed.items():
+            missed = tuple(pair for pair in pairs if pair[0] == case["id"])
+            arms[name] = ArmResult(count - len(missed), count, runs=1, failed=missed)
+        reused[case["id"]] = Summary(arms, 0.0, 0)
+    return reused
 
 
 def stored(arm: ArmResult) -> dict[str, Any]:
@@ -441,7 +459,8 @@ def spend(skill: str, units: list[Unit], root: Path, evaluate: Evaluate) -> Summ
                 if unit is None or spent.cost_usd + reserved + unit.bound_usd > budget:
                     break
                 queue.remove(unit)
-                running[pool.submit(evaluate, unit, Workspace(root / unit.folder))] = unit
+                workspace = Workspace(root / unit.folder)
+                running[pool.submit(evaluate_and_report, evaluate, unit, workspace)] = unit
                 reserved += unit.bound_usd
 
             if not running:
@@ -456,14 +475,34 @@ def spend(skill: str, units: list[Unit], root: Path, evaluate: Evaluate) -> Summ
                 summary = future.result()
                 spent += summary
                 problems += overruns(unit, summary)
+                if summary.errors:
+                    problems.append(f"{unit.name} had a provider error")
 
     if problems:
         if spent.cost_usd > budget:
             stop = f"stopped after ${spent.cost_usd:.2f}, over the ${budget:.2f} cap"
         else:
             stop = f"stopped within ${budget:.2f}"
-        raise BudgetError(f"{skill}: {stop}: " + "; ".join(problems))
+        error = BudgetError
+        if spent.errors:
+            # An ungraded call is no evidence, so no result stands.
+            error, stop = RunError, f"{stop}, ${spent.cost_usd:.2f} spent"
+        raise error(f"{skill}: {stop}: " + "; ".join(problems))
     return spent
+
+
+def evaluate_and_report(evaluate: Evaluate, unit: Unit, workspace: Workspace) -> Summary:
+    # Printed as each call ends, so an early stop keeps the reasons.
+    summary = evaluate(unit, workspace)
+    arm = summary.arms[unit.arm.name]
+    if unit.arm.with_skill and arm.failed:
+        lines = (
+            f"{unit.arm.name} {case_id}.{number}: {unit.case['expectations'][number - 1]}\n"
+            f"  reason: {reason}"
+            for (case_id, number), reason in zip(arm.failed, arm.reasons, strict=True)
+        )
+        print("\n".join(lines), flush=True)
+    return summary
 
 
 def next_unit(queue: Iterable[Unit], running: Iterable[Unit]) -> Unit | None:
@@ -492,22 +531,30 @@ def record(kit: Path, skill: str, root: Path, evaluate: Evaluate, today: date) -
     suite = json.loads((evals / "evals.json").read_text())
     digest = skill_evals.content_hash(kit, folder, evals)
     path = evals / skill_evals.RESULT_FILE
-    key = baseline_key(kit, evals)
-    cached = cached_baseline(path, key)
-    arms = [arm for arm in ARMS if arm.name not in cached]
-    units = [Unit(skill, case, arm) for case in suite["evals"] for arm in arms]
-    summary = spend(skill, units, root, evaluate)
+    cases = suite["evals"]
+    keys = {str(case["id"]): case_key(evals, case) for case in cases}
+    reused = reused_baselines(path, cases, keys)
+    units = [
+        Unit(skill, case, arm)
+        for case in cases
+        for arm in ARMS
+        if arm.with_skill or case["id"] not in reused
+    ]
+    summary = sum(reused.values(), spend(skill, units, root, evaluate))
 
-    outcome = result(skill, digest, key, summary, cached, today)
+    outcome = result(skill, digest, keys, summary, today)
     if summary.cost_usd > (budget := budget_usd(skill)):
         raise BudgetError(f"{skill}: ${summary.cost_usd:.2f} is over ${budget:.2f}")
-    if errors := summary.errors:
-        # An ungraded call is no evidence, so no result stands.
-        arms = json.dumps(outcome["arms"])
-        raise RunError(f"{skill}: {errors} provider error(s), so no result: {arms}")
-
     path.write_text(json.dumps(outcome, indent=2) + "\n")
     return outcome
+
+
+def recheck(skill: str, case: dict[str, Any], root: Path, evaluate: Evaluate) -> dict[str, Any]:
+    units = [Unit(skill, case, arm) for arm in ARMS if arm.with_skill]
+    summary = spend(skill, units, root, evaluate)
+    failed = {unit.arm.name: stored(summary.arms[unit.arm.name])["failed"] for unit in units}
+    cost = round(summary.cost_usd, 4)
+    return {"skill": skill, "case": case["id"], "failed": failed, "cost_usd": cost}
 
 
 def promptfoo_eval(skill: str, unit: Unit, workspace: Workspace, env: dict[str, str]) -> Summary:
@@ -551,25 +598,41 @@ def install(root: Path, env: dict[str, str]) -> None:
     subprocess.run(command, env=env, check=True, stdout=subprocess.DEVNULL)  # noqa: S603
 
 
-def main(skills: list[str]) -> int:
-    if not skills:
-        print(__doc__, file=sys.stderr)
-        return 2
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("skills", nargs="+", metavar="SKILL")
+    parser.add_argument("--case", metavar="ID", help="recheck one case with the skill")
+    args = parser.parse_args(argv)
+
+    case = None
+    if args.case is not None:
+        if len(args.skills) > 1:
+            parser.error("--case takes one skill")
+        suite = json.loads((KIT_DIR / "evals" / args.skills[0] / "evals.json").read_text())
+        case = next((item for item in suite["evals"] if str(item["id"]) == args.case), None)
+        if case is None:
+            parser.error(f"{args.skills[0]} has no case {args.case}")
 
     env = {name: os.environ[name] for name in PASSED_ENV if name in os.environ} | PROMPTFOO_ENV
     with tempfile.TemporaryDirectory(prefix="skill-evals-") as temp:
         root = Path(temp)
         install(root, env)
 
-        for skill in skills:
+        for skill in args.skills:
             evaluate = partial(promptfoo_eval, skill, env=env)
             try:
-                outcome = record(KIT_DIR, skill, root / skill, evaluate, date.today())
+                if case is None:
+                    outcome = record(KIT_DIR, skill, root / skill, evaluate, date.today())
+                    line = {key: outcome[key] for key in ("skill", "delta", "cost_usd")}
+                else:
+                    line = recheck(skill, case, root / skill, evaluate)
             except RunError as error:
                 print(error, file=sys.stderr)
                 return 1
 
-            print(json.dumps({key: outcome[key] for key in ("skill", "delta", "cost_usd")}))
+            print(json.dumps(line))
     return 0
 
 
