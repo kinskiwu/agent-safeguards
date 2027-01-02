@@ -4,7 +4,7 @@ import tomllib
 
 import pytest
 from agentic import config, defaults
-from support import KIT_ROOT, load_script
+from support import KIT_ROOT
 
 NEWEST_RELEASE = next(
     line.split()[1]
@@ -23,7 +23,6 @@ def test_release_pins_match_the_changelog(path: str) -> None:
     assert RELEASE_PINS[path]((KIT_ROOT / path).read_text()) == NEWEST_RELEASE
 
 
-GATE_CHANGE = load_script(KIT_ROOT / "checks/gate-change/check")
 RELEASE_SENTENCE = next(
     line
     for line in (KIT_ROOT / "CONTRIBUTING.md").read_text().splitlines()
@@ -36,13 +35,10 @@ RELEASE_FILES = [
     "uv.lock",
     ".claude-plugin/plugin.json",
 ]
-PROTECTED = [
-    entry.rstrip("/")
-    for entry in (
-        *defaults.load().gate_change.always_protected,
-        *config.load(KIT_ROOT, defaults.load()).protected_paths,
-    )
-]
+PROTECTED = (
+    *defaults.load().gate_change.always_protected,
+    *config.load(KIT_ROOT, defaults.load()).protected_paths,
+)
 
 
 def test_contributing_names_the_release_files() -> None:
@@ -52,4 +48,4 @@ def test_contributing_names_the_release_files() -> None:
 
 @pytest.mark.parametrize("path", RELEASE_FILES)
 def test_release_files_are_protected(path: str) -> None:
-    assert GATE_CHANGE.is_protected(path, PROTECTED)
+    assert config.is_listed(path, PROTECTED)

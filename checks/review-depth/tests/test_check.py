@@ -1,10 +1,19 @@
 import re
 
 import pytest
-from support import KIT_ROOT, GitRepoFactory, load_script, run_script
+from agentic import depth
+from support import KIT_ROOT, GitRepoFactory, run_script
 
 CHECK = KIT_ROOT / "checks/review-depth/check"
-check = load_script(CHECK)
+LISTED = ("infra/", "docs/runbooks", "justfile")
+CONFIG = """work_types = ["iac"]
+{}
+[checks]
+fast = ["lint"]
+full = ["lint"]
+"""
+LISTS_INFRA = CONFIG.format('two_round_paths = ["infra/"]')
+LISTS_NOTHING = CONFIG.format("")
 
 
 @pytest.mark.parametrize(
@@ -38,7 +47,7 @@ def test_prints_the_rounds_and_the_path_that_set_them(
     [
         pytest.param([], 0, None, id="no-changes"),
         pytest.param(
-            ["CHANGELOG.md", "README.md", "docs/guide.md", "docs/plans/plan.md"],
+            ["CHANGELOG.md", "README.md", "docs/guide.md", "docs/plans.md"],
             0,
             "CHANGELOG.md",
             id="docs-only",
@@ -46,6 +55,8 @@ def test_prints_the_rounds_and_the_path_that_set_them(
         pytest.param(
             ["docs/guide.md", "docs/tools/build.py"], 1, "docs/tools/build.py", id="docs-with-code"
         ),
+        pytest.param(["docs/guide.md", "docs/plans/plan.md"], 1, "docs/plans/plan.md", id="plan"),
+        pytest.param(["docs/Plans/a/b.md"], 1, "docs/Plans/a/b.md", id="nested-plan-any-case"),
         pytest.param(["notes/guide.md"], 1, "notes/guide.md", id="markdown-outside-docs"),
         pytest.param(["skills/tdd/README.md"], 1, "skills/tdd/README.md", id="nested-readme"),
         pytest.param([".agent-safeguards.toml"], 1, ".agent-safeguards.toml", id="gate-only"),
@@ -79,7 +90,22 @@ def test_prints_the_rounds_and_the_path_that_set_them(
 def test_the_strictest_changed_path_sets_the_rounds(
     paths: list[str], rounds: int, path: str | None
 ) -> None:
-    assert check.required_depth(paths) == check.Depth(rounds, path)
+    assert depth.required_depth(paths) == depth.Depth(rounds, path)
+
+
+@pytest.mark.parametrize(
+    ("path", "rounds"),
+    [
+        pytest.param("infra/main.tf", 2, id="under-a-listed-folder"),
+        pytest.param("docs/runbooks/restore.md", 2, id="listed-docs"),
+        pytest.param("justfile", 2, id="listed-file"),
+        pytest.param("justfile.local", 1, id="prefix-lookalike"),
+        pytest.param("guards/impl/decide.py", 2, id="unlisted-gate-code-stays"),
+        pytest.param("docs/guide.md", 0, id="unlisted-docs-stay"),
+    ],
+)
+def test_a_listed_path_raises_the_rounds(path: str, rounds: int) -> None:
+    assert depth.required_depth([path], LISTED) == depth.Depth(rounds, path)
 
 
 def test_fails_when_it_cannot_read_the_changed_paths(git_repo: GitRepoFactory) -> None:
@@ -90,3 +116,62 @@ def test_fails_when_it_cannot_read_the_changed_paths(git_repo: GitRepoFactory) -
     assert result.returncode == 1
     assert result.stdout.startswith("review-depth FAIL ")
     assert "cannot read the changed paths" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("on_main", "on_branch"),
+    [
+        pytest.param(LISTS_INFRA, LISTS_NOTHING, id="branch-drops-the-base-entry"),
+        pytest.param(LISTS_INFRA, None, id="branch-drops-the-config"),
+        pytest.param(LISTS_NOTHING, LISTS_INFRA, id="branch-adds-an-entry"),
+        pytest.param(None, LISTS_INFRA, id="branch-adds-the-config"),
+    ],
+)
+def test_the_base_list_and_the_branch_list_both_count(
+    git_repo: GitRepoFactory, on_main: str | None, on_branch: str | None
+) -> None:
+    files = {} if on_main is None else {".agent-safeguards.toml": on_main}
+    repo = git_repo({"README.md": "kit\n", **files})
+    repo.git("switch", "--quiet", "--create", "feature")
+    if on_branch is None:
+        repo.git("rm", "--quiet", ".agent-safeguards.toml")
+    else:
+        (repo.path / ".agent-safeguards.toml").write_text(on_branch)
+        repo.git("add", ".agent-safeguards.toml")
+    repo.commit({"infra/main.tf": "x\n"}, "Change")
+
+    result = run_script(CHECK, cwd=repo.path, env=repo.env)
+
+    assert (result.returncode, re.sub(r"\d+\.\d\ds", "Ns", result.stdout)) == (
+        0,
+        "review-depth PASS Ns 2 rounds, set by infra/main.tf\n",
+    )
+
+
+@pytest.mark.parametrize(
+    ("on_main", "on_disk"),
+    [
+        pytest.param("work_types = [", LISTS_INFRA, id="invalid-on-the-base"),
+        pytest.param(LISTS_INFRA, "work_types = [", id="invalid-in-the-checkout"),
+        pytest.param(LISTS_NOTHING, CONFIG.format('two_round_paths = "infra/"'), id="not-a-list"),
+        pytest.param(LISTS_NOTHING, None, id="unreadable-in-the-checkout"),
+    ],
+)
+def test_fails_on_a_config_it_cannot_use(
+    git_repo: GitRepoFactory, on_main: str, on_disk: str | None
+) -> None:
+    repo = git_repo({"README.md": "kit\n", ".agent-safeguards.toml": on_main})
+    repo.git("switch", "--quiet", "--create", "feature")
+    repo.commit({"notes.txt": "x\n"}, "Change")
+    config_file = repo.path / ".agent-safeguards.toml"
+    if on_disk is None:
+        config_file.unlink()
+        config_file.mkdir()
+    else:
+        config_file.write_text(on_disk)
+
+    result = run_script(CHECK, cwd=repo.path, env=repo.env)
+
+    assert result.returncode == 1
+    assert result.stdout.startswith("review-depth FAIL ")
+    assert "cannot read the config: .agent-safeguards.toml: " in result.stdout

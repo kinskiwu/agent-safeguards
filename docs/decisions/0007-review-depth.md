@@ -23,8 +23,21 @@ That left the depth to the agent's judgment. A docs PR with one code file in a s
 | Changed path | Minimum rounds |
 |---|---|
 | `guards/`, `checks/`, `ci/`, `hooks/`, `harness/`, `lib/`, `.github/workflows/` | 2 |
-| Any other path, gate-only config included | 1 |
-| `docs/**/*.md`, `README.md`, `CHANGELOG.md` | 0 |
+| A path the repo lists in `two_round_paths` | 2 |
+| Any other path, gate-only config and plans under `docs/plans/` included | 1 |
+| `docs/**/*.md` other than plans, `README.md`, `CHANGELOG.md` | 0 |
+
+A repo lists its own risky files and folders, such as Terraform, in `.agent-safeguards.toml`:
+
+```toml
+two_round_paths = ["infra/", "justfile"]
+```
+
+- An entry is a path from the repo root. A folder entry covers everything under it. Globs such as `*.tf` are rejected.
+- The list only raises the depth.
+- The base branch's list counts as well as the branch's own, so a PR cannot drop a path to lower its depth.
+- A repo with no config file lists nothing. An unreadable or invalid config fails the check.
+- An older kit rejects the key, so a repo bumps its kit pin before it sets it.
 
 `conventions`, PR flow step 3, runs the check. A fresh reviewer agent does each round, in at least that many rounds. A security control gets two rounds wherever it lives.
 
@@ -34,7 +47,7 @@ Each round covers the same perspectives. The `## Code Review Rules` block in `AG
 
 - **Gained.** A code file hidden in a docs PR raises the depth to at least one round.
 - **Gained.** Gate-only config now gets one round.
-- **Kept.** The check passes whatever depth it prints. It fails only when it cannot read the changed paths.
+- **Kept.** The check passes whatever depth it prints. It fails only when it cannot read the changed paths or the config.
 - **Cost.** The check cannot see risk inside a path, so a risky docs change still relies on the agent raising the depth.
 
 ## What would change the decision

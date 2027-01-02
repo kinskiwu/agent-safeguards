@@ -32,11 +32,10 @@ def findings(root: Path, environ: Mapping[str, str]) -> Iterator[str]:
         *kit_defaults.always_protected,
         *config.load_for_check(root, environ).protected_paths,
     )
-    protected = [entry.rstrip("/") for entry in entries]
     gate = [
         path
         for path in changed
-        if is_protected(path, protected)
+        if config.is_listed(path, entries)
         or path.lower() in kit_defaults.any_case_protected
         or PurePosixPath(path).name in kit_defaults.protected_names
     ]
@@ -54,11 +53,6 @@ def is_doc(path: PurePosixPath, patterns: Iterable[str]) -> bool:
     if folded.name in INSTRUCTIONS or folded.is_relative_to(PLANS):
         return False
     return any(map(path.full_match, patterns))
-
-
-def is_protected(path: str, protected: Iterable[str]) -> bool:
-    # The "/" keeps justfile from protecting justfile.local.
-    return any(path == entry or path.startswith(f"{entry}/") for entry in protected)
 
 
 if __name__ == "__main__":

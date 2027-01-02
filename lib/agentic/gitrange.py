@@ -18,16 +18,20 @@ class Commit:
 
 
 def base_commit(root: Path, environ: Mapping[str, str], default_branch: str) -> str:
+    return merge_base(root, base_ref(root, environ, default_branch))
+
+
+def base_ref(root: Path, environ: Mapping[str, str], default_branch: str) -> str:
     # An unresolvable named base raises: falling back would judge the
     # branch against a base CI never named.
     named = environ.get(BASE_REF_VARIABLE)
     if named:
-        return merge_base(root, named)
+        return named
 
     local = f"refs/heads/{default_branch}"
     for ref in (REMOTE_HEAD, local):
         if exists(root, ref):
-            return merge_base(root, ref)
+            return ref
     raise GitError(f"no base ref: set ${BASE_REF_VARIABLE}, origin/HEAD or {local}")
 
 
@@ -43,6 +47,19 @@ def changed_files(root: Path, base: str) -> list[str]:
     # A gate file moved off a protected path still counts as changed.
     listed = git(root, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")
     return [path for path in listed.split("\0") if path]
+
+
+def file_at(root: Path, ref: str, path: str) -> bytes | None:
+    """Read a root-relative file at ref, or None if ref lacks it."""
+    if not git(root, "ls-tree", "--full-tree", ref, "--", path):
+        return None
+
+    result = subprocess.run(
+        ["git", "-C", str(root), "cat-file", "blob", f"{ref}:{path}"], capture_output=True
+    )
+    if result.returncode != 0:
+        raise GitError(f"cannot read {path} at {ref}")
+    return result.stdout
 
 
 def merge_base(root: Path, ref: str) -> str:
