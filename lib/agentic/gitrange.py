@@ -45,7 +45,8 @@ def commits(root: Path, base: str) -> list[Commit]:
 
 def changed_files(root: Path, base: str) -> list[str]:
     # A gate file moved off a protected path still counts as changed.
-    listed = git(root, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")
+    # diff.relative would drop changes outside the current folder.
+    listed = git(root, "diff", "--name-only", "--no-renames", "--no-relative", "-z", base, "HEAD")
     return [path for path in listed.split("\0") if path]
 
 

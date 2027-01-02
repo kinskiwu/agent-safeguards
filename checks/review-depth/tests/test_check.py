@@ -190,6 +190,8 @@ def test_a_subfolder_run_reads_the_root_config(
     git_repo: GitRepoFactory, on_disk: str, status: int, printed: str
 ) -> None:
     repo = git_repo({"docs/guide.md": "x\n"})
+    # With this set, git diff lists only the current folder's changes.
+    repo.git("config", "diff.relative", "true")
     repo.git("switch", "--quiet", "--create", "feature")
     repo.commit({".agent-safeguards.toml": LISTS_INFRA, "infra/main.tf": "x\n"}, "Change")
     (repo.path / ".agent-safeguards.toml").write_text(on_disk)
