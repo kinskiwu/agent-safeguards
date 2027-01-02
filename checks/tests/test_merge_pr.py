@@ -1,0 +1,332 @@
+import base64
+import io
+import json
+import os
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+from support import KIT_ROOT, load_script, run_script
+
+SCRIPT = KIT_ROOT / "checks/merge-pr"
+merge_pr = load_script(SCRIPT)
+
+HEAD, OLD, BASE, PARENT = ("a" * 40, "b" * 40, "c" * 40, "d" * 40)
+URL = "https://github.com/o/r/pull/7"
+DIFF = b"\n".join(
+    (b"diff --git a/f b/f", b"--- a/f", b"+++ b/f", b"@@ -1 +1 @@", b"-a", b"+b", b"")
+)
+APP = {"client_id": "Iv-test"}
+PULL = "repos/o/r/pulls/7"
+FILES = "repos/o/r/pulls/7/files?per_page=100"
+COMMENTS = "repos/o/r/issues/7/comments?per_page=100"
+PAUSES = "repos/o/r/issues?state=open&per_page=100"
+OPEN_FINDING = "- issue (blocking): token is logged. Open"
+FAKE_GH = """#!{python}
+import json, sys
+from pathlib import Path
+
+answers = json.loads(Path({answers!r}).read_text())
+args = sys.argv[1:]
+if args[:2] == ["pr", "merge"]:
+    Path({merged!r}).write_text(json.dumps(args))
+elif args[:3] == ["api", "--paginate", "--slurp"]:
+    print(json.dumps([answers[args[3]]]))
+elif "-H" in args:
+    sys.stdout.write(answers[args[1]])
+else:
+    print(json.dumps(answers[args[1]]))
+"""
+
+type Answers = dict[str, Any]
+type Change = Callable[[Answers], None]
+
+
+def comment(body: str, app: dict[str, str] | None = APP) -> dict[str, object]:
+    return {"body": body, "performed_via_github_app": app}
+
+
+def turn(sha: str = HEAD, *lines: str) -> dict[str, object]:
+    return comment("\n".join((f"**Tech lead:** **Merge {sha}.** Review: link", *lines)))
+
+
+def review(sha: str = HEAD, *lines: str) -> dict[str, object]:
+    first = f"**Reviewer:** **Review of {sha}: {len(lines)} findings, 0 open.** tool"
+    return comment("\n".join((first, *lines)))
+
+
+def compare(sha: str) -> str:
+    return f"repos/o/r/compare/{BASE}...{sha}"
+
+
+def commit(tree: str, *parents: str) -> dict[str, object]:
+    return {"commit": {"tree": {"sha": tree}}, "parents": [{"sha": sha} for sha in parents]}
+
+
+def pause(body: str = "#5 broke main", association: str = "OWNER") -> dict[str, object]:
+    return {"title": "Agent merges paused", "body": body, "author_association": association}
+
+
+def ready() -> Answers:
+    return {
+        PULL: {
+            "state": "open",
+            "draft": False,
+            "head": {"sha": HEAD},
+            "base": {"ref": "main"},
+            "changed_files": 1,
+        },
+        FILES: [{"filename": "src/app.py"}],
+        "repos/o/r/commits/main": {"sha": BASE, **commit("t-base", PARENT)},
+        "repos/o/r/git/trees/t-base": {"tree": [], "truncated": False},
+        COMMENTS: [turn(), review()],
+        PAUSES: [],
+        compare(HEAD): DIFF.decode(),
+        compare(OLD): DIFF.decode().replace("@@ -1 +1 @@", "@@ -9 +9 @@"),
+    }
+
+
+def revert(answers: Answers) -> None:
+    answers[COMMENTS] = [turn()]
+    answers[PAUSES] = [pause()]
+    answers["repos/o/r/pulls/5"] = {
+        "merged": True,
+        "base": {"ref": "main"},
+        "merge_commit_sha": BASE,
+        "commits": 1,
+    }
+    answers[f"repos/o/r/commits/{BASE}"] = commit("t-base", PARENT)
+    answers[f"repos/o/r/commits/{PARENT}"] = commit("t-before")
+    answers[f"repos/o/r/commits/{HEAD}"] = commit("t-before", BASE)
+
+
+def docs_only(answers: Answers) -> None:
+    answers[FILES] = [{"filename": "docs/guide.md"}]
+    answers[COMMENTS] = [turn()]
+
+
+def listed_docs(answers: Answers) -> None:
+    docs_only(answers)
+    text = b'work_types = ["docs"]\ntwo_round_paths = ["docs"]\n'
+    text += b'[checks]\nfast = ["lint"]\nfull = ["lint"]\n'
+    answers["repos/o/r/git/trees/t-base"]["tree"] = [
+        {"path": ".agent-safeguards.toml", "sha": "b1"}
+    ]
+    answers["repos/o/r/git/blobs/b1"] = {"content": base64.b64encode(text).decode()}
+
+
+def setting(key: str, value: object) -> Change:
+    return lambda answers: answers.update({key: value})
+
+
+def also(first: Change, second: Change) -> Change:
+    def change(answers: Answers) -> None:
+        first(answers)
+        second(answers)
+
+    return change
+
+
+def fake_gh(answers: Answers, merged: list[Sequence[str]]) -> Callable[[Sequence[str]], bytes]:
+    def gh(args: Sequence[str]) -> bytes:
+        match list(args):
+            case ["pr", "merge", *_]:
+                merged.append(args)
+                return b""
+            case ["api", "--paginate", "--slurp", path] if path in answers:
+                return json.dumps([answers[path]]).encode()
+            case ["api", path, "-H", _] if path in answers:
+                return answers[path].encode()
+            case ["api", path] if path in answers:
+                return json.dumps(answers[path]).encode()
+        raise merge_pr.MergeError(f"gh {' '.join(args)}: HTTP 404")
+
+    return gh
+
+
+def run(change: Change, *options: str) -> tuple[int, str, list[Sequence[str]]]:
+    answers = ready()
+    change(answers)
+    merged: list[Sequence[str]] = []
+    out = io.StringIO()
+
+    status = merge_pr.main([*options, URL], os.environ, out, fake_gh(answers, merged))
+
+    return status, out.getvalue(), merged
+
+
+def test_merges_the_checked_commit_by_rebase(tmp_path: Path) -> None:
+    answers, merged = tmp_path / "answers.json", tmp_path / "merged.json"
+    answers.write_text(json.dumps(ready()))
+    gh = tmp_path / "gh"
+    gh.write_text(FAKE_GH.format(python=sys.executable, answers=str(answers), merged=str(merged)))
+    gh.chmod(0o755)
+    env = dict(os.environ) | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+
+    result = run_script(SCRIPT, "7", "-R", "o/r", cwd=tmp_path, env=env)
+
+    assert (result.returncode, result.stdout) == (0, f"merge-pr: merged o/r#7 at {HEAD}\n")
+    assert json.loads(merged.read_text()) == [
+        *("pr", "merge", "7", "-R", "o/r", "--rebase", "--match-head-commit", HEAD),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("change", "missing"),
+    [
+        pytest.param(setting(COMMENTS, [turn(), review()]), None, id="clean-review"),
+        pytest.param(setting(COMMENTS, [turn(OLD), review(OLD)]), None, id="same-patch-rebased"),
+        pytest.param(docs_only, None, id="no-review-for-zero-rounds"),
+        pytest.param(revert, None, id="exact-revert-while-paused"),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [
+                    turn(HEAD, "- token is logged: Settled. `pytest` printed 1 passed"),
+                    review(HEAD, OPEN_FINDING),
+                ],
+            ),
+            None,
+            id="open-finding-settled-in-the-turn",
+        ),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [
+                    turn(),
+                    review(
+                        HEAD,
+                        f"- issue (blocking): retry loses a page. Fixed in {OLD}",
+                        "- issue (blocking): slow. #41",
+                        "- issue (blocking): odd. Rejected, it matches the API",
+                        "- nitpick: name is vague. Open",
+                    ),
+                ],
+            ),
+            None,
+            id="closed-findings",
+        ),
+        pytest.param(setting(COMMENTS, [review()]), "no tech lead turn", id="no-turn"),
+        pytest.param(setting(COMMENTS, [turn()]), "no reviewer comment", id="no-review"),
+        pytest.param(listed_docs, "no reviewer comment", id="base-lists-the-docs"),
+        pytest.param(
+            setting(COMMENTS, [turn(), comment(str(review()["body"]), None)]),
+            "no reviewer comment",
+            id="review-not-from-the-app",
+        ),
+        pytest.param(
+            setting(COMMENTS, [comment(str(turn()["body"]), {"client_id": "other"}), review()]),
+            "no tech lead turn",
+            id="turn-from-another-app",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(), review()]),
+            "more than one reviewer comment",
+            id="two-reviews",
+        ),
+        pytest.param(
+            also(
+                setting(compare(OLD), DIFF.decode().replace("+b", "+b ")),
+                setting(COMMENTS, [turn(), review(OLD)]),
+            ),
+            f"the reviewer comment names {OLD}",
+            id="whitespace-changed-after-review",
+        ),
+        pytest.param(
+            also(
+                setting(compare(OLD), DIFF.decode().replace("+b", "+c")),
+                setting(COMMENTS, [turn(OLD), review()]),
+            ),
+            f"the tech lead turn names {OLD}",
+            id="turn-for-an-older-patch",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, OPEN_FINDING)]),
+            "blocking finding still open: token is logged",
+            id="open-finding",
+        ),
+        pytest.param(
+            setting(
+                COMMENTS,
+                [
+                    turn(HEAD, "- token is logged: Settled."),
+                    review(HEAD, OPEN_FINDING),
+                ],
+            ),
+            "blocking finding still open",
+            id="settled-with-no-evidence",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, "1. issue (blocking): lost. Open")]),
+            "cannot read the finding",
+            id="finding-in-another-shape",
+        ),
+        pytest.param(
+            setting(COMMENTS, [turn(), review(HEAD, "- issue (blocking): lost")]),
+            "blocking finding still open: lost",
+            id="finding-with-no-outcome",
+        ),
+        pytest.param(setting(PAUSES, [pause("main is broken")]), "paused", id="paused"),
+        pytest.param(also(revert, setting(PAUSES, [pause(), pause()])), "paused", id="two-pauses"),
+        pytest.param(
+            also(revert, setting(PAUSES, [pause("#5 and #6 broke main")])),
+            "paused",
+            id="pause-names-two",
+        ),
+        pytest.param(
+            also(revert, setting(PAUSES, [pause(association="NONE")])),
+            "paused",
+            id="outsider-pause-gives-no-exemption",
+        ),
+        pytest.param(
+            also(revert, setting(f"repos/o/r/commits/{HEAD}", commit("t-other", BASE))),
+            "paused",
+            id="revert-that-is-not-exact",
+        ),
+        pytest.param(
+            also(revert, setting(FILES, [{"filename": "guards/x.py"}])),
+            "paused",
+            id="revert-of-two-round-files",
+        ),
+        pytest.param(
+            also(revert, setting("repos/o/r/commits/main", {"sha": OLD, **commit("t-base")})),
+            "paused",
+            id="revert-after-a-later-merge",
+        ),
+        pytest.param(setting(PULL, {**ready()[PULL], "draft": True}), "is a draft", id="draft"),
+        pytest.param(
+            setting(PULL, {**ready()[PULL], "state": "closed"}), "is not open", id="closed"
+        ),
+    ],
+)
+def test_each_condition(change: Change, missing: str | None) -> None:
+    status, out, merged = run(change, "--check")
+
+    assert merged == []
+    if missing is None:
+        assert (status, out) == (0, f"merge-pr: o/r#7 at {HEAD} is ready\n")
+    else:
+        assert status == 1
+        assert missing in out
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param(lambda answers: answers.pop(COMMENTS), id="unreadable-comments"),
+        pytest.param(lambda answers: answers.pop(PAUSES), id="unreadable-issues"),
+        pytest.param(setting(PULL, {"state": "open"}), id="answer-missing-a-field"),
+        pytest.param(setting(FILES, []), id="file-list-cut-short"),
+        pytest.param(
+            setting("repos/o/r/git/trees/t-base", {"tree": [], "truncated": True}),
+            id="tree-cut-short",
+        ),
+    ],
+)
+def test_stops_when_it_cannot_read_an_answer(change: Change) -> None:
+    status, out, merged = run(change)
+
+    assert (status, merged) == (1, [])
+    assert out.startswith("merge-pr: stopped: ")
