@@ -118,7 +118,6 @@ def test_apply_sets_what_differs_keeps_what_is_stricter_and_then_changes_nothing
     loose = ruleset(
         strict=False,
         checks=({"context": "check"},),
-        pull_request={"required_approving_review_count": 1, "allowed_merge_methods": ["rebase"]},
         bypass=(ACTOR,),
     )
     stricter = ruleset(
@@ -279,6 +278,33 @@ TWO_APPS = {
 @pytest.mark.parametrize(
     ("rulesets", "admin", "answers", "lines", "written"),
     [
+        pytest.param(
+            [ruleset(pull_request={"required_approving_review_count": 2}, bypass=(ACTOR,))],
+            True,
+            {},
+            ["o/b: not changed: ruleset 1 has bypass actors and needs 2 approvals;"],
+            ["repos/o/a/rulesets"],
+            id="bypass-of-required-approvals",
+        ),
+        pytest.param(
+            [
+                ruleset(
+                    pull_request={
+                        "require_code_owner_review": True,
+                        "required_reviewers": [{"id": 7}],
+                    },
+                    bypass=(ACTOR,),
+                )
+            ],
+            True,
+            {},
+            [
+                "o/b: not changed: ruleset 1 has bypass actors and needs"
+                " code owner review, required reviewers;"
+            ],
+            ["repos/o/a/rulesets"],
+            id="bypass-of-a-named-reviewer",
+        ),
         pytest.param(
             LOOSE,
             False,
