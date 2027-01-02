@@ -50,15 +50,17 @@ flowchart TD
 |---|---|---|---|---|---|
 | Tech lead | Opens issues, starts agents, settles disputes, tests acceptance criteria, marks pull requests ready, orders merges, talks to the owner | Write code or review it | The session the owner gave the work to | The session's model | An issue, then a merge turn |
 | Developer | Builds test-first, opens the draft, answers findings, merges on its turn | Review its own code, or merge a disputed change | A subagent in its own worktree | A lighter model | A pull request with green CI |
-| Reviewer | Reviews the change and the answers, and posts its own record | Edit the branch, merge, or see the developer's conversation | A fresh subagent in its own worktree | The tech lead's model | A comment naming the commit |
+| Reviewer | Reviews the change and the answers, looks through every new or changed picture for private data, and posts its own record. One may cover the same change in several repos | Edit the branch, merge, or see the developer's conversation | A fresh subagent in its own worktree | The tech lead's model | A comment naming the commit |
 
 Developers and reviewers are subagents, not new sessions. A subagent has its own context, and the tech lead can start one at any time. In the Claude desktop app, a turn started by another session's report may not start a session. The app's instructions to agents say so; the public docs do not.
 
 Three rules keep the roles apart:
 
 - **Fixed brief:** the reviewer gets only the pull request link and the issue. It posts its first findings before it hears the developer's reasons.
-- **No edit tools:** the kit ships a Claude Code reviewer agent without Edit or Write. The shell can still change files, so this stops slips, not intent. In Codex it stays an instruction.
+- **No edit tools:** the kit's Claude Code reviewer agent has only shell, read, search, skill and web tools. The shell can still change files, so this stops slips, not intent. In Codex it stays an instruction.
 - **One role per agent:** an agent that built a change never reviews it. A reviewer is never a fork of another role.
+
+A private detail in a picture is a blocking finding, as the [picture safety check](review-depth-by-risk.md#the-picture-safety-check) says.
 
 ## The records
 
@@ -88,14 +90,14 @@ A pull request gets at most two comments: one from the reviewer and one from the
 
 | Changed files | Rounds |
 |---|---|
-| Guards, checks, CI, hooks, harness, shared library, workflows | 2 |
+| Guards, checks, CI, hooks, harness, shared library, workflows, and the root `.agent-safeguards.toml`, `.claude/settings.json` and `action.yml` | 2 |
 | Paths the repo lists in `two_round_paths` (new) | 2 |
 | Everything else, plans included (new) | 1 |
-| Docs that only people read | 0 |
+| Docs that only people read, and the root `LICENSE`. [Files agents follow](review-depth-by-risk.md#what-makes-a-change-0-rounds) under `docs/` are not such docs | 0 |
 
 Two gaps get fixed:
 
-- **The two-round folders are this kit's own.** Terraform in another repo gets one round today. A repo will list its own paths, which can only raise the depth. The base branch's list counts.
+- **The two-round folders are this kit's own.** Terraform in another repo gets one round today. A repo will list its own paths, which can only raise the depth. The base branch's list counts. A repo lists Terraform for identity, access, network, secrets, state or lifecycle, and any doc whose commands the owner runs or that `AGENTS.md` tells agents to follow. Folders beat files, so a new file is covered.
 - **Plans score 0 today, though agents follow them.**
 
 In a one-round review, the same reviewer checks the fixes. In a two-round review, a second fresh reviewer reads them, then checks the fixes to its own findings. That is not a third round. A commit that does more than fix a finding needs a fresh reviewer.
@@ -180,7 +182,7 @@ Issue 251 of this repo adds the first and last rule to `conventions`.
 ## Many pull requests and repos at once
 
 - **Claim:** the session that opens an issue owns it. To take over another session's issue or pull request, comment `**Tech lead:** taking this over` with the session's name. The oldest claim wins.
-- **Renovate:** its pull requests belong only to the scheduled Renovate session. It acts as tech lead, starts a fresh reviewer, answers the findings and merges. It cannot settle a dispute over its own answer, so that goes to the owner.
+- **Renovate:** its pull requests belong only to the scheduled Renovate session. It acts as tech lead, starts a fresh reviewer, answers the findings and merges. It cannot settle a dispute over its own answer, so that goes to the owner. Patch and minor updates arrive as one monthly group.
 - **Worktrees:** each agent runs `git fetch`, then `git worktree add` in the target repo. Developers start from `origin/main`, reviewers from the pull request's head.
 - **Order:** one merge turn per repo at a time. `main` needs an up-to-date branch, and GitHub's [merge queue announcement](https://github.blog/changelog/2023-07-12-pull-request-merge-queue-is-now-generally-available/) lists no personal repos.
 - **Turn:** the developer updates the branch and waits for CI. Renovate updates its own branches. If the patch changes, it returns to the reviewer and the next pull request gets the turn.
