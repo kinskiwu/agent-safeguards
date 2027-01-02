@@ -18,3 +18,10 @@ def test_preset_groups_the_kit_pins() -> None:
         "pre-commit",
         "renovate-config",
     }
+
+
+def test_preset_waits_as_long_as_the_kit_does() -> None:
+    preset = json.loads(PRESET.read_text())
+    kit = json.loads((KIT_ROOT / "renovate.json").read_text())
+
+    assert preset.get("minimumReleaseAge") == kit["minimumReleaseAge"]
