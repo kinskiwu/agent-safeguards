@@ -34,7 +34,7 @@ FINDING = re.compile(
     r"- (praise|nitpick|suggestion|issue|todo|question|thought|chore|note)"
     r"(?: \((blocking|non-blocking)\))?: (.+)"
 )
-OPEN_OUTCOME = re.compile(r"\. Open\b")
+OPEN_OUTCOME = re.compile(r"\. Open(?=[.,]|$)")
 OUTCOME_START = re.compile(r"\. (?=Fixed in |#\d|Rejected\b)")
 CLOSING_OUTCOME = re.compile(r"(?:Fixed in [0-9a-fA-F]{7,40}|#\d+|Rejected, \S.*?)\.?")
 SETTLED = "Settled."
@@ -214,16 +214,30 @@ def read_review(body: str) -> Review:
     findings = tuple(read_finding(line) for line in lines if line.strip())
     counted = (len(findings), sum(finding.is_open for finding in findings))
     if counted != (int(header[2]), int(header[3])):
-        raise MergeError(f"the header's counts differ from its lines: {first}")
+        raise MergeError(
+            "the header's counts differ from its lines, which read as"
+            f" {counted[0]} findings, {counted[1]} open: {first}"
+        )
     return Review(header[1], findings)
 
 
-def is_settled(finding: Finding, turn: str) -> bool:
-    lead = f"- {finding.defect}: {SETTLED}".casefold()
-    return any(
-        line.casefold().startswith(lead) and line[len(lead) :].strip()
-        for line in turn.splitlines()
-    )
+def settled_findings(opened: Sequence[Finding], turn: str) -> list[Finding]:
+    """Return the open findings the turn's Settled lines clear."""
+    settled = []
+    for line in turn.splitlines():
+        folded = line.casefold()
+        if not line.startswith("- ") or f": {SETTLED}".casefold() not in folded:
+            continue
+
+        leads = [(f"- {finding.defect}: {SETTLED}".casefold(), finding) for finding in opened]
+        named = [(lead, finding) for lead, finding in leads if folded.startswith(lead)]
+        if len(named) != 1:
+            raise MergeError(f"the Settled line names {len(named)} open findings, not one: {line}")
+
+        ((lead, finding),) = named
+        if folded[len(lead) :].strip():
+            settled.append(finding)
+    return settled
 
 
 def is_exact_revert(
@@ -297,11 +311,12 @@ def missing(github: GitHub, app: agent_app.AgentApp, pr: PullRequest) -> list[st
             found.append(f"the {name} names {named[0]}, not the patch of head {pr.head}")
 
     turn = "\n".join(body for _, body in turns)
+    opened = [finding for review in reviews for finding in review.findings if finding.is_open]
+    settled = settled_findings(opened, turn)
     found.extend(
         f"blocking finding still open: {finding.defect}"
-        for review in reviews
-        for finding in review.findings
-        if finding.blocking and finding.is_open and not is_settled(finding, turn)
+        for finding in opened
+        if finding.blocking and finding not in settled
     )
     return found
 
