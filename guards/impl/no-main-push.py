@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 
-from agentic import agent_app, defaults, graphqlscan, guard, shellscan
+from agentic import agent_app, defaults, graphqlscan, guard, scripts, shellscan
 from agentic.hookinput import HookInput, Kind
 
 HEADS_PREFIX = "refs/heads/"
@@ -126,9 +126,23 @@ MERGE_LONG_WITH_VALUE = frozenset(
 GH_REPO_VARIABLE = "GH_REPO"
 FOLDER_CHANGES = frozenset({"cd", "pushd", "popd"})
 RULESETS_SCRIPT = "rulesets.py"
-RULESETS_MODULE = "harness.rulesets"
+RULESETS_MODULES = frozenset({"harness.rulesets", "rulesets"})
 RULESETS_REASON = (
     "blocked rulesets.py --apply, which changes repository settings: the owner runs it"
+)
+RULESETS_UNREAD_REASON = (
+    "blocked rulesets.py run with a word the guard cannot read, which may be --apply:"
+    " spell out each word"
+)
+PYTHON = re.compile(r"(?:python|pypy)[0-9.]*")
+# Python options that take a value, attached or as the next word.
+PYTHON_LETTERS_WITH_VALUE = frozenset("mcWX")
+# These run the command their later words name.
+TOOL_RUNNERS = frozenset({"uv", "uvx", "mise", "poetry", "pdm", "pipx", "hatch"})
+TOOL_RUNNER_VERBS = frozenset({"run", "exec", "x", "tool"})
+TOOL_RUNNER_OPTIONS_WITH_VALUE = frozenset(
+    {"-p", "--python", "--with", "--with-editable", "--with-requirements", "--extra"}
+    | {"--group", "--env-file", "--project", "--directory", "--package"}
 )
 GRAPHQL_CREATE_REF = "createRef"
 TAG_WRITE_REASON = "blocked a tag or release write: the owner tags and releases"
@@ -502,13 +516,66 @@ def mcp_merge_reason(tool_name: str, tool_input: Mapping[str, object]) -> str | 
 
 
 def rulesets_reason(argv: tuple[str, ...]) -> str | None:
-    for at, word in enumerate(argv):
-        if Path(word).name.lower() != RULESETS_SCRIPT and word != RULESETS_MODULE:
-            continue
-        # argparse takes any prefix of --apply; a built word may be one.
-        if any(long_option(arg, ("--apply",)) or shell_builds(arg) for arg in argv[at + 1 :]):
-            return RULESETS_REASON
+    args = rulesets_args(argv)
+    if args is None:
+        return None
+    # argparse takes any prefix of --apply.
+    if any(long_option(arg, ("--apply",)) for arg in args):
+        return RULESETS_REASON
+    # xargs adds words the guard never sees.
+    adds_words = "xargs" in map(shellscan.command_name, argv)
+    return RULESETS_UNREAD_REASON if adds_words or any(map(shell_builds, args)) else None
+
+
+def rulesets_args(argv: tuple[str, ...]) -> tuple[str, ...] | None:
+    """Return the words a run of rulesets.py gets, or None."""
+    for at in scripts.command_words(argv):
+        name = shellscan.command_name(argv[at])
+        args = None
+        if name == RULESETS_SCRIPT:
+            args = argv[at + 1 :]
+        elif PYTHON.fullmatch(name):
+            args = python_rulesets_args(argv[at + 1 :])
+        elif name in TOOL_RUNNERS:
+            args = rulesets_args(tool_command(argv[at + 1 :]))
+        if args is not None:
+            return args
     return None
+
+
+def python_rulesets_args(words: tuple[str, ...]) -> tuple[str, ...] | None:
+    remaining = enumerate(words)
+    for at, word in remaining:
+        if not word.startswith("-"):
+            runs_it = Path(word).name.lower() == RULESETS_SCRIPT
+            return words[at + 1 :] if runs_it else None
+        if word.startswith("--"):
+            continue
+        for index, letter in enumerate(word[1:], start=2):
+            if letter in PYTHON_LETTERS_WITH_VALUE:
+                value = word[index:]
+                if not value:
+                    at, value = next(remaining, (at, ""))
+                if letter == "m":
+                    return words[at + 1 :] if value in RULESETS_MODULES else None
+                if letter == "c":
+                    return None
+                break
+    return None
+
+
+def tool_command(words: tuple[str, ...]) -> tuple[str, ...]:
+    """Return the command `uv run` and the like run from `words`."""
+    remaining = enumerate(words)
+    for at, word in remaining:
+        if word in ("-m", "--module"):
+            return ("python", "-m", *words[at + 1 :])
+        if word in TOOL_RUNNER_OPTIONS_WITH_VALUE:
+            next(remaining, None)
+        # A word with @ names a tool version, as `mise exec` takes it.
+        elif not (word.startswith("-") or "@" in word or word in TOOL_RUNNER_VERBS):
+            return words[at:]
+    return ()
 
 
 def changes_folder(argv: tuple[str, ...]) -> bool:

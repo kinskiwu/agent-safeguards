@@ -487,11 +487,25 @@ RULESET_WRITES = (
     "uv run --locked python harness/rulesets.py --apply o/r",
     "python3 -m harness.rulesets o/r --apply",
     'python3 "$KIT"/harness/rulesets.py o/r $MODE',
+    "python3 -mharness.rulesets o/r --apply",
+    "python3 -Im harness.rulesets o/r --apply",
+    "cd harness && python3 -m rulesets o/r --apply",
+    "cd harness && ./rulesets.py o/r --apply",
+    "uv run harness/rulesets.py o/r --apply",
+    "uv run --with x -m harness.rulesets o/r --apply",
+    "mise exec -- python3 harness/rulesets.py o/r --apply",
+    "sudo python3.14 -W error harness/rulesets.py o/r --apply",
+    "bash -c 'python3 harness/rulesets.py o/r --apply'",
+    "echo --apply | xargs python3 harness/rulesets.py o/r",
 )
 RULESET_READS = (
     "python3 harness/rulesets.py o/r --check lint",
     "harness/rulesets.py o/r --approvals 1",
     "grep -n -- --apply harness/rulesets.py",
+    "git add harness/rulesets.py $FILES",
+    'cat harness/rulesets.py "$F"',
+    'uv run --locked ruff check harness/rulesets.py "$F"',
+    'python3 -m pytest harness/rulesets.py "$F"',
 )
 ENVIRONMENT_DUMP_REASON = (
     "blocked an environment dump, which prints every variable and token:"
