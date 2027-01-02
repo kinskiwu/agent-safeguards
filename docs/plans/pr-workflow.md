@@ -25,7 +25,7 @@ flowchart TD
   claim["1. Tech lead: open the issue, start a developer"]
   build["2. Developer: build, open a draft pull request, pass CI"]
   review["3. Fresh reviewer: post findings that name the commit"]
-  answer["4. Developer: fix each finding or reject it with a reason.<br/>Reviewer: read the answer and post again"]
+  answer["4. Developer: fix each finding or reject it with a reason.<br/>Reviewer: read the answer and update the comment"]
   disputed{"Is a blocking<br/>finding disputed?"}
   turn["5. Tech lead: test the result,<br/>post the merge turn"]
   settle["5. Tech lead: settle it with evidence,<br/>or ask the owner"]
@@ -54,19 +54,23 @@ Developers and reviewers are subagents, not new sessions. A subagent has its own
 
 ## The records
 
-Two kinds of comment carry the history. The reviewer posts its own.
+A pull request gets at most two comments: one from the reviewer and one from the tech lead. Each is updated in place, never posted again. The reviewer writes its own.
 
 ```text
 **Reviewer:** **Review of <full commit>: 3 findings, 1 open.** <tool and model>
 - issue (blocking): retry loses the last page. Fixed in <commit>
 - issue (blocking): token is logged. Open
-- nitpick: name is vague. Rejection accepted
+- nitpick: name is vague. Rejected, it matches the API field
 
-**Tech lead:** **Merge <full commit>.** Reviews: <links>
+**Tech lead:** **Merge <full commit>.** Review: <link>
 - token is logged: Settled. <command> printed <output>
 ```
 
-- **The latest reviewer comment repeats every earlier finding.**
+- **One line per finding.** A clean review is the first line alone.
+- **A finding stays listed after it is closed.** GitHub keeps each comment's [edit history](https://docs.github.com/en/communities/moderating-comments-and-conversations/tracking-changes-in-a-comment).
+- **The developer posts nothing.** It sends its answers to the tech lead, who passes them on. The reviewer adds a rejection's reason to that finding's line.
+- **A second reviewer** updates the same comment and adds its tool and model.
+- **No inline comments and no progress notes.** The one extra comment allowed is a [takeover](#many-pull-requests-and-repos-at-once).
 - **A turn without a review** reads `No agent review: <the line review-depth printed>`.
 - **The reviewer also reports straight to the tech lead.** The turn is given only when that report matches the comment.
 
@@ -105,7 +109,7 @@ One new kit script, `checks/merge-pr`, is the only way an agent merges in the ow
 |---|---|
 | The pull request is ready, up to date and green | GitHub's ruleset |
 | A tech lead turn names the head commit | `merge-pr` |
-| The latest reviewer comment names it too, unless the files need 0 rounds | `merge-pr` |
+| The reviewer comment names it too, unless the files need 0 rounds | `merge-pr` |
 | Every blocking finding is closed, or settled in the turn | `merge-pr` |
 | Both comments come from the agents' GitHub App | `merge-pr` |
 | No pause issue is open | `merge-pr` |
